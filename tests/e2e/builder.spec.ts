@@ -31,7 +31,7 @@ test('empty screen builds a saved version only after a real sealed preview repor
   await expect(page.frameLocator('#preview iframe').getByText('Ready for the team.')).toBeVisible();
   await expect(page.locator('#thread')).toHaveAttribute('data-state', 'collapsed');
   await expect(page.locator('#chatCard')).toBeHidden();
-  await expect(page.locator('#chatLine')).toHaveText('Built Team note.');
+  await expect(page.locator('#chatLine .you')).toHaveText('Build a team note'); await expect(page.locator('#chatLine .it')).toHaveText('v1 · Built Team note.');
   await page.locator('#chatLine').hover();
   await expect(page.locator('#chatBody .msg.you')).toHaveCount(1);
   await expect(page.locator('#chatBody .msg.ai')).toHaveCount(1);
