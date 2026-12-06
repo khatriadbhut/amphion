@@ -92,11 +92,12 @@ async function refresh() {
 async function openApp(id: string) {
   if (S.busy || S.arranging) { toast('Finish this build or arrangement before switching apps.'); return; }
   const app = await api<App>(`/api/apps/${id}`); S.app = app;
+  history.replaceState(null, '', `/?app=${encodeURIComponent(id)}`); // first: a reload mid-open keeps your place
   S.messages = []; S.versions = []; S.viewing = app.draftVersionId ?? app.publishedVersionId!;
   S.ready = true; phase('ready'); setStatus(''); input.value = ''; input.placeholder = 'Ask for a change';
   if (app.canEdit) await refresh(); else { renderApp(); thread.hidden = true; ring.hidden = true; input.disabled = true; }
   await openVersion(S.viewing!, !app.canEdit);
-  history.replaceState(null, '', `/?app=${encodeURIComponent(id)}`); closePanel();
+  closePanel();
 }
 function renderApp() {
   const a = S.app; $('appline').hidden = !a; if (!a) return;
