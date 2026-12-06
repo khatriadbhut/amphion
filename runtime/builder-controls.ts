@@ -9,7 +9,7 @@
 //   move, Shift+arrows resize, Alt for small steps. No push-layout: nothing else ever moves.
 // The kit's grid owns positions; this layer only sends it the arranging layout ('amphion:layout').
 
-import { move, resize, swap, type Layout, type Result } from '../shared/layout/index.js';
+import { findFit, move, resize, swap, type Layout, type Point, type Result } from '../shared/layout/index.js';
 
 const ID = /^[a-z][a-z0-9_]{0,47}$/;
 
@@ -41,8 +41,7 @@ export function builderControls(send: (message: unknown) => void) {
     const g = grid(); if (!g || !L) return;
     layer?.remove();
     layer = document.createElement('div'); layer.className = 'k-arrange'; layer.setAttribute('aria-label', 'Arranging');
-    layer.innerHTML = `<p class="k-arrange-hint" aria-live="polite">Drag to move · edges to resize · Alt for small steps · ⌘Z undo · Esc cancels</p>
-      <div class="k-arrange-land" hidden><span></span></div><button type="button" class="k-arrange-swap" hidden></button>`;
+    layer.innerHTML = `<div class="k-arrange-land" hidden><span></span></div><button type="button" class="k-arrange-swap" hidden></button>`;
     for (const id of L.order) {
       if (!L.placed[id] || !ID.test(id)) continue;
       const h = document.createElement('div');
@@ -67,7 +66,8 @@ export function builderControls(send: (message: unknown) => void) {
     selected = id;
     layer?.querySelectorAll('.k-arrange-box').forEach((b) => b.classList.toggle('on', (b as HTMLElement).dataset.id === id));
   }
-  function say(text: string) { const p = layer?.querySelector('.k-arrange-hint'); if (p) p.textContent = text; }
+  // status goes to the builder's frame header (outside the app), never as text over the app's own content
+  function say(text: string) { report('arrange_status', text); }
 
   function land(x: number, y: number, w: number, h: number, ok: boolean, label: string) {
     const el = layer?.querySelector<HTMLElement>('.k-arrange-land'); if (!el) return;
@@ -94,9 +94,14 @@ export function builderControls(send: (message: unknown) => void) {
     const box = e.currentTarget as HTMLElement; box.setPointerCapture(e.pointerId); box.classList.add('dragging');
     const p = { ...L.placed[id] }, u = unit(), sx = e.clientX, sy = e.clientY;
     let target: Result | undefined, at = { x: p.x, y: p.y, w: p.w, h: p.h };
+    // "Fit here" (decided, item 11): pausing over a gap that only fits with finer placement shows a ghost, the label
+    // and that gap's fine dots only. Never changes snapping elsewhere, never shrinks anything.
+    let fitAt: Point | null = null, pause = 0;
+    const clearFit = () => { clearTimeout(pause); if (fitAt) { fitAt = null; layer?.querySelector('.k-arrange-land')?.classList.remove('fit'); } };
     const step = (ev: PointerEvent) => (ev.altKey ? 1 : 4);
     const snap = (v: number, s: number) => Math.round(v / s) * s;
     const onMove = (ev: PointerEvent) => {
+      grid()?.toggleAttribute('data-fine', ev.altKey);      // Alt = fine placement: fine dots everywhere while held
       const s = step(ev), dx = (ev.clientX - sx) / u, dy = (ev.clientY - sy) / u;
       if (!edge) {
         const x = Math.max(0, Math.min(48 - p.w, snap(p.x + dx, s))), y = Math.max(0, snap(p.y + dy, s));
@@ -108,11 +113,21 @@ export function builderControls(send: (message: unknown) => void) {
         at = { x: p.x, y: p.y, w, h }; target = resize(L!, id, { w, h }, { fine: s === 1 });
       }
       const ok = !!target?.ok, blockers = !target || target.ok ? [] : target.blockers ?? [];
+      clearFit();
       land(at.x, at.y, at.w, at.h, ok, ok ? `${cells(at.w)} × ${cells(at.h)}` : blockers.length ? `${titleOf(blockers[0])} is in the way` : (target as any)?.message ?? 'Doesn’t fit here');
+      if (!edge && !ok && s === 4) {
+        const g = grid()!.getBoundingClientRect(), near = { x: (ev.clientX - g.left) / u, y: (ev.clientY - g.top) / u };
+        pause = window.setTimeout(() => {
+          const pt = findFit(L!, { w: p.w, h: p.h }, near); if (!pt) return;
+          fitAt = pt; land(pt.x, pt.y, p.w, p.h, true, 'Fit here');
+          const el = layer?.querySelector<HTMLElement>('.k-arrange-land'); el?.classList.add('fit'); el?.style.setProperty('--u', `${u}px`);
+        }, 420);
+      }
     };
     const onUp = () => {
       box.removeEventListener('pointermove', onMove); box.removeEventListener('pointerup', onUp); box.removeEventListener('pointercancel', onCancel);
-      box.classList.remove('dragging'); box.style.transform = ''; unland();
+      box.classList.remove('dragging'); box.style.transform = ''; unland(); clearTimeout(pause); grid()?.removeAttribute('data-fine');
+      if (fitAt) { const pt = fitAt; clearFit(); apply(move(L!, id, pt, { fine: true }), `Fitted ${titleOf(id)} into the gap.`); return; }
       const moved = at.x !== p.x || at.y !== p.y || at.w !== p.w || at.h !== p.h;
       if (!target || !moved) return;
       apply(target, edge ? `${titleOf(id)} is now ${cells(at.w)} × ${cells(at.h)}.` : `Moved ${titleOf(id)}.`, (r) => {
@@ -121,7 +136,7 @@ export function builderControls(send: (message: unknown) => void) {
         if (!edge && other) offerSwap(id, other, at.x, at.y);
       });
     };
-    const onCancel = () => { box.style.transform = ''; box.classList.remove('dragging'); unland(); box.removeEventListener('pointermove', onMove); box.removeEventListener('pointerup', onUp); };
+    const onCancel = () => { clearFit(); box.style.transform = ''; box.classList.remove('dragging'); unland(); box.removeEventListener('pointermove', onMove); box.removeEventListener('pointerup', onUp); };
     box.addEventListener('pointermove', onMove); box.addEventListener('pointerup', onUp); box.addEventListener('pointercancel', onCancel);
   }
 

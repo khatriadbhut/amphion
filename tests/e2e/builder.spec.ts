@@ -163,7 +163,7 @@ test('dragging a piece snaps to the dots, shows the size, and Esc discards',asyn
   await page.mouse.move(b.x+b.width/2,b.y+b.height/2+cell*1.3,{steps:6});
   await expect(f.locator('.k-arrange-land span')).toHaveText(/× /);                 // the size is shown while dragging
   await page.mouse.up();
-  await expect(f.locator('.k-arrange-hint')).toHaveText(/^Moved /);
+  await expect(page.locator('#viewing')).toHaveText(/^Moved /);                        // status shows in the builder's frame header
   await page.keyboard.press('Escape');                                                // Esc = discard, no version
   await expect(page.locator('#knobNum')).toHaveText('v1');
   expect(await versions(page,id)).toHaveLength(1);

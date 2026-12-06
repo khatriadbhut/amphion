@@ -321,7 +321,7 @@ function SquareGrid({ layout: saved, render }: { layout: Layout; render: (id: st
     <div ref={box} className="k-grid-squares" style={{ position: 'relative', height: width ? bottom * u - GAP : undefined,
       // the dot grid (decided): one dot at every CELL CORNER of the 12 square columns, in the middle of the gutter,
       // so every piece edge lines up with the dots. Pitch = one cell = 4 finest units.
-      ...(width ? { '--cell': `${4 * u}px`, '--gutter-half': `${GAP / 2}px` } as React.CSSProperties : {}) }}
+      ...(width ? { '--cell': `${4 * u}px`, '--u': `${u}px`, '--gutter-half': `${GAP / 2}px` } as React.CSSProperties : {}) }}
       data-unit={u || undefined} data-gap={GAP}>
       {width > 0 && effective.order.map((id) => {
         const p = effective.placed[id]; if (!p) return null;

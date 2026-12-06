@@ -68,6 +68,7 @@ async function openVersion(id: string, published = false) {
   S.frame = mountSealedFrame(preview, frame, {
     onReady: () => { document.body.dataset.ready = '1'; if (S.focusPiece) { S.frame?.host.command('highlight', { id: S.focusPiece }); S.focusPiece = undefined; } },
     onArranged: layout => { if (S.arranging) S.arrangement = layout as Layout; },
+    onArrangeStatus: text => { if (S.arranging) $('viewing').textContent = text; }, // in the builder's frame header, never over the app
     onArrangeError: toast,
     onError: () => { action(async () => { await api(`/api/frames/${frame.frameId}/error`, 'POST', {}); if (S.app?.id === appId) await refresh(); if (!S.app?.recovery) toast(`v${frame.versionN} hit a problem. You can restore another version or ask for a fix.`); }); },
     onDead: reason => { if (reason !== 'closed') toast(reason); },
@@ -325,6 +326,7 @@ $('arrangeBtn').onclick=()=>action(async()=>{
   if (!S.app?.layout || S.busy || S.publishing) return;
   if (!S.arranging) {
     closeVersions(); S.arranging=true; renderRing(); S.arrangement=structuredClone(S.app.layout);
+    $('viewing').textContent='Arranging · drag to move · edges to resize · Alt for small steps · ⌘Z undo · Esc cancels';
     $('arrangeBtn').setAttribute('aria-pressed','true'); $('arrangeBtn').textContent='Done';
     S.frame?.host.command('arrange',{layout:S.arrangement});
 

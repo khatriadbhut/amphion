@@ -12,7 +12,7 @@ Each item: built by Claude, checked side by side against the decision/reference 
        for a single blocker); size shown while dragging; undo per gesture (~50); keyboard placement; ~0.2 s
        interruptible animation (reduced motion respected); multi-select move; save = version "Rearranged by hand";
        broken layouts allowed while editing, save blocked.
-5. [ ] "Fit here": pause over a gap that only fits with finer placement → ghost + "Fit here" + only that gap's fine
+5. [x] "Fit here": pause over a gap that only fits with finer placement → ghost + "Fit here" + only that gap's fine
        dots; Alt / "Fine placement" toggle = fine dots everywhere.
 6. [ ] Draw-area gesture: "Draw new position" — pick a piece, draw an area on the dots, the piece squeezes into it;
        click-two-corners and keyboard alternatives; generous snapping; size shown.

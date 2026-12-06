@@ -14,6 +14,7 @@ export interface HostOptions {
   onReady?: () => void;
   onPointer?: (kind: 'move' | 'down') => void;
   onArranged?: (layout: unknown) => void;
+  onArrangeStatus?: (text: string) => void;
   onArrangeError?: (message: string) => void;
   onError?: (message: string) => void;
   onHeight?: (px: number) => void;
@@ -116,6 +117,7 @@ export class BridgeHost {
       else if (m.event === 'pointer' && ['move', 'down'].includes(m.value)) this.opts.onPointer?.(m.value);
       else if (m.event === 'arranged' && m.value && JSON.stringify(m.value).length < 20_000) this.opts.onArranged?.(m.value);
       else if (m.event === 'arrange_error' && typeof m.value === 'string') this.opts.onArrangeError?.(m.value.slice(0, 200));
+      else if (m.event === 'arrange_status' && typeof m.value === 'string') this.opts.onArrangeStatus?.(m.value.slice(0, 160));
       else if (m.event === 'height' && typeof m.value === 'number' && m.value > 0 && m.value < 100_000) this.opts.onHeight?.(m.value);
       return this.log(true, 'report');
     }
