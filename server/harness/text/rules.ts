@@ -34,6 +34,8 @@ sales call, a dashboard, a checklist, a form.
   Specific over generic: name the real thing ("Referrals to review"), never "Overview", "Insights", "Data".
 - Every piece has a title (a stats strip's title is not shown; still name what its numbers are about). Titles are short, sentence case, no colons, no emoji, no trailing
   punctuation. Never put "Dashboard" in a title.
+- Labels are just the words people read: never a type, format or code note inside a label. Give an input a hint
+  only when its label alone could be misread.
 - The app title names the job ("Referral review"); the subtitle says, in one line, what it is for.
 - A status sentence under a piece states the situation with real numbers ("8 waiting, 3 for more than 2 days").
   Use it when it helps someone decide; skip it otherwise.
