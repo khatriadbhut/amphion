@@ -84,6 +84,8 @@ export function guardSeedRows(spec: AppSpec, appId: string, seeds: { collection:
     const objects = seed.filter((r): r is Record<string, unknown> => !!r && typeof r === 'object' && !Array.isArray(r));
     if (objects.length < 3) { rows[c.id] = generated[c.id]; report.push({ collection: c.id, used: 'generator', reason: objects.length ? 'too few seed rows' : 'no seed rows' }); continue; }
     const safe: Record<string, unknown>[] = [];
+    const seen = new Set<string>();
+    const identityFields = c.fields.filter(f => !f.patientDetail && f.type !== 'person');
     let hit: string | undefined;
     faker.seed(seedOf(`${appId}:${c.id}:seed`));
     objects.slice(0, 40).forEach((r, i) => {
@@ -95,9 +97,13 @@ export function guardSeedRows(spec: AppSpec, appId: string, seeds: { collection:
         if (typeof v === 'string') for (const [name, re] of IDENTIFIER_PATTERNS) if (re.test(v)) hit ??= name;
         row[f.id] = v ?? null;
       }
-      safe.push(row);
+      // Compare the normalized non-person values in schema order. Generated names
+      // must not disguise repeated model rows (or make key order significant).
+      const key = JSON.stringify(identityFields.map(f => row[f.id]));
+      if (!seen.has(key)) { seen.add(key); safe.push(row); }
     });
     if (hit) { rows[c.id] = generated[c.id]; report.push({ collection: c.id, used: 'generator', reason: `seed text looked like a ${hit}` }); continue; }
+    if (safe.length < 3) { rows[c.id] = generated[c.id]; report.push({ collection: c.id, used: 'generator', reason: 'too few unique seed rows' }); continue; }
     rows[c.id] = safe;
     report.push({ collection: c.id, used: 'seed' });
   }

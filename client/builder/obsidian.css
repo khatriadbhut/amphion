@@ -18,13 +18,8 @@ body[data-phase=working] .bar::before{content:"";position:absolute;left:0;right:
 .bar-glyph{border-radius:2px;width:7px;height:7px;background:#f2a24b;box-shadow:0 0 12px #f2a24b}
 .send{background:#ececee;color:#09090a;border-radius:9px;width:36px;height:36px}
 .send .budget{inset:-4px;width:44px;height:44px}
-.seg.sel{filter:drop-shadow(0 0 8px #f2a24bb3)}
-.seg.live{filter:drop-shadow(0 0 6px #7fd39a55)}
-.disc{background:radial-gradient(circle at 30% 25%,#ffffff12,transparent 60%),#111114}
-.disc .dn{font-weight:300;font-size:34px}
-.dial svg .guide{fill:#0c0c0e}
 .toast{background:#ececee;color:#09090a}
-.opt.on,.primary,.disc .act{background:#ececee;color:#09090a;border-color:#ececee}
+.opt.on,.primary{background:#ececee;color:#09090a;border-color:#ececee}
 .chip[aria-pressed=true]{background:#f2a24b;color:#140c03;border-color:#f2a24b}
 #preview,.building{background:#121314}
 .tog[aria-checked=true]{background:#f2a24b}

@@ -29,19 +29,31 @@ test('empty screen builds a saved version only after a real sealed preview repor
   await expect(page.locator('#preview iframe')).toHaveAttribute('src', /theme=dark/);
   await expect(page.locator('#preview iframe')).toHaveAttribute('sandbox', 'allow-scripts allow-forms allow-modals');
   await expect(page.frameLocator('#preview iframe').getByText('Ready for the team.')).toBeVisible();
+  await expect(page.locator('#thread')).toHaveAttribute('data-state', 'collapsed');
+  await expect(page.locator('#chatCard')).toBeHidden();
+  await expect(page.locator('#chatLine')).toHaveText('Built Team note.');
+  await page.locator('#chatLine').hover();
+  await expect(page.locator('#chatBody .msg.you')).toHaveCount(1);
+  await expect(page.locator('#chatBody .msg.ai')).toHaveCount(1);
+  await expect(page.locator('#chatBody .msg.ai')).toContainText('Built Team note.');
+  await expect(page.locator('#chatBody .msg.ai .vlink')).toHaveText('v1');
+  await expect(page.locator('#chatBody')).not.toContainText('A note for the team');
+  await page.locator('#appTitle').hover();
   await page.screenshot({ path: 'test-results/builder-v1.png' });
 });
 
 test('change creates v2; restore moves only Draft; the next edit records based on v1', async ({ page }) => {
   await signIn(page); const id = await build(page);
-  await page.locator('#knob').click(); await page.getByRole('button', { name: 'Publish', exact: true }).click();
+  await page.locator('#knob').hover(); await page.getByRole('button', { name: 'Publish', exact: true }).click();
   await expect(page.locator('#appState')).toContainText('Live v1');
   await page.locator('#ringClose').click();
   await page.locator('#prompt').fill('Update the note'); await page.locator('#send').click();
   await expect(page.locator('#knobNum')).toHaveText('v2');
-  await page.locator('#knob').click(); await page.getByRole('button', { name: 'Publish', exact: true }).click();
+  await expect(page.locator('#thread')).toHaveAttribute('data-state', 'collapsed');
+  await expect(page.locator('#chatCard')).toBeHidden();
+  await page.locator('#knob').hover(); await page.getByRole('button', { name: 'Publish', exact: true }).click();
   await expect(page.locator('#appState')).toContainText('Live v2');
-  await page.locator('#versionList [data-v]').filter({ hasText: 'v1' }).click();
+  await page.locator('#ringSvg [data-version="1"]').click();
   await expect(page.locator('#viewing')).toContainText('read-only');
   expect(await page.locator('iframe').count()).toBe(1);
   await page.getByRole('button', { name: 'Restore', exact: true }).click();
@@ -54,13 +66,13 @@ test('change creates v2; restore moves only Draft; the next edit records based o
   expect((await versions(page,id))[0].based_on).toBe(1);
   const d=db(); const brief=JSON.parse(d.prepare('SELECT spec FROM versions WHERE app_id = ? ORDER BY n DESC LIMIT 1').pluck().get(id) as string).brief; d.close();
   expect(brief.askedFor.filter((line:string)=>line==='Show the updated note')).toHaveLength(1);expect(brief.askedFor).not.toContain('Another update');
-  await page.locator('#knob').click(); await page.screenshot({ path:'test-results/builder-versions.png' });
+  await page.locator('#knob').hover(); await page.screenshot({ path:'test-results/builder-versions.png' });
 });
 
 test('crashed draft is blocked until the force-publish confirmation, and force is logged', async ({ page }) => {
   await signIn(page); const id = await build(page);
   const a=await app(page,id),d=db(); d.prepare("UPDATE versions SET health = 'crashed' WHERE id = ?").run(a.draftVersionId);d.close();
-  await page.reload(); await page.locator('#knob').click();
+  await page.reload(); await page.locator('#knob').hover();
   await page.getByRole('button',{name:'Publish',exact:true}).click();
   await expect(page.getByRole('dialog',{name:'Confirm force publish'})).toBeVisible();
   expect((await app(page,id)).publishedVersionId).toBeNull();
@@ -91,7 +103,8 @@ test('patient warning stops before any AI call and Edit preserves the request', 
 });
 
 test('caption peeks, stays open on click, More room is explicit, History jumps to a version', async ({ page }) => {
-  await signIn(page); await build(page); await page.locator('#chatMin').click();
+  await signIn(page); await build(page);
+  await expect(page.locator('#thread')).toHaveAttribute('data-state','collapsed');
   await page.locator('#chatLine').hover(); await expect(page.locator('#thread')).toHaveAttribute('data-state','peek');
   await page.locator('#appTitle').hover(); await expect(page.locator('#thread')).toHaveAttribute('data-state','collapsed');
   await page.locator('#chatLine').click(); await expect(page.locator('#thread')).toHaveAttribute('data-state','open');
@@ -105,6 +118,8 @@ test('caption peeks, stays open on click, More room is explicit, History jumps t
 test('a failed build keeps the request and Adjust returns to the input', async ({page})=>{
   await signIn(page);await page.locator('#prompt').fill('fail build');await page.locator('#send').click();
   await expect(page.locator('#bar')).toHaveClass(/failed/);
+  await expect(page.locator('#thread')).toHaveAttribute('data-state', 'open');
+  await expect(page.locator('#chatCard')).toBeVisible();
   await page.getByRole('button',{name:'Adjust',exact:true}).click();await expect(page.locator('#prompt')).toHaveValue('fail build');
   await page.locator('#prompt').fill('Build a team note');await page.locator('#send').click();await expect(page.locator('#knobNum')).toHaveText('v1');
 });
@@ -124,7 +139,7 @@ test('an app question stays in the thread without creating a version',async({pag
   expect(await versions(page,id)).toHaveLength(1);
 });
 test('keyboard arranging saves a real pinned layout version',async({page})=>{
-  await signIn(page);const id=await build(page);await page.locator('#chatMin').click();
+  await signIn(page);const id=await build(page);
   await page.getByRole('button',{name:'Arrange',exact:true}).click();
   const handle=page.frameLocator('#preview iframe').getByRole('button',{name:'Move note',exact:true});
   await expect(handle).toBeVisible();await handle.press('ArrowDown');
@@ -133,4 +148,130 @@ test('keyboard arranging saves a real pinned layout version',async({page})=>{
   const vs=await versions(page,id);expect(vs[0].kind).toBe('layout');
   const data=db();const spec=JSON.parse(data.prepare('SELECT spec FROM versions WHERE id = ?').pluck().get(vs[0].id) as string);data.close();
   expect(spec.layout.placed.note.pinned).toBe(true);expect(spec.layout.placed.note.y).toBe(1);
+});
+
+// Use saved, healthy fixture versions so the ring tests exercise the real frame API
+// without spending time building the same note a dozen times.
+async function seedVersions(page: Page, id: string, count: number) {
+  const d = db();
+  const first = d.prepare('SELECT * FROM versions WHERE app_id = ?').get(id) as any;
+  const { addVersion } = await import('../../server/apps/store.js');
+  for (let n = 2; n <= count; n++) addVersion(d, id, {
+    kind: 'edit', summary: `Saved note ${n}`, prompt: `Update ${n}`, spec: JSON.parse(first.spec),
+    source: first.source, bundle: first.bundle, createdBy: 'usr_maya', health: 'ok',
+  });
+  d.close(); await page.reload();
+  await expect(page.locator('#preview iframe')).toHaveAttribute('title', `App preview v${count}`);
+}
+
+test('ring opens on hover, closes across the card boundary, and supports keyboard focus', async ({ page }) => {
+  await signIn(page); await build(page);
+  await expect(page.locator('#ring')).not.toHaveClass(/open/);
+  await page.locator('#knob').hover();
+  await expect(page.locator('#ring')).toHaveClass(/open/);
+  await expect(page.locator('#dial')).toBeVisible();
+  await page.locator('#disc').hover();
+  await expect(page.locator('#ring')).toHaveClass(/open/);
+  await page.locator('#appTitle').hover();
+  await expect(page.locator('#ring')).not.toHaveClass(/open/);
+  await page.locator('#knob').focus();
+  await expect(page.locator('#ring')).toHaveClass(/open/);
+  await page.locator('#knob').press('Escape');
+  await expect(page.locator('#ring')).not.toHaveClass(/open/);
+});
+
+test('wheel accumulates a notch on either axis, throttles steps, and mounts only after the spring settles', async ({ page }) => {
+  await signIn(page); const id = await build(page); await seedVersions(page, id, 5);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  const mounted: string[] = [];
+  page.on('request', req => { if (req.url().endsWith(`/api/apps/${id}/frames`)) mounted.push(req.postDataJSON().versionId); });
+  await page.locator('#knob').hover();
+  // Synthetic wheel events make the original 40px / 150ms contract deterministic.
+  const wheel = async (x: number, y: number) => page.locator('#ringSvg').dispatchEvent('wheel', { deltaX: x, deltaY: y });
+  await wheel(0, -20);
+  await expect(page.locator('#knobNum')).toHaveText('v5');
+  await wheel(0, -20);
+  await expect(page.locator('#knobNum')).toHaveText('v4');
+  await expect(page.locator('#ring')).toHaveAttribute('data-settled', 'false');
+  await expect(page.locator('#preview iframe')).toHaveAttribute('title', 'App preview v5');
+  expect(mounted).toHaveLength(0);
+  await wheel(-40, 0); // too soon: no second step
+  await expect(page.locator('#knobNum')).toHaveText('v4');
+  await page.waitForTimeout(160);
+  await wheel(-1, 0);
+  await expect(page.locator('#knobNum')).toHaveText('v3');
+  await expect(page.locator('#ring')).toHaveAttribute('data-settled', 'true');
+  await expect(page.locator('#preview iframe')).toHaveAttribute('title', 'App preview v3');
+  await expect(page.locator('#viewing')).toContainText('read-only');
+  const vs = await versions(page, id);
+  expect(mounted).toEqual([vs.find((v: any) => v.n === 3).id]);
+  expect(await page.locator('#preview iframe').count()).toBe(1);
+  await page.screenshot({ path: 'test-results/builder-ring-scrub.png' });
+});
+
+test('click turns to a slice, and older versions remain reachable through the 12-slice window', async ({ page }) => {
+  await signIn(page); const id = await build(page); await seedVersions(page, id, 15);
+  await page.locator('#knob').hover();
+  await expect(page.locator('#ringSvg [data-version]')).toHaveCount(12);
+  await expect(page.locator('#ringSvg [data-version="1"]')).toHaveCount(0);
+  await page.locator('#ringSvg [data-version="4"]').click();
+  await expect(page.locator('#preview iframe')).toHaveAttribute('title', 'App preview v4');
+  await expect(page.locator('#knobNum')).toHaveText('v4');
+  await page.locator('#knob').focus();
+  await page.locator('#knob').press('ArrowLeft');
+  await expect(page.locator('#preview iframe')).toHaveAttribute('title', 'App preview v3');
+  await page.locator('#knob').press('Home');
+  await expect(page.locator('#preview iframe')).toHaveAttribute('title', 'App preview v1');
+  await expect(page.locator('#ringCounter')).toHaveText('01 / 15');
+  await page.locator('#knob').press('End');
+  await expect(page.locator('#preview iframe')).toHaveAttribute('title', 'App preview v15');
+  await expect(page.locator('#ringCounter')).toHaveText('15 / 15');
+});
+
+for (const reducedMotion of ['reduce', 'no-preference'] as const) {
+  test(`publishing shows ${reducedMotion === 'reduce' ? 'a static state' : 'a travelling loader'} then moves Live`, async ({ page }) => {
+    await signIn(page); const id = await build(page); await seedVersions(page, id, 3);
+    await page.emulateMedia({ reducedMotion });
+    // Keep the actual POST pending long enough to inspect the loader, then send it.
+    let release!: () => void;
+    const pending = new Promise<void>(resolve => { release = resolve; });
+    await page.route(`**/api/apps/${id}/publish`, async route => { await pending; await route.continue(); });
+    await page.locator('#knob').hover();
+    await page.getByRole('button', { name: 'Publish', exact: true }).click();
+    await expect(page.locator('#ring')).toHaveAttribute('aria-busy', 'true');
+    await expect(page.locator('#ring')).toHaveAttribute('data-loading', reducedMotion === 'reduce' ? 'static' : 'travelling');
+    await expect(page.locator('.publish-state')).toHaveText('Publishing…');
+    const paths = () => page.locator('#ringSvg .petal').evaluateAll(nodes => nodes.map(node => node.getAttribute('d')));
+    const before = await paths();
+    await page.waitForTimeout(350);
+    if (reducedMotion === 'reduce') expect(await paths()).toEqual(before);
+    else expect(await paths()).not.toEqual(before);
+    expect((await app(page, id)).publishedVersionId).toBeNull();
+    await page.screenshot({ path: `test-results/builder-ring-publishing-${reducedMotion}.png` });
+    release();
+    await expect(page.locator('#ring')).toHaveAttribute('data-loading', 'idle');
+    await expect(page.locator('#ring')).toHaveAttribute('aria-busy', 'false');
+    await expect(page.locator('#appState')).toContainText('Live v3');
+    await expect(page.locator('#ringSvg [data-version="3"]')).toHaveAttribute('aria-label', /Live/);
+    await expect(page.locator('#ringSvg [data-version="3"] .slice-live')).toBeVisible();
+  });
+}
+
+test('a failed publish stops the loader and keeps the reason in the card', async ({ page }) => {
+  await signIn(page); const id = await build(page);
+  await page.route(`**/api/apps/${id}/publish`, route => route.fulfill({ status: 409, json: { error: 'Preview health check failed.' } }));
+  await page.locator('#knob').hover();
+  await page.getByRole('button', { name: 'Publish', exact: true }).click();
+  await expect(page.locator('#publishError')).toHaveText('Preview health check failed.');
+  await expect(page.locator('#ring')).toHaveAttribute('data-loading', 'idle');
+  await expect(page.locator('#ring')).toHaveAttribute('aria-busy', 'false');
+  expect((await app(page, id)).publishedVersionId).toBeNull();
+  await expect(page.getByRole('button', { name: 'Publish', exact: true })).toBeEnabled();
+});
+
+test('the bar owns keyboard input focus without an inner focus rectangle', async ({ page }) => {
+  await signIn(page); await page.locator('#prompt').focus();
+  await expect(page.locator('#prompt')).toBeFocused();
+  expect(await page.locator('#prompt').evaluate(el => getComputedStyle(el).outlineStyle)).toBe('none');
+  expect(await page.locator('#bar').evaluate(el => getComputedStyle(el).boxShadow)).toContain('2px');
 });

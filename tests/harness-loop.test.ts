@@ -232,7 +232,7 @@ describe('guarded build seeds', () => {
   });
   it('uses the repaired build seeds, and retains the report if a preview fails', async () => {
     const b = seededBuild(), repaired = seededBuild();
-    repaired.sample[0].rows = Array.from({ length: 3 }, () => '{"task":"Repaired task"}');
+    repaired.sample[0].rows = Array.from({ length: 3 }, (_, i) => JSON.stringify({ task: i ? `Repaired task ${i + 1}` : 'Repaired task' }));
     const { h } = setup([ok(plan()), ok(b), ok(repaired)]);
     const j = h.start('create', 'A tracker', 'usr_maya'); await until(h, j.id, 'checking');
     const old = h.context(j.id).pending!.id;
