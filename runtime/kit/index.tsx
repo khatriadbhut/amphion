@@ -26,8 +26,9 @@ export function Button({ children, kind = 'secondary', icon, busy, ...rest }: { 
   );
 }
 
-export function Pill({ tone = 'neutral', children }: { tone?: Tone; children: ReactNode }) {
-  return <span className="k-pill"><i className={cx('k-dot', tone)} aria-hidden />{children}</span>;
+export function Pill({ tone = 'neutral', bare, children }: { tone?: Tone; bare?: boolean; children: ReactNode }) {
+  // bare: the dot beside plain words (inside titles and sentences); boxed pills are for table/list status cells
+  return <span className={cx('k-pill', bare && 'bare')}><i className={cx('k-dot', tone)} aria-hidden />{children}</span>;
 }
 
 export const Count = ({ children }: { children: ReactNode }) => <span className="k-count">{children}</span>;
@@ -156,7 +157,7 @@ export function NumberPiece({ label, value, unit, digits, caption, delta, spark,
 function Sparkline({ values }: { values: number[] }) {
   const min = Math.min(...values), max = Math.max(...values);
   const pts = values.map((v, i) => `${(i / (values.length - 1)) * 100},${36 - ((v - min) / (max - min || 1)) * 32}`).join(' ');
-  return <svg className="k-spark" viewBox="0 0 100 40" preserveAspectRatio="none" width="100%" aria-hidden><polyline points={pts} fill="none" stroke="var(--ink)" strokeOpacity=".6" strokeWidth="1.5" vectorEffect="non-scaling-stroke" /></svg>;
+  return <svg className="k-spark" viewBox="0 0 100 40" preserveAspectRatio="none" width="100%" aria-hidden><polyline points={pts} fill="none" stroke="var(--chart-line)" strokeOpacity=".6" strokeWidth="1.5" vectorEffect="non-scaling-stroke" /></svg>;
 }
 
 /* ------------------------------------------------------------------ stats strip */
@@ -386,22 +387,22 @@ export function ChartPiece<R extends Record<string, any>>({ data, x, y, compare,
         <ResponsiveContainer width="100%" height="100%">
           {kind === 'bar' ? (
             <BarChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: -12 }}>
-              <CartesianGrid vertical={false} stroke="var(--rule)" />
+              <CartesianGrid vertical={false} stroke="var(--chart-grid)" />
               <XAxis dataKey={x} {...axis} /><YAxis {...axis} width={44} />
               <Tooltip content={tip} cursor={{ fill: 'var(--hover)' }} />
-              <Bar dataKey={y} fill="var(--ink)" radius={[4, 4, 0, 0]} maxBarSize={28} isAnimationActive={false} />
-              {target && <ReferenceLine y={target.value} stroke="var(--muted)" strokeDasharray="4 4" label={{ value: target.label, position: 'insideTopLeft', fill: 'var(--muted)', fontSize: 12, dy: -14 }} />}
+              <Bar dataKey={y} fill="var(--chart-bar)" radius={[4, 4, 0, 0]} maxBarSize={28} isAnimationActive={false} />
+              {target && <ReferenceLine y={target.value} stroke="var(--chart-compare)" strokeDasharray="4 4" label={{ value: target.label, position: 'insideTopLeft', fill: 'var(--muted)', fontSize: 12, dy: -14 }} />}
             </BarChart>
           ) : (
             <ComposedChart data={data} margin={{ top: 16, right: 60, bottom: 0, left: -12 }}>
-              <CartesianGrid vertical={false} stroke="var(--rule)" />
+              <CartesianGrid vertical={false} stroke="var(--chart-grid)" />
               <XAxis dataKey={x} {...axis} minTickGap={28} /><YAxis {...axis} width={44} tickCount={4} />
-              <Tooltip content={tip} cursor={{ stroke: 'var(--rule)' }} />
-              {compare && <Line dataKey={compare} stroke="var(--muted)" strokeDasharray="4 4" strokeWidth={1.5} dot={false} isAnimationActive={false} />}
-              <Area dataKey={y} stroke="var(--ink)" strokeWidth={2} fill="var(--ink)" fillOpacity={0.05} dot={false} activeDot={{ r: 4 }} isAnimationActive={false} />
-              {target && <ReferenceLine y={target.value} stroke="var(--muted)" strokeDasharray="4 4" label={{ value: target.label, position: 'insideTopLeft', fill: 'var(--muted)', fontSize: 12, dy: -14 }} />}
+              <Tooltip content={tip} cursor={{ stroke: 'var(--chart-grid)' }} />
+              {compare && <Line dataKey={compare} stroke="var(--chart-compare)" strokeDasharray="4 4" strokeWidth={1.5} dot={false} isAnimationActive={false} />}
+              <Area dataKey={y} stroke="var(--chart-line)" strokeWidth={2} fill="var(--chart-area)" fillOpacity={1} dot={false} activeDot={{ r: 4, fill: 'var(--chart-line)', stroke: 'var(--piece)', strokeWidth: 2 }} isAnimationActive={false} />
+              {target && <ReferenceLine y={target.value} stroke="var(--chart-compare)" strokeDasharray="4 4" label={{ value: target.label, position: 'insideTopLeft', fill: 'var(--muted)', fontSize: 12, dy: -14 }} />}
               {data.length > 0 && (
-                <ReferenceDot x={data[data.length - 1][x]} y={data[data.length - 1][y]} r={4} fill="var(--ink)" stroke="var(--piece)" strokeWidth={2}
+                <ReferenceDot x={data[data.length - 1][x]} y={data[data.length - 1][y]} r={4} fill="var(--chart-line)" stroke="var(--piece)" strokeWidth={2}
                   label={{ value: `${fmt(data[data.length - 1][y])}${unit}`, position: 'right', fill: 'var(--ink)', fontSize: 12.5, fontWeight: 510 }} />
               )}
             </ComposedChart>

@@ -87,9 +87,9 @@ const fmtValue = (v: any, type?: string): ReactNode => {
   return String(v);
 };
 /** Both collection fields and query columns use the same formatting, including status tones. */
-const fmtField = (v: any, field?: { type?: string; tones?: Record<string, string> }, format = field?.type): ReactNode => {
+const fmtField = (v: any, field?: { type?: string; tones?: Record<string, string> }, format = field?.type, bare = false): ReactNode => {
   if (v === null || v === undefined || v === '') return fmtValue(v);
-  if (format === 'status' || field?.tones) return <Pill tone={(field?.tones?.[v] ?? 'neutral') as Tone}>{String(v)}</Pill>;
+  if (format === 'status' || field?.tones) return <Pill bare={bare} tone={(field?.tones?.[v] ?? 'neutral') as Tone}>{String(v)}</Pill>;
   if (format === 'bar') return <InlineBar value={v} />;
   if (format === 'mono') return <span className="mono">{String(v)}</span>;
   return fmtValue(v, format);
@@ -329,7 +329,7 @@ function QueueFromSpec({ p, common, rows, F, label, save, state }: any) {
     <QueuePiece {...common} state={state} rows={shown.map((r: Row) => ({
       id: r.id, raw: r, overdue: late(r),
       // Harmony's "Type · Subject" line
-      title: <span>{fmtField(r[p.titleField], F[p.titleField])}{p.subtitleField && r[p.subtitleField] ? <> <span className="muted">·</span> {fmtField(r[p.subtitleField], F[p.subtitleField])}</> : null}</span>,
+      title: <span>{fmtField(r[p.titleField], F[p.titleField], undefined, true)}{p.subtitleField && r[p.subtitleField] ? <> <span className="muted">·</span> {fmtField(r[p.subtitleField], F[p.subtitleField])}</> : null}</span>,
       // a queue shows how long something has waited, not when it arrived
       due: p.dueField ? { text: ['date', 'datetime'].includes(F[p.dueField]?.type) && r[p.dueField] ? `${age(r[p.dueField])} waiting` : fmtField(r[p.dueField], F[p.dueField]), late: late(r) } : undefined,
       meta: <>{p.metaFields.map((f: string) => <span key={f}>{fmtField(r[f], F[f])}</span>)}</>,
@@ -337,7 +337,7 @@ function QueueFromSpec({ p, common, rows, F, label, save, state }: any) {
       tabs={tabs.length ? tabs.map((t: any, i: number) => ({ id: String(i), label: t.label, count: rows.filter((r: Row) => matches(r, t.where)).length })) : undefined}
       tab={String(tab)} onTab={(id: string) => setTab(Number(id))}
       renderDetail={(q: any) => <>
-        <h3>{fmtField(q.raw[p.titleField], F[p.titleField])}</h3>
+        <h3>{fmtField(q.raw[p.titleField], F[p.titleField], undefined, true)}</h3>
         <p className="muted" style={{ margin: '0 0 16px' }}>{p.subtitleField ? fmtField(q.raw[p.subtitleField], F[p.subtitleField]) : null}{p.dueField && q.raw[p.dueField] ? <>{p.subtitleField ? ', ' : ''}waiting <b style={{ color: 'var(--ink)', fontWeight: 510 }}>{age(q.raw[p.dueField])}</b></> : null}</p>
         <Fields groups={p.detail.map((g: any) => ({ title: g.title, fields: g.fields.map((f: string) => ({ label: label(f), value: fmtField(q.raw[f], F[f]) })) }))} />
       </>}

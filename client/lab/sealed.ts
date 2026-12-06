@@ -52,6 +52,7 @@ async function open(appId: string, title: string) {
   const frame = await r.json();
   const params = new URLSearchParams(location.search);
   current = mountSealedFrame($('stage'), frame, {
+    theme: params.get('theme') === 'dark' ? 'dark' : 'light',
     onHeight: (px) => { if (params.get('full')) current!.iframe.style.height = `${px}px`; },
     onReady: () => { $('state').textContent = `${title}: running (version ${frame.versionN})`; document.body.dataset.ready = '1'; },
     onError: (m) => { log(`app error: ${m}`); },

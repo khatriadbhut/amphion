@@ -152,15 +152,17 @@ export function saveFile(file: { name: string; type: string; data: string | Arra
 }
 
 /** Creates a sealed iframe for a frame the server opened, with its bridge host attached. */
-export function mountSealedFrame(container: HTMLElement, frame: { frameId: string; src: string }, opts: Omit<HostOptions, 'frameId'> = {}) {
+export function mountSealedFrame(container: HTMLElement, frame: { frameId: string; src: string }, opts: Omit<HostOptions, 'frameId'> & { theme?: 'light' | 'dark' } = {}) {
   const iframe = document.createElement('iframe');
   iframe.setAttribute('sandbox', SANDBOX);
   iframe.setAttribute('allow', 'clipboard-write');
   iframe.setAttribute('referrerpolicy', 'no-referrer');
   iframe.setAttribute('loading', 'eager');
   iframe.title = 'App';
-  const host = new BridgeHost(iframe, { ...opts, frameId: frame.frameId });
-  iframe.src = frame.src;
+  const { theme, ...hostOpts } = opts;
+  const host = new BridgeHost(iframe, { ...hostOpts, frameId: frame.frameId });
+  // the builder (Obsidian) shows apps dark; the frame shell whitelists the value
+  iframe.src = theme === 'dark' ? `${frame.src}${frame.src.includes('?') ? '&' : '?'}theme=dark` : frame.src;
   container.appendChild(iframe);
   return { iframe, host };
 }
