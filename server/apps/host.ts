@@ -1,0 +1,105 @@
+// The apps host (127.0.0.1): serves sealed app pages and their code. It has no sign-in and no data.
+// Every page is sandboxed twice: by the builder's <iframe sandbox> AND by a CSP `sandbox` header here,
+// so even opening a frame address directly gives an isolated, opaque-origin page.
+
+import express, { type Express } from 'express';
+import path from 'node:path';
+import { buildSync } from 'esbuild';
+import type { DB } from '../db/index.js';
+import { appsOrigin, builderOrigin, config } from '../config.js';
+import { frameByToken } from './frames.js';
+import { getVersion } from './store.js';
+
+/**
+ * Sandbox flags — keep in sync with the builder's <iframe sandbox>.
+ * No allow-same-origin (opaque origin: no cookies/storage), no top navigation, NO popups and NO downloads:
+ * a popup or a download link can carry data out in its address, so links go through app.open and files
+ * through app.download — the builder page does both. allow-modals keeps print() working.
+ */
+export const SANDBOX_FLAGS = 'allow-scripts allow-forms allow-modals';
+
+export function frameCsp(): string {
+  const self = appsOrigin();
+  // Path-restricted: even our own apps host only serves the runtime, this frame's code and shared assets,
+  // so nothing an app builds can reach any other address there (e.g. to leave data in a request log).
+  const code = `${self}/runtime/ ${self}/bundle/`;
+  const assets = `${self}/assets/`;
+  return [
+    `default-src 'none'`,
+    `script-src ${code}`,                        // only our runtime and this version's compiled code
+    `style-src ${self}/runtime/ 'unsafe-inline'`, // inline styles for components; no outside stylesheets
+    `img-src ${assets} data: blob:`,
+    `font-src ${assets} data:`,
+    `media-src data: blob:`,
+    `connect-src 'none'`,                        // no fetch/XHR/WebSocket/beacon: everything goes through the bridge
+    `frame-src 'none'`, `child-src 'none'`, `worker-src 'none'`, `object-src 'none'`, `manifest-src 'none'`,
+    `form-action 'none'`, `base-uri 'none'`,
+    `frame-ancestors ${builderOrigin()}`,        // only the builder may show it
+    `sandbox ${SANDBOX_FLAGS}`,
+  ].join('; ');
+}
+
+const PERMISSIONS = 'camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), bluetooth=(), hid=(), display-capture=(), clipboard-read=(), publickey-credentials-get=(), screen-wake-lock=(), idle-detection=()';
+
+let runtimeJs: string | undefined;
+/** The in-frame runtime (bridge client), compiled once from runtime/bridge-client.ts. */
+export function runtimeBundle(): string {
+  if (!runtimeJs) {
+    const out = buildSync({
+      entryPoints: [path.join(config.root, 'runtime', 'bridge-client.ts')],
+      bundle: true, format: 'iife', target: 'es2020', minify: false, write: false, legalComments: 'none',
+    });
+    runtimeJs = out.outputFiles[0].text;
+  }
+  return runtimeJs;
+}
+
+const shell = (token: string) => `<!doctype html>
+<html lang="en" data-builder-origin="${builderOrigin()}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>App</title>
+</head>
+<body>
+<div id="root"></div>
+<script src="/runtime/bridge.js"></script>
+<script src="/bundle/${token}.js"></script>
+</body>
+</html>`;
+
+export function mountAppsHost(app: Express, db: DB) {
+  const sealed = (res: express.Response) => {
+    res.setHeader('Content-Security-Policy', frameCsp());
+    res.setHeader('Permissions-Policy', PERMISSIONS);
+    res.setHeader('X-DNS-Prefetch-Control', 'off'); // no DNS lookups for links in the page (a lookup can carry data)
+    res.setHeader('Cache-Control', 'no-store');
+    // A sealed frame has an opaque origin, which is never "same-site", so its own scripts must be loadable
+    // cross-origin. Safe: app code is only served for a live, unguessable frame token.
+    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+  };
+
+  app.get('/frame/:token', (req, res) => {
+    sealed(res);
+    const frame = frameByToken(db, req.params.token);
+    if (!frame) return res.status(404).type('html').send('<!doctype html><p>This app view has expired. Reload the builder.</p>');
+    res.type('html').send(shell(req.params.token));
+  });
+
+  app.get('/bundle/:file', (req, res) => {
+    sealed(res);
+    const token = req.params.file.replace(/\.js$/, '');
+    const frame = frameByToken(db, token);
+    if (!frame) return res.status(404).type('js').send('/* expired */');
+    const version = getVersion(db, frame.version_id);
+    res.type('js').send(version?.bundle ?? '/* missing */');
+  });
+
+  // Shared assets (fonts, icons) for app pages — the only images/fonts a frame may load from this host.
+  app.use('/assets', (req, res, next) => { sealed(res); next(); }, express.static(path.join(config.root, 'runtime', 'assets'), { fallthrough: false, index: false }));
+
+  app.get('/runtime/bridge.js', (_req, res) => {
+    sealed(res);
+    res.type('js').send(runtimeBundle());
+  });
+}

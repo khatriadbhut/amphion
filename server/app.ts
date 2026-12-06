@@ -1,8 +1,19 @@
 import express, { type Express, type Request, type Response, type NextFunction } from 'express';
+import fs from 'node:fs';
+import path from 'node:path';
+import { buildSync } from 'esbuild';
 import type { DB } from './db/index.js';
-import { config } from './config.js';
+import { openCompanyDbReadOnly } from './db/index.js';
+import { builderOrigin, companyDbPath, config } from './config.js';
 import { PEOPLE } from './auth/people.js';
 import { endSession, requirePerson, sessionMiddleware, startSession } from './auth/sessions.js';
+import { bridgeHandler } from './apps/bridge.js';
+import { FrameError, killFrame, openFrame } from './apps/frames.js';
+import { mountAppsHost } from './apps/host.js';
+import { ensureLabApps, mountProbe, probeHits } from './apps/lab.js';
+import { canEdit, canUse, type AppRow } from './apps/access.js';
+
+const DEV = process.env.NODE_ENV !== 'production';
 
 /**
  * Only answer requests addressed to the expected host name.
@@ -22,14 +33,45 @@ function baseHeaders(_req: Request, res: Response, next: NextFunction) {
   next();
 }
 
+/** State-changing API calls must come from the builder's own pages (on top of the SameSite=Strict cookie). */
+function sameOriginWrites(req: Request, res: Response, next: NextFunction) {
+  if (req.method === 'GET' || req.method === 'HEAD') return next();
+  if (req.headers.origin !== builderOrigin()) return res.status(403).json({ error: 'Cross-site request refused.' });
+  next();
+}
+
+// Company data, read-only. Published apps read the company database; drafts read ONLY the sample copy
+// (data/company-sample.db), so real data meets a new design only at Publish (locked decision).
+// In this project both files are fictional; the seed writes both.
+const companyDbs = new Map<string, DB>();
+function company(mode: 'draft' | 'published'): DB | undefined {
+  const file = mode === 'draft' ? companyDbPath().replace(/\.db$/, '-sample.db') : companyDbPath();
+  if (!companyDbs.has(file) && fs.existsSync(file)) companyDbs.set(file, openCompanyDbReadOnly(file));
+  return companyDbs.get(file);
+}
+
+let labJs: string | undefined;
+function labBundle(): string {
+  if (!labJs || DEV) {
+    labJs = buildSync({ entryPoints: [path.join(config.root, 'client', 'lab', 'sealed.ts')], bundle: true, format: 'iife', target: 'es2020', write: false }).outputFiles[0].text;
+  }
+  return labJs;
+}
+
 /** The builder: the interface people use, its API, and the bridge endpoint apps reach through it. */
 export function createBuilderApp(db: DB): Express {
   const app = express();
   app.disable('x-powered-by');
   app.use(onlyHost(`${config.builder.host}:${config.builder.port}`));
   app.use(baseHeaders);
-  app.use((_req, res, next) => { res.setHeader('X-Frame-Options', 'DENY'); next(); }); // nobody may frame the builder
-  app.use(express.json({ limit: '1mb' }));
+  app.use((_req, res, next) => {
+    res.setHeader('X-Frame-Options', 'DENY'); // nobody may frame the builder
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), bluetooth=(), hid=()');
+    next();
+  });
+  if (DEV) mountProbe(app, '/api/probe'); // before the write guard: probes must see every attempt
+  app.use('/api', sameOriginWrites);
+  app.use(express.json({ limit: '8mb' }));
   app.use(sessionMiddleware(db));
 
   app.get('/api/health', (_req, res) => res.json({ ok: true }));
@@ -44,20 +86,70 @@ export function createBuilderApp(db: DB): Express {
   app.post('/api/logout', (req, res) => { endSession(db, req, res); res.json({ ok: true }); });
   app.get('/api/me', requirePerson, (req, res) => res.json(req.person));
 
-  app.get('/', (_req, res) => res.type('html').send(PLACEHOLDER));
+  // Sealed frames and the bridge.
+  app.post('/api/apps/:id/frames', requirePerson, (req, res) => {
+    try {
+      const mode = req.body?.mode === 'published' ? 'published' : 'draft';
+      const versionId = typeof req.body?.versionId === 'string' ? req.body.versionId : undefined;
+      res.json(openFrame(db, req.person!, req.sessionId!, req.params.id, { mode, versionId }));
+    } catch (e) {
+      if (e instanceof FrameError) return res.status(e.status).json({ error: e.message });
+      throw e;
+    }
+  });
+  app.delete('/api/frames/:id', requirePerson, (req, res) => { killFrame(db, req.person!, req.params.id); res.json({ ok: true }); });
+  const ownerOf = (appId: string) => db.prepare('SELECT owner_id FROM apps WHERE id = ?').pluck().get(appId) as string;
+  app.post('/api/bridge', requirePerson, bridgeHandler({ db, company, ownerOf }));
+
+  // The sealed-frame lab (step 2): shows the sandbox and the attack results.
+  app.get('/api/lab/apps', requirePerson, (req, res) => {
+    const ids = ensureLabApps(db);
+    const rows = Object.values(ids).map((id) => db.prepare('SELECT * FROM apps WHERE id = ?').get(id) as AppRow);
+    res.json(rows.filter((a) => canUse(req.person!, a)).map((a) => ({ id: a.id, title: a.title, canEdit: canEdit(req.person!, a) })));
+  });
+  if (DEV) app.get('/api/probe-hits', (_req, res) => res.json(probeHits));
+  app.get('/lab/sealed', (_req, res) => res.type('html').send(LAB_PAGE));
+  app.get('/lab/sealed.js', (_req, res) => res.type('js').send(labBundle()));
+
+  app.get('/', (_req, res) => res.redirect('/lab/sealed'));
   return app;
 }
 
 /** The apps host: serves sealed app pages and nothing else. It has no access to people's sessions. */
-export function createAppsApp(_db: DB): Express {
+export function createAppsApp(db: DB): Express {
   const app = express();
   app.disable('x-powered-by');
   app.use(onlyHost(`${config.apps.host}:${config.apps.port}`));
   app.use(baseHeaders);
   app.get('/health', (_req, res) => res.json({ ok: true }));
+  if (DEV) mountProbe(app, '/probe');
+  mountAppsHost(app, db);
   app.use((_req, res) => res.status(404).type('text').send('Not found'));
   return app;
 }
 
-const PLACEHOLDER = `<!doctype html><meta charset="utf-8"><title>Amphion</title>
-<p style="font:16px system-ui;margin:40px">Amphion is running. The builder interface arrives in step 5.</p>`;
+const LAB_PAGE = `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sealed frame lab</title>
+<style>
+  :root { --canvas:#fdfcfc; --surface:#f5f3f1; --hairline:#ebe8e4; --text:#4f4a45; --muted:#6b655e; --ink:#000; }
+  @media (prefers-color-scheme: dark) { :root { --canvas:#141312; --surface:#1d1b1a; --hairline:#2c2927; --text:#d8d2cc; --muted:#9a938c; --ink:#fff; } }
+  body { margin:0; background:var(--canvas); color:var(--text); font:14px/1.5 Inter, system-ui, sans-serif; }
+  header { padding:20px 24px; border-bottom:1px solid var(--hairline); display:flex; gap:16px; align-items:center; flex-wrap:wrap; }
+  h1 { font-weight:500; font-size:18px; margin:0; color:var(--ink); }
+  main { display:grid; grid-template-columns: minmax(0,1fr) 320px; gap:0; min-height: calc(100vh - 70px); }
+  @media (max-width: 820px) { main { grid-template-columns: 1fr; } }
+  #stage { padding:16px; }
+  #stage iframe { width:100%; height: calc(100vh - 140px); border:1px solid var(--hairline); border-radius:12px; background:#fff; }
+  aside { border-left:1px solid var(--hairline); padding:16px; overflow:auto; max-height: calc(100vh - 70px); }
+  button, select { font:inherit; padding:6px 12px; border-radius:8px; border:1px solid var(--hairline); background:var(--surface); color:var(--ink); cursor:pointer; }
+  .status { font-size:13px; color:var(--muted); }
+  .log { font:12px/1.4 ui-monospace, monospace; white-space:pre-wrap; color:var(--muted); }
+  .prompt { border:1px solid var(--hairline); border-radius:12px; padding:12px; margin:8px 0; background:var(--surface); }
+  .dead { color:#c0262d; }
+</style></head>
+<body>
+<header><h1>Sealed frame lab</h1><span id="who" class="status"></span><span id="apps"></span><span id="state" class="status"></span></header>
+<main><section id="stage"></section><aside><div id="prompts"></div><div class="log" id="log"></div></aside></main>
+<script src="/lab/sealed.js"></script>
+</body></html>`;

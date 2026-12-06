@@ -791,3 +791,64 @@ The record below is the original discussion.
 3. The UI: kit and brand set.
 4. The scope sort: build now / simple version / README only.
 5. Confirm the PROPOSED items above.
+
+## Build decisions (development log, from 2026-12-06)
+Every decision made while building, with who and why. Astra findings are checked against this file and the app before they are accepted (the user's rule, 2026-12-06): accepted, adapted or rejected, with Claude's reasoning.
+
+### Step 1: skeleton and foundations
+- **The sample data's "today" is Friday 4 Dec 2026, 17:00 UTC** (Claude). The real date was a Sunday, when almost no referrals arrive, so "today" queries would be nearly empty. "Today" queries use the data's own clock (`meta.clock`), so a demo looks the same on any day.
+- **Customer, site, provider and staff names are invented; payer names and item codes are real** (Claude). Real payers and HCPCS/J-codes make the data recognisable to Harmony; invented customers avoid implying real businesses. Provider NPIs start with 9, so they can never be real.
+- **The canary tag sits in the patient's name, member ID and every referral note** (decision, enforced after Astra review 33). Name format: `DEMO First Last-<10 hex>`.
+- **One consistent timeline in the sample data** (Astra 33, accepted). Orders exist only after the prior auth is approved; denied or withdrawn authorisations cancel the referral and close their exception; cancellations land when intake finishes.
+- **Session tokens are stored only as hashes** (Claude, step 2). A copy of the database can't be used to sign in.
+- **Schema edits before the first commit went into migration 001** (Claude; Astra flagged it). Nothing had been installed anywhere. From that commit on, schema changes go only into new numbered migrations.
+
+### Step 2: sealed frame and bridge
+- **No popups in the sandbox; links go through `app.open(url)` and the builder decides** (Claude; changes the earlier "new-tab" flag). A popup could carry data out in its address. Approved sites will open directly (step 7); any other address shows a prompt with the full address and opens only on the person's click.
+- **`Cross-Origin-Resource-Policy: cross-origin` on frame resources** (Claude). A sealed frame has an opaque origin, which is never "same-site", so `same-site` stopped apps loading their own code. Safe because app code is served only for a live, unguessable frame token.
+- **Playwright's own Chromium for browser tests** (the user: "do it", 100 MB download).
+- **Codex as an outside tester:** the first prompt, worded as a "red team", was refused by OpenAI's filter. It was re-worded as what it is, an independent isolation test suite for our own app, run on a key-free copy.
+- **Astra security review 34, judged one by one:**
+  - *High, a navigated-away page could still use the bridge while it loads:* **accepted.** Checked: the iframe's window handle survives navigation, so "message comes from this iframe" can't tell the original page from its replacement. Fix: the runtime hands the builder a **private MessageChannel port in one "hello" before any app code runs**; the builder binds the first hello only and ignores window messages afterwards. Cheap, and it closes the whole class, not just one URL.
+  - *Medium, DNS prefetch can carry data:* **accepted as cheap hardening** (`X-DNS-Prefetch-Control: off`). The channel is unverified, since tests can't observe DNS; it's listed as a residual.
+  - *Medium, query access only checks the app's declarations:* **adapted.** Astra's fix (check the viewer's groups) contradicts the locked roles decision, which says apps show data with the **creator's** access. Implemented instead: the owner's groups must allow the query; if the admin marked it "can't be shared outside these groups", the viewer must be in them too. Default: patient-detail queries are limited to the referral teams (intake ops, implementation, customer success, founders, admins) and not shareable outside them; totals are open to everyone. Checked on every call.
+  - *Medium, drafts read the same company database as published apps:* **accepted, because it matches the locked "drafts use sample data" rule.** Drafts read only `company-sample.db`; the seed writes both files (both fictional here).
+  - *Medium, resource limits:* **accepted with one change.** Lists default to (and max at) **2,000 rows**, not Astra's 500: internal trackers rarely exceed that, and a single call keeps apps simple; paging (`after`) covers more. Also: at most 16 calls in flight per frame; bounded replay memory; link prompts at most 5 a minute; reports at most 20 a second; 100 calls a second per person across frames; 5 MB per reply.
+  - *Low, a stale delete could remove a row someone just changed:* **accepted, it matches the locked "stale revisions are rejected" rule.** `remove` needs the row's `rev`.
+  - *Tests over-claim (timeouts counted as "blocked"):* **accepted.** Each attack now states its expected failure; anything else counts as a failure.
+  - *Step 3, the code checks can't fully close self-navigation for arbitrary JavaScript:* **agreed, and it is the user's decision** (raised at the step-2 checkpoint). Locked harness item 9 already says the lint is not the security wall. Custom React pieces are arbitrary code, so either the residual is stated explicitly, or custom pieces are restricted to a safe subset of JavaScript.
+- **Field names starting with `__` are refused anywhere in bridge arguments** (Claude). The validator was silently dropping `__proto__` (safe, nothing polluted), but a silent drop hides mistakes and probes; an explicit refusal is clearer and testable.
+- **The attack app runs with a second app open beside it** (Claude), so "read a sibling app" is actually exercised; the test also checks the sibling was really there.
+
+### Smaller step 1–2 decisions (logged retroactively, 2026-12-06)
+- **Ports:** builder `localhost:4400`, apps `127.0.0.1:4401`; unit tests use 4510/4511, browser tests 4520/4521, Codex's tests 4540/4541 (Claude). Separate ports let tests run beside a dev server.
+- **Sign-in sessions last 12 hours; a frame lasts 4 hours** (Claude). That covers a working day; a frame dies sooner on sign-out, navigation or lost access.
+- **When a new version is published, already-open published frames stop working** (Claude). Their bridge calls get "forbidden" and the person reloads into the new version, so nobody keeps writing through an outdated design.
+- **Every state-changing API call must carry the builder's own `Origin`** (Claude), on top of the SameSite=Strict cookie. Two independent defences against cross-site requests.
+- **Each server listener answers only its own host name (421 otherwise)** (Claude). Blocks DNS rebinding and keeps the builder on its own origin.
+- **Probes (addresses that record any request reaching them) exist only outside production** (Claude). They are test instruments, not a feature.
+- **The sealed-frame lab page is temporary** (Claude). It's plain HTML/TS that shows the sandbox until the real interface (step 5); it stays as a developer page.
+- **The lab apps are owned by Nora (the admin) and shared with every team** (Claude), so any stand-in person can open them.
+- **Seven fictional staff, one per team in the brief** (Claude): Maya (implementation), Tom (intake ops), Lena (customer success), Raj (sales), Inés (compliance), Kai (engineering), Nora (founder, admin).
+- **Every bridge write is audit-logged with collection and sample/real only, never row contents** (Claude), matching "logs never hold patient data".
+- **App rows: at most 80 fields, 64 KB per row, 50,000 rows per app** (Claude). Generous for internal tools; it stops runaway apps.
+
+### Step 2: checkpoint decisions and Codex test results (2026-12-06)
+- **Self-navigation is a stated known limit; custom pieces stay flexible** (the user). An app can send its own frame to an address carrying data it can already see (a link click, download link, meta refresh or `location` change); no browser sandbox prevents it. It's an internal tool on Harmony's own network, so this isn't worth restricting custom pieces to a safe subset of JavaScript. Bounds: the request never carries a builder cookie; a page that loads loses the bridge; step 3's code checks still catch the obvious forms; the README states it.
+- **No `allow-downloads` in the sandbox; files go through `app.download(name, data, type)`, which the builder page saves** (Claude). Note: this does NOT stop the request a download link makes. Chrome sends it, then blocks the file; that request belongs to the self-navigation limit above. It does keep real files out of the frame's control.
+- **The frame CSP is path-restricted even on our own apps host** (Claude, after Codex's checks showed images, fonts, CSS imports and prefetches reaching the apps host). Scripts may load only from `/runtime/` and `/bundle/`, styles only from `/runtime/`, images and fonts only from `/assets/`.
+- **`window.name` is cleared at start-up** (Claude, cheap hardening after Codex's check; the attack it showed needed another frame's secret token, which isn't reachable).
+- **Rule: the builder never shows two different apps' frames on one page at the same time** (Claude, after Codex's check). Two live apps side by side could pass data between themselves with `postMessage`. Version compare is fine (same app, same data). The lab's `?also=` side-by-side mode is a developer test tool only.
+- **Codex's other failing checks, judged:**
+  - print → rejected: an allowed feature that sends nothing
+  - eval → rejected: a test artifact; Playwright's DevTools channel bypasses CSP, while real app code gets EvalError
+  - loading another app's code → rejected: needs another frame's secret token
+  - huge message, duplicate ids, reply race → rejected: written for window messages, which the private channel ignores; our suite covers them over the real channel
+- **Result:** Codex's 66 independent checks give 53 passed; the 13 others are explained above (6 = the accepted limit). Our own suite: 13 browser tests + 17 unit tests pass.
+
+### Working setup for the coding agents (2026-12-06; the user: "any changes you need … make them, write them down")
+- **Codex runs on a key-free copy** of the repo in the scratchpad (no `.env`, no `.git`, `node_modules` symlinked), refreshed with rsync before each run. It never touches the real repo.
+- **Codex flags:** `-c approval_policy=never` (non-interactive runs otherwise silently reject approval prompts); `-s workspace-write -c sandbox_workspace_write.network_access=true` for test-writing runs; `-s read-only` for reviews.
+- **Codex's sandbox can't launch Chromium or open some local ports** (macOS permission `bootstrap_check_in … 1100`). Rather than give Codex full-disk access with no sandbox, **Codex writes the tests and Claude runs them unchanged**, then judges each result. Safer, and only slightly slower.
+- **Prompt wording:** describe Codex's job as an independent test suite for our own app. "Red team" wording trips OpenAI's cyber-safety filter.
+- **Codex's 66-check suite stays outside the repo** (Claude). It was written against the old window-message protocol and expects the accepted limit to be blocked, so it would always show red. Its results are recorded above, and its files live in the Codex session/scratchpad.

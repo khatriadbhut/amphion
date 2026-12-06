@@ -364,6 +364,8 @@ export function generateCompanyDb(opts: SeedOptions = {}): SeedResult {
   db.close();
   for (const f of [`${file}-wal`, `${file}-shm`]) fs.rmSync(f, { force: true });
   fs.renameSync(tmp, file);
+  // Drafts read a separate sample copy (real data meets a new design only at Publish). Here both are fictional.
+  if (!opts.file) fs.copyFileSync(file, file.replace(/\.db$/, '-sample.db'));
   return { file, counts };
 }
 

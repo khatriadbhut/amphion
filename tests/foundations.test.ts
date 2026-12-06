@@ -180,7 +180,7 @@ describe('two addresses', () => {
     new Promise<{ status: number; headers: http.IncomingHttpHeaders; body: string }>((resolve, reject) => {
       const data = body ? JSON.stringify(body) : undefined;
       const r = http.request({ host: '127.0.0.1', port, method, path: p, headers: {
-        host, ...(data ? { 'content-type': 'application/json', 'content-length': Buffer.byteLength(data) } : {}), ...(cookie ? { cookie } : {}),
+        host, ...(method !== 'GET' ? { origin: `http://${host}` } : {}), ...(data ? { 'content-type': 'application/json', 'content-length': Buffer.byteLength(data) } : {}), ...(cookie ? { cookie } : {}),
       } }, (res) => { let b = ''; res.on('data', (c) => (b += c)); res.on('end', () => resolve({ status: res.statusCode!, headers: res.headers, body: b })); });
       r.on('error', reject); if (data) r.write(data); r.end();
     });
@@ -208,6 +208,14 @@ describe('two addresses', () => {
     expect((await req(4510, 'localhost:4510', 'GET', '/api/me', undefined, 'amphion_session=forged')).status).toBe(401);
     await req(4510, 'localhost:4510', 'POST', '/api/logout', undefined, cookie.split(';')[0]);
     expect((await req(4510, 'localhost:4510', 'GET', '/api/me', undefined, cookie.split(';')[0])).status).toBe(401); // logout ends it
+  });
+
+  it('refuses state-changing calls from other sites', async () => {
+    const r = await new Promise<number>((resolve) => {
+      const q = http.request({ host: '127.0.0.1', port: 4510, method: 'POST', path: '/api/login', headers: { host: 'localhost:4510', origin: 'http://evil.example', 'content-type': 'application/json' } }, (res) => { res.resume(); resolve(res.statusCode!); });
+      q.end(JSON.stringify({ userId: 'usr_maya' }));
+    });
+    expect(r).toBe(403);
   });
 
   it('never lets anyone frame the builder', async () => {

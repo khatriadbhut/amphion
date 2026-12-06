@@ -18,9 +18,12 @@ export interface Person {
 declare global {
   // eslint-disable-next-line @typescript-eslint/no-namespace
   namespace Express {
-    interface Request { person?: Person }
+    interface Request { person?: Person; sessionId?: string }
   }
 }
+
+/** Only a hash of the cookie value is stored, so a copy of the database can't be used to sign in. */
+export const hashToken = (token: string) => crypto.createHash('sha256').update(token).digest('base64url');
 
 export function getPerson(db: DB, userId: string): Person | undefined {
   const row = db.prepare('SELECT * FROM users WHERE id = ?').get(userId) as any;
@@ -32,17 +35,21 @@ export function getPerson(db: DB, userId: string): Person | undefined {
 export function startSession(db: DB, res: Response, userId: string): Person | undefined {
   const person = getPerson(db, userId);
   if (!person) return undefined;
-  const id = crypto.randomBytes(32).toString('base64url');
+  const token = crypto.randomBytes(32).toString('base64url');
   const expires = new Date(Date.now() + SESSION_HOURS * 3600_000);
-  db.prepare('INSERT INTO sessions (id, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)').run(id, userId, now(), expires.toISOString());
+  db.prepare('INSERT INTO sessions (id, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)').run(hashToken(token), userId, now(), expires.toISOString());
   // Host-only cookie on the builder host: never sent to the apps host (127.0.0.1).
-  res.cookie(SESSION_COOKIE, id, { httpOnly: true, sameSite: 'strict', path: '/', expires });
+  res.cookie(SESSION_COOKIE, token, { httpOnly: true, sameSite: 'strict', path: '/', expires });
   return person;
 }
 
 export function endSession(db: DB, req: Request, res: Response) {
-  const id = readCookie(req, SESSION_COOKIE);
-  if (id) db.prepare('DELETE FROM sessions WHERE id = ?').run(id);
+  const token = readCookie(req, SESSION_COOKIE);
+  if (token) {
+    const sid = hashToken(token);
+    db.prepare('DELETE FROM sessions WHERE id = ?').run(sid);
+    db.prepare(`UPDATE frames SET dead_at = ? WHERE session_id = ? AND dead_at IS NULL`).run(now(), sid); // signing out kills open frames
+  }
   res.clearCookie(SESSION_COOKIE, { path: '/' });
 }
 
@@ -50,10 +57,11 @@ export function endSession(db: DB, req: Request, res: Response) {
 export function sessionMiddleware(db: DB) {
   const find = db.prepare('SELECT user_id, expires_at FROM sessions WHERE id = ?');
   return (req: Request, _res: Response, next: NextFunction) => {
-    const id = readCookie(req, SESSION_COOKIE);
-    if (id) {
-      const row = find.get(id) as { user_id: string; expires_at: string } | undefined;
-      if (row && row.expires_at > now()) req.person = getPerson(db, row.user_id);
+    const token = readCookie(req, SESSION_COOKIE);
+    if (token) {
+      const sid = hashToken(token);
+      const row = find.get(sid) as { user_id: string; expires_at: string } | undefined;
+      if (row && row.expires_at > now()) { req.person = getPerson(db, row.user_id); req.sessionId = sid; }
     }
     next();
   };
