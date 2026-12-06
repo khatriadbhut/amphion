@@ -15,10 +15,10 @@ export default defineConfig({
   reporter: [['list']],
   use: { baseURL: 'http://localhost:4520', headless: true },
   webServer: {
-    command: 'npx tsx server/seed/company.ts && npx tsx server/index.ts',
+    command: 'node --import tsx server/seed/company.ts && node --import tsx tests/e2e/server.ts',
     url: 'http://localhost:4520/api/health',
     reuseExistingServer: false,
     timeout: 60_000,
-    env: { BUILDER_PORT: '4520', APPS_PORT: '4521', DATA_DIR: dataDir, NODE_ENV: 'test' },
+    env: { BUILDER_PORT: '4520', APPS_PORT: '4521', DATA_DIR: dataDir, NODE_ENV: 'test', DOTENV_CONFIG_PATH: '/dev/null' },
   },
 });

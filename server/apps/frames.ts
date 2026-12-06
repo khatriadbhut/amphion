@@ -20,6 +20,7 @@ export interface FrameRow {
   user_id: string;
   session_id: string;
   mode: 'draft' | 'published';
+  read_only: number;
   token_hash: string;
   created_at: string;
   expires_at: string;
@@ -36,7 +37,7 @@ export class FrameError extends Error {
  * mode 'draft'     → the editor's working version (or a chosen older version), uses sample data; needs Edit.
  * mode 'published' → what users see; needs Use.
  */
-export function openFrame(db: DB, person: Person, sessionId: string, appId: string, opts: { mode: 'draft' | 'published'; versionId?: string }) {
+export function openFrame(db: DB, person: Person, sessionId: string, appId: string, opts: { mode: 'draft' | 'published'; versionId?: string; readOnly?: boolean }) {
   const app = getApp(db, appId);
   if (!app) throw new FrameError(404, 'No such app.');
   let version: VersionRow | undefined;
@@ -52,9 +53,9 @@ export function openFrame(db: DB, person: Person, sessionId: string, appId: stri
 
   const token = crypto.randomBytes(24).toString('base64url');
   const id = newId('frm');
-  db.prepare(`INSERT INTO frames (id, app_id, version_id, user_id, session_id, mode, token_hash, created_at, expires_at)
-              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-    .run(id, app.id, version.id, person.id, sessionId, opts.mode, hash(token), now(), new Date(Date.now() + FRAME_HOURS * 3600_000).toISOString());
+  db.prepare(`INSERT INTO frames (id, app_id, version_id, user_id, session_id, mode, token_hash, created_at, expires_at, read_only)
+              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    .run(id, app.id, version.id, person.id, sessionId, opts.mode, hash(token), now(), new Date(Date.now() + FRAME_HOURS * 3600_000).toISOString(), opts.readOnly || (opts.mode === 'draft' && version.id !== app.draft_version_id) ? 1 : 0);
   return { frameId: id, src: `${appsOrigin()}/frame/${token}`, versionId: version.id, versionN: version.n };
 }
 

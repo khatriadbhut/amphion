@@ -52,10 +52,14 @@ npm run dev
 ```
 
 Open **[localhost:4400](http://localhost:4400)**. Choose a fictional staff member
-and sign in. Use **Nora** for access to all lab apps, then choose an app from the
-buttons across the top.
+and sign in. Describe an app in the centre bar, then refine it by chat. The
+version ring previews saved versions; Restore moves only your draft, and Publish
+changes the live version. My apps, About, Data and Code are in the left dock.
 
-The lab and examples run without a Gemini key. For real builds, set
+The [sealed-frame lab](http://localhost:4400/lab/sealed) stays available separately.
+Use **Nora** there for access to all lab apps.
+
+The lab and examples run without a Gemini key. The builder uses real jobs; it never substitutes demo apps for a missing provider. For real builds, set
 `GEMINI_API_KEY` in your local `.env`.
 
 Seeding writes fictional company data and a separate sample copy under `data/`.
@@ -206,7 +210,7 @@ and Codex sessions with `npm run sessions:snapshot -- --export`.
 
 | Folder | Contents |
 | --- | --- |
-| `client/` | Builder-side frame bridge and sealed-frame lab |
+| `client/` | Obsidian builder, frame bridge and sealed-frame lab |
 | `docs/` | Decisions, security notes, design rules, research and briefs |
 | `runtime/` | In-frame code, React kit, assets and lab apps |
 | `scripts/` | Prompt tuning, evaluation, compile/query checks and session export |
@@ -214,3 +218,27 @@ and Codex sessions with `npm run sessions:snapshot -- --export`.
 | `sessions/` | Exported agent conversations and their manifest |
 | `shared/` | App and bridge contracts, layout engine and example apps |
 | `tests/` | Unit and integration tests, plus browser tests |
+
+### Builder verification
+
+`npm run typecheck` checks both server and client. `npm test` covers the lifecycle
+routes, permission and Origin guards, data-fit checks, old-version write refusal,
+brief history and keeper deduplication. If dependencies are a read-only symlink,
+use `npm test -- --configLoader native` to avoid Vite’s temporary config bundle.
+
+`npm run test:e2e` runs an isolated fixture-provider server with no external AI
+calls. Builder tests cover create/change, restore, publish and force confirmation,
+questions, patient warnings, conversation/history and failures. Successful browser
+runs save empty, saved-app, versions and history screenshots in `test-results/`.
+
+The builder ports the approved Obsidian layout and styles. Local Inter replaces
+the prototype’s remotely loaded Geist face; Geist Mono stays local. The ring also
+provides a newest-first list so prompts, authors, times and ancestry are keyboard
+reachable. About uses labelled line editors and an explicit save to create a
+brief-only version. Patient-warning copy follows the newer decision log, which
+dropped “free”. Arrange uses real grid move/resize handles, saves a layout version
+on completion, and supports arrow keys and Escape. Team links use the published
+version and existing access; changing team access, prospect links and external
+connections remain outside this builder brief and are labelled unavailable.
+Inside the builder, sealed frame URLs request `theme=dark`; the runtime theme
+implementation is a separate kit change.

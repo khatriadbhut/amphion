@@ -306,7 +306,7 @@ describe('atomic changes and keeper', () => {
   });
   it('a hung keeper is skipped within its own deadline, leaving the edit time', async () => {
     vi.useFakeTimers();
-    const { db, h, fixture } = setup([{ kind: 'hung', ignoreAbort: true }, ok(edit())]);
+    const { db, h, fixture } = setup([{ kind: 'hung', ignoreAbort: true }, ok(edit([{ op: 'set_title', title: 'Changed note' }]))]);
     const { app } = storedApp(db); const j = h.start('change', 'Update', 'usr_maya', app.id);
     await vi.advanceTimersByTimeAsync(1505);
     expect(fixture.calls[0].aborted).toBe(true);
@@ -349,7 +349,7 @@ describe('atomic changes and keeper', () => {
     expect(db.prepare('SELECT draft_version_id FROM apps WHERE id = ?').pluck().get(app.id)).toBe(manual.id);
   });
   it('records ancestry when changing a restored older draft', async () => {
-    const { db, h } = setup([ok(keeper()), ok(edit())]);
+    const { db, h } = setup([ok(keeper()), ok(edit([{ op: 'set_title', title: 'Changed note' }]))]);
     const { app, version } = storedApp(db);
     addVersion(db, app.id, { kind: 'manual', summary: 'Newer', spec: spec(), source: 'x', bundle: 'x', createdBy: 'usr_maya' });
     db.prepare('UPDATE apps SET draft_version_id = ?, revision = revision + 1 WHERE id = ?').run(version.id, app.id);
@@ -450,7 +450,7 @@ it('accepts disjoint code edits atomically but rejects intersecting spans', () =
 
 it('retains only intent in the brief and never sends saved row values to either model', async () => {
   const payloads: unknown[] = [];
-  const { db, h } = setup([], {}, (i, req) => { payloads.push(req.payload); return ok(i === 0 ? keeper() : edit()); });
+  const { db, h } = setup([], {}, (i, req) => { payloads.push(req.payload); return ok(i === 0 ? keeper() : edit([{ op: 'set_title', title: 'Changed note' }])); });
   const s = spec(); s.collections = [{ id: 'notes', label: 'Notes', fields: [{ id: 'text', type: 'text', label: 'Text' }], sampleRows: 0 }]; s.capabilities.collections = ['notes'];
   const { app } = storedApp(db, s);
   db.prepare('INSERT INTO app_data (id, app_id, collection, row, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)')
@@ -469,7 +469,7 @@ it('exhausted credits in the keeper fail immediately without dispatching Flash',
 });
 
 it('a keeper clarification can be answered as a new message and fresh job', async () => {
-  const { db, h, fixture } = setup([ok(keeper({ type: 'repeat', attempts: 3, ask: 'Which number?' })), ok(keeper()), ok(edit())]);
+  const { db, h, fixture } = setup([ok(keeper({ type: 'repeat', attempts: 3, ask: 'Which number?' })), ok(keeper()), ok(edit([{ op: 'set_title', title: 'Changed note' }]))]);
   const { app } = storedApp(db); const j = h.start('change', 'Wrong again', 'usr_maya', app.id); await until(h, j.id, 'waiting_for_answers');
   const next = h.answer(j.id, { answers: { message: 'The weekly total' } })!;
   expect(next.id).not.toBe(j.id); expect(h.get(j.id).state).toBe('done');
@@ -499,4 +499,33 @@ it('preserves AI placement across saves while allowing a later AI move and hidin
   expect(() => applyEdit(first, edit([{ op: 'move_piece', id: 'second', at: { position: 'top' } }]))).not.toThrow();
   s.collections = [{ id: 'notes', label: 'Notes', sampleRows: 0, fields: [{ id: 'text', type: 'text', label: 'Text' }, { id: 'hidden', type: 'text', label: 'Hidden' }] }];
   expect(applyEdit(s, edit([{ op: 'set_collection', collection: { ...s.collections[0], fields: [s.collections[0].fields[0]] } }])).collections[0].fields).toHaveLength(1);
+});
+
+it('stores the keeper’s clean intent once instead of also appending the raw change request', async () => {
+  const { db, h } = setup([ok(keeper({ brief: [{ op: 'add', list: 'askedFor', line: 'Show overdue tasks' }] })), ok(edit([{ op: 'set_title', title: 'Changed note' }]))]);
+  const { app } = storedApp(db);
+  const j = h.start('change', 'Please show all the overdue tasks in red', 'usr_maya', app.id);
+  await until(h, j.id, 'checking'); ready(h, j.id);
+  const saved = getVersion(db, getAppForTest())!;
+  expect(JSON.parse(saved.spec).brief.askedFor).toEqual([...JSON.parse(getVersion(db, j.base_version_id!)!.spec).brief.askedFor, 'Show overdue tasks']);
+  function getAppForTest() { return db.prepare('SELECT draft_version_id FROM apps WHERE id = ?').pluck().get(app.id) as string; }
+});
+
+it('answers questions without allowing model-suggested changes or creating a version', async () => {
+  const { db, h } = setup([ok(keeper({ type: 'question' })), ok({ ...edit([{ op: 'set_title', title: 'Should not save' }]), note: 'The note is the text shown on the page.' })]);
+  const { app, version } = storedApp(db);
+  const j = h.start('change', 'What does this show?', 'usr_maya', app.id);
+  await until(h, j.id, 'done');
+  expect(JSON.parse(h.get(j.id).result!).answer).toContain('text shown');
+  expect(db.prepare('SELECT draft_version_id FROM apps WHERE id = ?').pluck().get(app.id)).toBe(version.id);
+  expect(db.prepare('SELECT COUNT(*) FROM versions WHERE app_id = ?').pluck().get(app.id)).toBe(1);
+  expect(db.prepare("SELECT text FROM messages WHERE app_id = ? AND role = 'amphion'").pluck().get(app.id)).toContain('text shown');
+});
+it('a no-op keeps the thread but creates no version and adds no feature ask to the brief', async () => {
+  const { db, h } = setup([ok(keeper({ brief: [{ op: 'add', list: 'askedFor', line: 'Same title' }] })), ok(edit([{ op: 'set_title', title: 'Note' }]))]);
+  const { app, version } = storedApp(db);
+  const j = h.start('change', 'Keep the title Note', 'usr_maya', app.id); await until(h, j.id, 'done');
+  expect(JSON.parse(h.get(j.id).result!).unchanged).toBe(true);
+  expect(db.prepare('SELECT draft_version_id FROM apps WHERE id = ?').pluck().get(app.id)).toBe(version.id);
+  expect(JSON.parse(getVersion(db, version.id)!.spec).brief.askedFor).not.toContain('Same title');
 });

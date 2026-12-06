@@ -2,7 +2,8 @@ import { intentOnly } from './memory.js';
 import type { AppSpec } from '../../shared/app-spec.js';
 import { AppSpecSchema } from '../../shared/app-spec.js';
 import { getVersion } from '../apps/store.js';
-import { newId } from '../db/index.js';
+import { layoutForPieces } from '../../shared/layout/for-spec.js';
+import { newId, now } from '../db/index.js';
 import { MeasuredAiError } from '../ai/measured-provider.js';
 import { SpecError } from '../apps/generator.js';
 import { KeeperSchema, EditSchema, CustomPieceSchema, type Keeper, type Edit } from './contract.js';
@@ -75,6 +76,7 @@ export async function runChange(h: Harness, c: JobContext) {
   // Always retain refusals/manual edits in the brief/current app. Skipped messages are supplied to the
   // keeper on its next call along with every intervening exchange; Flash gets the default last two.
   const task: Task = { stage: 'edit', purpose: 'build', thinking: THINKING.edit, prompt: editPrompt({ app: original, dataShape: dataShape(h, c, original), exchanges: selected, keeperNote: keeper.note, request: c.row.request }), schema: EditSchema, duration: 0 };
+  if (keeper.type === 'question') task.prompt.request += '\nThis is a question about the app. Answer in note. Return empty ops, code and custom arrays; make no changes.';
   c.tasks.push(task);
   h.event(c, 'building', `Building ${original.pieces[0].title ?? original.pieces[0].kind}…`);
   let edit: Edit = await h.parsed(c, task);
@@ -82,6 +84,20 @@ export async function runChange(h: Harness, c: JobContext) {
     h.db.prepare('UPDATE messages SET note = ? WHERE id = ?').run(edit.decline.reason, c.messageId);
     h.finish(c, { decline: edit.decline }); return;
   }
+  const answerOnly = () => {
+    h.db.transaction(() => {
+      h.db.prepare('UPDATE messages SET note = ? WHERE id = ?').run(edit.note, c.messageId);
+      h.db.prepare("INSERT INTO messages (id, app_id, role, text, created_at, job_id) VALUES (?, ?, 'amphion', ?, ?, ?)")
+        .run(newId('msg'), c.row.app_id, edit.note, now(), c.row.id);
+      h.finish(c, { answer: edit.note, unchanged: true });
+    })();
+  };
+  // Questions cannot become changes even if a model returns editing operations.
+  if (keeper.type === 'question') { answerOnly(); return; }
+  const signature = (s: AppSpec) => {
+    const l = layoutForPieces(s.pieces, s.layout);
+    return JSON.stringify([s.title, s.subtitle, s.collections, s.pieces, s.logic, s.custom, l.order, l.placed]);
+  };
   const custom: Record<string, string> = {};
   const customTasks = new Map<string, Task>();
   const assemble = () => {
@@ -90,7 +106,7 @@ export async function runChange(h: Harness, c: JobContext) {
     const spec = applyEdit(original, edit, Object.fromEntries(Object.entries(custom).filter(([id]) => allowed.has(id))));
     spec.brief = applyBrief(original.brief, keeper.brief);
     const ask = c.row.request.slice(0, 200);
-    if (!spec.brief.askedFor.includes(ask)) spec.brief.askedFor = [...spec.brief.askedFor.slice(-19), ask];
+    if (!keeper.brief.length && !spec.brief.askedFor.includes(ask)) spec.brief.askedFor = [...spec.brief.askedFor.slice(-19), ask];
     spec.brief = intentOnly(h.db, spec.brief, c.row.request);
     return spec;
   };
@@ -112,7 +128,9 @@ export async function runChange(h: Harness, c: JobContext) {
       }
       try {
         assemble(); await writeCustom();
-        const checked = await h.checked(c, assemble());
+        const candidate = assemble();
+        if (signature(candidate) === signature(original) && JSON.stringify(persistentBrief) === JSON.stringify(original.brief)) { answerOnly(); return; }
+        const checked = await h.checked(c, candidate);
         problems = checked.problems;
         if (!problems.length) { c.note = edit.note; await h.hold(c, checked); return; }
       } catch (e) { if (e instanceof MeasuredAiError) throw e; problems = problemsOf(e); }

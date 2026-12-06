@@ -20,7 +20,7 @@
 4. **Authored, not generic.** Take craft from the design library (type, composition, texture, micro-detail) and translate it into the product's voice. One bold move per screen; no template kit.
 5. **Every element is finished on the first try.** Fewer elements done properly beat many basic ones.
 6. **Use the product's own design language.**
-7. **Material and depth where the product calls for it.** For Amphion, that's the builder's smoked glass.
+7. **Material and depth where the product calls for it.** For Amphion, that's the builder's Obsidian surface (locked 2026-12-07).
 8. **Nothing covers the main thing; controls never jump between views;** one monoline icon set.
 9. **Everything placed for a reason.**
 10. **A written standard, judged at real size, with real input.**
@@ -32,8 +32,8 @@ Harmony itself, ~20 open-source design systems and open design libraries online;
 ## Two looks, kept separate (locked)
 | | Builder (the tool for makers) | Generated apps (the tools staff use daily) |
 |---|---|---|
-| Look | **Smoked glass** (direction 3 of the prototype), with Schematic's connector lines borrowed where useful | **Harmony's own brand** (useharmony.ai): warm, quiet, monochrome |
-| Theme | dark glass | **light first**, dark later via tokens |
+| Look | **Obsidian** (direction 2 of the prototype, locked 2026-12-07) | **Harmony's own brand** (useharmony.ai): warm, quiet, monochrome |
+| Theme | dark Obsidian, including the sealed preview | **light** when opened by staff; **dark** in the builder via `theme=dark` |
 | Devices | desktop-first (hover allowed) | must work on phones (stack in reading order) |
 
 ## Builder (from the UI brief)

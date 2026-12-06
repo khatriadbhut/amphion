@@ -1,0 +1,348 @@
+import { mountSealedFrame, saveFile } from '../bridge/host.js';
+import { mountPendingPreview, type PendingPreview } from '../lab/pending.js';
+import type { Layout } from '../../shared/layout/types.js';
+
+const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
+const buttons = (root: HTMLElement, selector: string, fn: (b: HTMLButtonElement) => void) => root.querySelectorAll<HTMLButtonElement>(selector).forEach(fn);
+class ApiError extends Error { constructor(message: string, readonly reply: { canForce?: boolean } = {}) { super(message); } }
+async function api<T = any>(url: string, method = 'GET', body?: unknown): Promise<T> {
+  const r = await fetch(url, { method, credentials: 'same-origin', headers: body === undefined ? {} : { 'content-type': 'application/json' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+  const data = await r.json();
+  if (!r.ok) throw new ApiError(data.error ?? 'Could not reach the builder.', data);
+  return data;
+}
+const action = (fn: () => Promise<unknown>) => { void fn().catch(e => toast(e.message)); };
+interface Version { id: string; n: number; summary: string; prompt: string; who: string; when: string; kind: string; health: string; based_on: number | null; tags: string[] }
+interface Message { id?: string; role: string; text: string; version_id?: string; versionN?: number; failed?: number }
+interface App { id: string; title: string; draftVersionId: string; publishedVersionId: string | null; revision: number; canEdit: boolean; recovery?: { id: string; n: number }; brief: Record<'purpose' | 'askedFor' | 'saidNoTo', string[]>; dataShape: { id: string; label: string; count: number; fields: { id: string; label: string; type: string; patientDetail?: boolean }[] }[]; queries: string[]; pieces: { id: string; title: string }[]; layout?: Layout }
+interface Job { jobId: string; appId?: string; kind: string; state: string; request: string; error?: string; warning?: string; questions?: { id: string; question: string; options: string[]; guess: number }[] | string; result?: { appId?: string; versionId?: string; understood?: string; pieceIds?: string[]; answer?: string; unchanged?: boolean; decline?: { reason: string }; dismissed?: boolean; answered?: boolean }; events: { stage: string; text: string }[]; preview?: PendingPreview; budget: { activeLimitMs: number; remainingActiveMs: number; pausedForUser: boolean } }
+const S: { app?: App; versions: Version[]; messages: Message[]; viewing?: string; frame?: ReturnType<typeof mountSealedFrame>; frameKey?: string; mountSeq: number; job?: string; busy: boolean; request: string; panel?: string; jobState?: string; awaiting: boolean; ready: boolean; arranging?: boolean; arrangement?: Layout; focusPiece?: string; crashNotified?: string } = { versions: [], messages: [], busy: false, request: '', mountSeq: 0, awaiting: false, ready: false };
+const bar = $('bar'), input = $<HTMLInputElement>('prompt'), thread = $('thread'), status = $('status'), ring = $('ring'), preview = $('preview');
+let toastTimer: ReturnType<typeof setTimeout>;
+function toast(line: string) { $('toast').textContent = line; $('toast').className = 'toast show'; clearTimeout(toastTimer); toastTimer = setTimeout(() => $('toast').classList.remove('show'), 6500); }
+function setStatus(line: string) { status.textContent = line; bar.classList.toggle('has-status', !!line); }
+function phase(value: string) { document.body.dataset.phase = value; placeBar(); }
+function chat(state: string) { thread.dataset.state = state; placeFloating(); }
+function placeBar() { bar.style.top = `${document.body.dataset.phase === 'empty' ? Math.round(innerHeight * .47 - bar.offsetHeight / 2) : innerHeight - bar.offsetHeight - 26}px`; placeFloating(); }
+function placeFloating() {
+  const bottom = innerHeight - parseFloat(bar.style.top || '0') + 12;
+  thread.style.bottom = `${bottom - 12}px`;
+  for (const id of ['ask', 'warn']) $(id).style.bottom = `${bottom + (thread.hidden ? 0 : 30)}px`;
+  $('hintline').style.top = `${parseFloat(bar.style.top || '0') + bar.offsetHeight + 16}px`;
+}
+async function moveBar() {
+  if (document.body.dataset.phase !== 'empty') return;
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) { phase('working'); return; }
+  const w = bar.offsetWidth, h = bar.offsetHeight, from = parseFloat(bar.style.top), to = innerHeight - 52 - 26;
+  bar.classList.add('morphing');
+  const animate = async (frames: Keyframe[], duration: number, easing: string) => { const a = bar.animate(frames, { duration, easing, fill: 'forwards' }); await a.finished; a.commitStyles(); a.cancel(); };
+  try {
+    await animate([{ width: `${w}px` }, { width: `${h}px` }], 300, 'cubic-bezier(.65,0,.35,1)');
+    await animate([{ top: `${from}px`, transform: 'translateX(-50%) scale(1,1)' }, { top: `${from + (to - from) * .25}px`, transform: 'translateX(-50%) scale(.94,1.07)', offset: .35 }, { top: `${to}px`, transform: 'translateX(-50%) scale(1.16,.84)' }], 480, 'cubic-bezier(.5,0,.75,.25)');
+    await animate([{ width: `${h}px`, transform: 'translateX(-50%) scale(1.16,.84)' }, { width: `${w * .55}px`, transform: 'translateX(-50%) scale(.98,1.02)', offset: .45 }, { width: `${w}px`, transform: 'translateX(-50%) scale(1,1)' }], 460, 'cubic-bezier(.2,.9,.2,1.08)');
+  } finally { bar.style.width = ''; bar.style.transform = ''; bar.classList.remove('morphing'); phase('working'); }
+}
+function budget(job?: Job) {
+  const circle = document.querySelector<SVGCircleElement>('.budget circle')!, length = 2 * Math.PI * 20;
+  const active = !!job && !job.budget.pausedForUser && !['done', 'failed', 'cancelled'].includes(job.state);
+  $('send').classList.toggle('timing', active);
+  circle.style.strokeDasharray = `${length}`;
+  circle.style.transition = 'none';
+  circle.style.strokeDashoffset = `${job ? length * (1 - job.budget.remainingActiveMs / job.budget.activeLimitMs) : 0}`;
+  if (active) requestAnimationFrame(() => { circle.style.transition = `stroke-dashoffset ${job!.budget.remainingActiveMs}ms linear`; circle.style.strokeDashoffset = `${length}`; });
+}
+function closeFrame() { const old = S.frame; S.frame = undefined; S.frameKey = undefined; if (old) { old.iframe.remove(); old.host.kill('closed'); } preview.replaceChildren(); }
+function dark(src: string) { const url = new URL(src); url.searchParams.set('theme', 'dark'); return url.href; }
+async function openVersion(id: string, published = false) {
+  if (!S.app || S.busy || S.arranging) return;
+  if (S.arranging) { toast('Finish arranging your draft first.'); return; }
+  const seq = ++S.mountSeq, appId = S.app.id;
+  S.viewing = id; renderRing(); renderApp();
+  const frame = await api(`/api/apps/${appId}/frames`, 'POST', { mode: published ? 'published' : 'draft', versionId: id, readOnly: !published && id !== S.app.draftVersionId });
+  if (seq !== S.mountSeq) { await api(`/api/frames/${frame.frameId}`, 'DELETE'); return; }
+  closeFrame(); S.frameKey = id; frame.src = dark(frame.src);
+  S.frame = mountSealedFrame(preview, frame, {
+    onReady: () => { document.body.dataset.ready = '1'; if (S.focusPiece) { S.frame?.host.command('highlight', { id: S.focusPiece }); S.focusPiece = undefined; } },
+    onArranged: layout => { if (S.arranging) S.arrangement = layout as Layout; },
+    onArrangeError: toast,
+    onError: () => { action(async () => { await api(`/api/frames/${frame.frameId}/error`, 'POST', {}); if (S.app?.id === appId) await refresh(); if (!S.app?.recovery) toast(`v${frame.versionN} hit a problem. You can restore another version or ask for a fix.`); }); },
+    onDead: reason => { if (reason !== 'closed') toast(reason); },
+    onOpen: url => showLink(url), onDownload: saveFile,
+    onPointer: kind => { if (kind === 'down' || thread.dataset.state === 'peek') chat('collapsed'); if (kind === 'down') closeVersions(); },
+  });
+  S.frame.iframe.title = `App preview v${frame.versionN}`;
+  $('building').hidden = true;
+}
+function showLink(url: string) {
+  const box = $('warn'); box.replaceChildren();
+  const text = document.createElement('span'); text.textContent = `Open ${new URL(url).host} in a new tab?`;
+  const go = document.createElement('button'); go.textContent = 'Open'; go.onclick = () => { window.open(url, '_blank', 'noopener,noreferrer'); box.hidden = true; };
+  const no = document.createElement('button'); no.textContent = 'Cancel'; no.onclick = () => { box.hidden = true; };
+  box.append(text, go, no); box.hidden = false; placeFloating();
+}
+async function refresh() {
+  if (!S.app) return;
+  const id = S.app.id;
+  const [app, versions, messages] = await Promise.all([api<App>(`/api/apps/${id}`), api<Version[]>(`/api/apps/${id}/versions`), api<Message[]>(`/api/apps/${id}/messages`)]);
+  if (S.app.id !== id) return;
+  S.app = app; S.versions = versions; S.messages = messages;
+  renderApp(); renderRing(); renderMessages();
+}
+async function openApp(id: string) {
+  if (S.busy || S.arranging) { toast('Finish this build or arrangement before switching apps.'); return; }
+  const app = await api<App>(`/api/apps/${id}`); S.app = app;
+  S.messages = []; S.versions = []; S.viewing = app.draftVersionId ?? app.publishedVersionId!;
+  S.ready = true; phase('ready'); setStatus(''); input.value = ''; input.placeholder = 'Ask for a change';
+  if (app.canEdit) await refresh(); else { renderApp(); thread.hidden = true; ring.hidden = true; input.disabled = true; }
+  await openVersion(S.viewing!, !app.canEdit);
+  history.replaceState(null, '', `/?app=${encodeURIComponent(id)}`); closePanel();
+}
+function renderApp() {
+  const a = S.app; $('appline').hidden = !a; if (!a) return;
+  $('appTitle').textContent = a.title;
+  const draft = S.versions.find(v => v.id === a.draftVersionId), live = S.versions.find(v => v.id === a.publishedVersionId);
+  $('appState').textContent = live?.health === 'crashed' ? `Live v${live.n} has a problem` : live ? draft?.id === live.id ? `Live v${live.n}` : `Draft v${draft?.n} · Live v${live.n}` : 'Draft · only you';
+  $('appLed').className = `led ${live?.health === 'crashed' ? 'bad' : live ? 'live' : 'draft'}`;
+  const v = S.versions.find(x => x.id === S.viewing); $('viewing').hidden = false;
+  $('viewing').textContent = !a.canEdit ? 'Live' : v?.id === a.draftVersionId ? `Your draft · v${v?.n}` : `Looking at v${v?.n} · read-only`;
+  $('viewing').classList.toggle('old', v?.id !== a.draftVersionId);
+  $('arrangeBtn').hidden = !a.canEdit || S.viewing !== a.draftVersionId || !a.layout;
+  if (live?.health === 'crashed' && S.crashNotified !== `${a.id}:${live.id}`) {
+    S.crashNotified = `${a.id}:${live.id}`; clearTimeout(toastTimer); const el=$('toast'); el.replaceChildren(); el.className='toast show alert';
+    const text=document.createElement('span');text.textContent=`Version ${live.n} isn't working for people.${a.recovery ? ` Go back to version ${a.recovery.n}?` : ' Ask for a fix in your draft.'}`;el.append(text);
+    if(a.recovery){const back=document.createElement('button');back.textContent='Go back';back.onclick=()=>action(()=>publishVersion(a.recovery!.id));el.append(back);}
+    const ask=document.createElement('button');ask.textContent='Ask about it';ask.onclick=()=>{input.value=`Why did v${live.n} crash? Fix it in my draft.`;el.classList.remove('show');input.focus();};el.append(ask);
+  }
+  input.disabled = !a.canEdit; $('send').toggleAttribute('disabled', !a.canEdit || S.busy);
+  $('histBtn').hidden = !a.canEdit;
+}
+function messageHtml(m: Message) {
+  return `<div class="msg ${m.role === 'person' ? 'you' : 'ai'}">${esc(m.text)} ${m.versionN ? `<button type="button" class="vlink" data-v="${esc(m.version_id)}">v${m.versionN}</button>` : ''}${m.failed ? '<span class="meta bad"> Not applied</span>' : ''}</div>`;
+}
+function wireMessages(root: HTMLElement) { buttons(root, '[data-v]', b => { b.onclick = () => { $('history').hidden = true; ring.classList.add('open'); action(() => openVersion(b.dataset.v!)); }; }); }
+function renderMessages() {
+  thread.hidden = S.messages.length === 0;
+  const last = S.messages.at(-1); $('chatLine').textContent = last?.text ?? '';
+  const personMessages = S.messages.map((m, i) => m.role === 'person' ? i : -1).filter(i => i >= 0);
+  const start = personMessages.at(-3) ?? 0;
+  $('chatBody').innerHTML = S.messages.slice(start).map(messageHtml).join('');
+  $('historyBody').innerHTML = S.messages.length ? S.messages.map(messageHtml).join('') : '<p class="hint">Nothing yet.</p>';
+  for (const id of ['chatBody', 'historyBody']) { wireMessages($(id)); $(id).scrollTop = $(id).scrollHeight; }
+  placeFloating();
+}
+const C = 130, R = 92;
+function arc(a: number, b: number) { return `M${C + R * Math.sin(a)} ${C - R * Math.cos(a)} A${R} ${R} 0 ${b - a > Math.PI ? 1 : 0} 1 ${C + R * Math.sin(b)} ${C - R * Math.cos(b)}`; }
+function renderRing() {
+  ring.hidden = !S.versions.length; if (ring.hidden) return;
+  const count = Math.max(6, S.versions.length), span = 2 * Math.PI / count;
+  let svg = `<circle class="guide" cx="130" cy="130" r="118"/>`;
+  S.versions.forEach((v, i) => { const a = i * span + .055, b = (i + 1) * span - .055, mid = (a + b) / 2;
+    svg += `<path class="seg ${v.tags.includes('Live') ? 'live' : ''} ${v.tags.includes('Draft') ? 'draft' : ''} ${S.viewing === v.id ? 'sel' : ''} ${v.health === 'crashed' ? 'bad' : ''}" d="${arc(a,b)}"/><path class="hit" data-v="${v.id}" d="${arc(a,b)}"/><text class="lbl ${S.viewing === v.id ? 'on' : ''}" x="${C + 113 * Math.sin(mid)}" y="${C - 113 * Math.cos(mid) + 3.5}">v${v.n}</text>`;
+  });
+  for (let i = S.versions.length; i < count; i++) svg += `<path class="seg empty" d="${arc(i*span+.055,(i+1)*span-.055)}"/>`;
+  $('ringSvg').innerHTML = svg;
+  const v = S.versions.find(x => x.id === S.viewing) ?? S.versions[0];
+  $('knobNum').textContent = `v${v.n}`; $('knobDot').className = v.health === 'crashed' ? 'bad' : v.tags.includes('Live') ? 'live' : 'draft';
+  $('knob').setAttribute('aria-expanded', String(ring.classList.contains('open')));
+  $('dial').inert = !ring.classList.contains('open');
+  const isDraft = v.id === S.app?.draftVersionId;
+  $('disc').innerHTML = `<div class="tags">${v.tags.map(t => `<b class="t ${t.toLowerCase()}">${t}</b>`).join('')}</div><div class="dn ${v.health === 'crashed' ? 'bad' : ''}">v${v.n}</div><div class="dl">${esc(v.summary)}</div>${isDraft ? v.tags.includes('Live') ? '<span class="ok">The team sees this</span>' : '<button class="act" data-publish>Publish</button>' : '<button class="act" data-restore>Restore</button>'}`;
+  buttons($('disc'), '[data-restore]', b => { b.disabled = S.busy || !!S.arranging; b.onclick = () => action(restore); });
+  buttons($('disc'), '[data-publish]', b => { b.disabled = S.busy || !!S.arranging; b.onclick = () => action(() => publishVersion(v.id)); });
+  $('versionList').innerHTML = S.versions.map(x => `<button class="version-row ${x.id === S.viewing ? 'on' : ''}" data-v="${x.id}" aria-pressed="${x.id === S.viewing}"><b>v${x.n}</b> ${x.tags.map(t=>`<span class="t ${t.toLowerCase()}">${t}</span>`).join('')}<span>${esc(x.summary)}</span><small>${esc(x.who)} · ${esc(new Date(x.when).toLocaleString())} · ${esc(x.kind)}${x.based_on ? ` · based on v${x.based_on}` : ''}${x.health === 'crashed' ? ' · Crashed' : ''}</small><small>${esc(x.prompt)}</small></button>`).join('');
+  buttons($('versionList'), '[data-v]', b => { b.disabled = S.busy || !!S.arranging; b.onclick = () => action(() => openVersion(b.dataset.v!)); });
+}
+async function restore() {
+  if (!S.app || S.busy || S.arranging) return;
+  const reply = await api(`/api/apps/${S.app.id}/restore`, 'POST', { versionId: S.viewing });
+  await refresh(); await openVersion(reply.draftVersionId); toast(reply.line);
+}
+async function publishVersion(id: string, force = false) {
+  if (!S.app || S.busy || S.arranging) return;
+  try { const reply = await api(`/api/apps/${S.app.id}/publish`, 'POST', { versionId: id, force }); $('forcePublish').hidden = true; await refresh(); toast(reply.line); }
+  catch (e) {
+    if (e instanceof ApiError && e.reply.canForce) {
+      $('forcePublish').hidden = false; $('forceText').textContent = e.message;
+      $('forceYes').onclick = () => action(() => publishVersion(id, true)); $('forceNo').onclick = () => { $('forcePublish').hidden = true; }; $('forceNo').focus();
+    } else throw e;
+  }
+}
+async function submit(text: string) {
+  if (S.busy || !text.trim()) return;
+  if (S.arranging) { toast('Finish arranging your draft first.'); return; }
+  S.request = text.trim(); S.busy = true; bar.classList.remove('failed'); setStatus('Reading your request…');
+  try {
+    const reply = await api(S.app ? `/api/apps/${S.app.id}/change` : '/api/build', 'POST', S.app ? { message: S.request } : { request: S.request });
+    await followJob(reply.jobId);
+  } catch (e) { S.busy = false; setStatus(''); toast((e as Error).message); }
+}
+async function followJob(id: string) {
+  S.busy = true; S.job = id; S.jobState = undefined; S.awaiting = false; sessionStorage.setItem('builderJob', id);
+  input.value = ''; $('send').setAttribute('disabled', '');
+  while (S.job === id) {
+    let job: Job;
+    try { job = await api<Job>(`/api/jobs/${id}`); }
+    catch (e) { S.busy = false; toast((e as Error).message); setStatus('Connection interrupted. Your request is kept.'); return; }
+    if (S.job !== id) return;
+    budget(job);
+    setStatus(job.events.at(-1)?.text ?? 'Reading your request…');
+    if (job.state === 'needs_confirmation') {
+      if (S.jobState !== job.state) showWarning(job);
+    } else if (job.state === 'waiting_for_answers') {
+      if (S.jobState !== job.state) showQuestions(job);
+    } else if (!['done', 'failed', 'cancelled'].includes(job.state)) {
+      $('ask').hidden = true; $('warn').hidden = true;
+      if (document.body.dataset.phase === 'empty') await moveBar();
+      phase('working');
+      if (job.preview && S.frameKey !== job.preview.revisionId) {
+        ++S.mountSeq; closeFrame(); S.frameKey = job.preview.revisionId;
+        S.frame = mountPendingPreview(preview, id, { ...job.preview, src: dark(job.preview.src) }, async body => { await api(`/api/jobs/${id}/preview`, 'POST', body); }, error => toast(String(error)));
+        $('building').hidden = true;
+      }
+    }
+    S.jobState = job.state;
+    if (['done', 'failed', 'cancelled'].includes(job.state)) { await finishJob(job); return; }
+    await new Promise(resolve => setTimeout(resolve, 220));
+  }
+}
+async function finishJob(job: Job) {
+  S.busy = false; S.job = undefined; S.jobState = undefined; sessionStorage.removeItem('builderJob'); budget();
+  $('send').removeAttribute('disabled'); $('ask').hidden = true; $('warn').hidden = true;
+  if (job.state === 'done') {
+    setStatus('');
+    if (job.result?.appId) {
+      S.focusPiece = job.result.pieceIds?.[0]; await openApp(job.result.appId); chat('open');
+    } else {
+      if (S.app) { await refresh(); if (S.app.draftVersionId) await openVersion(S.app.draftVersionId); }
+      const line = job.result?.answer ?? job.result?.decline?.reason ?? (job.result?.dismissed ? 'Question dismissed. Tell me what to change next.' : 'Tell me what to change next.');
+      if (!job.result?.answer || !S.app) S.messages.push({ role: 'person', text: job.request }, { role: 'amphion', text: line }); renderMessages(); chat('open'); phase(S.app ? 'ready' : 'empty');
+    }
+  } else {
+    phase(S.app ? 'ready' : 'empty');
+    if (S.app) { await refresh(); await openVersion(S.app.draftVersionId); } else closeFrame();
+    const line = job.error?.replace(/\s*\[.*$/s, '') ?? 'The build was cancelled. Your request is kept.';
+    bar.classList.add('failed', 'has-status');
+    status.innerHTML = `<span class="failure-text" title="${esc(line)}">${esc(line)}</span><button type="button" data-retry>Try again</button><button type="button" data-adjust>Adjust</button>`;
+    buttons(status, '[data-retry]', b => { b.onclick = () => action(async () => { bar.classList.remove('failed'); S.busy = true; const reply = await api(`/api/jobs/${job.jobId}/retry`, 'POST', {}); await followJob(reply.jobId); }); });
+    buttons(status, '[data-adjust]', b => { b.onclick = () => { bar.classList.remove('failed'); setStatus(''); input.value = job.request; input.focus(); }; });
+  }
+}
+function showWarning(job: Job) {
+  setStatus(''); $('warn').innerHTML = `<span>${esc(job.warning)}</span><button type="button" data-edit>Edit</button><button type="button" data-anyway>Send anyway</button>`; $('warn').hidden = false; placeFloating();
+  buttons($('warn'), '[data-edit]', b => { b.onclick = () => action(async () => { S.job = undefined; await api(`/api/jobs/${job.jobId}/cancel`, 'POST', {}); sessionStorage.removeItem('builderJob'); S.busy = false; budget(); $('warn').hidden = true; setStatus(''); input.value = job.request; input.focus(); $('send').removeAttribute('disabled'); }); });
+  buttons($('warn'), '[data-anyway]', b => { b.onclick = () => action(async () => { b.disabled = true; await api(`/api/jobs/${job.jobId}/answers`, 'POST', { confirmPatientDetails: true }); $('warn').hidden = true; }); });
+}
+function showQuestions(job: Job) {
+  setStatus(''); const box = $('ask'); chat('collapsed'); box.hidden = false;
+  if (typeof job.questions === 'string') {
+    box.innerHTML = `<p>${esc(job.questions)}</p><form id="clarification"><input aria-label="Your answer" required maxlength="12000"><button class="primary">Answer</button><button class="ghost" type="button" data-dismiss>Dismiss</button></form>`;
+    $<HTMLFormElement>('clarification').onsubmit = e => { e.preventDefault(); action(async () => { const reply = await api(`/api/jobs/${job.jobId}/answers`, 'POST', { answers: { message: box.querySelector('input')!.value } }); box.hidden = true; if (reply.jobId !== job.jobId) await followJob(reply.jobId); }); };
+    buttons(box, '[data-dismiss]', b => { b.onclick = () => action(async () => { await api(`/api/jobs/${job.jobId}/answers`, 'POST', { dismiss: true }); box.hidden = true; }); });
+  } else {
+    const qs = job.questions ?? [], answers = Object.fromEntries(qs.map(q => [q.id, q.guess]));
+    box.innerHTML = `<button class="x" data-cancel aria-label="Cancel build">×</button><p class="will">${esc(job.result?.understood)}</p>${qs.map(q => `<div class="q"><span>${esc(q.question)}</span><div class="opts" role="group" aria-label="${esc(q.question)}">${q.options.map((o,i) => `<button type="button" class="opt ${i === q.guess ? 'on' : ''}" data-q="${q.id}" data-i="${i}" aria-pressed="${i === q.guess}">${esc(o)}</button>`).join('')}</div></div>`).join('')}<div class="ask-actions"><button type="button" class="ghost" data-just>Just build it</button><button type="button" class="primary" data-build>Build</button></div>`;
+    buttons(box, '[data-q]', b => { b.onclick = () => { answers[b.dataset.q!] = Number(b.dataset.i); buttons(box, '[data-q]', x => { if (x.dataset.q === b.dataset.q) { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', String(x === b)); } }); }; });
+    const send = async (justBuildIt: boolean) => { buttons(box, 'button', b => b.disabled = true); await api(`/api/jobs/${job.jobId}/answers`, 'POST', { justBuildIt, answers }); box.hidden = true; };
+    buttons(box, '[data-just]', b => { b.onclick = () => action(() => send(true)); }); buttons(box, '[data-build]', b => { b.onclick = () => action(() => send(false)); });
+    buttons(box, '[data-cancel]', b => { b.onclick = () => action(async () => { await api(`/api/jobs/${job.jobId}/cancel`, 'POST', {}); }); });
+  }
+  placeFloating();
+}
+const titles: Record<string,string> = { apps: 'My apps', about: 'About this app', data: 'Data', code: 'Code', share: 'Share', connect: 'Connections', settings: 'Settings' };
+function closePanel() { S.panel = undefined; $('sheet').classList.remove('open'); $('sheet').inert = true; buttons($('dock'), 'button', b => b.classList.remove('on')); }
+async function panel(name: string) {
+  if (S.panel === name) { closePanel(); return; }
+  S.panel = name; $('sheetTitle').textContent = titles[name]; $('sheet').classList.add('open'); $('sheet').inert = false;
+  buttons($('dock'), 'button', b => b.classList.toggle('on', b.dataset.panel === name));
+  const box = $('sheetBody'), a = S.app;
+  box.textContent = 'Loading…';
+  if (name === 'apps') {
+    const apps = await api<{id: string; title: string; state: string; updated: string}[]>('/api/apps');
+    if (S.panel !== name) return;
+    box.innerHTML = `<div class="list">${apps.map(x => `<button class="item" data-app="${x.id}"><span class="led ${x.state.toLowerCase()}"></span><span><b>${esc(x.title)}</b><small>${x.state} · ${esc(new Date(x.updated).toLocaleDateString())}</small></span></button>`).join('') || '<p class="hint">Your apps will appear here.</p>'}</div><button class="wide" data-new>New app</button>`;
+    buttons(box, '[data-app]', b => { b.onclick = () => action(() => openApp(b.dataset.app!)); });
+    buttons(box, '[data-new]', b => { b.onclick = () => { if (S.busy || S.arranging) return toast('Finish this build or arrangement first.'); ++S.mountSeq; closeFrame(); S.app = undefined; S.messages = []; S.versions = []; S.viewing = undefined; renderApp(); renderRing(); renderMessages(); input.disabled = false; input.value = ''; input.placeholder = 'Describe a tool your team needs'; history.replaceState(null, '', '/'); closePanel(); chat('collapsed'); phase('empty'); input.focus(); }; });
+  } else if (name === 'settings') {
+    const me = await api('/api/me'); box.innerHTML = `<p>Signed in as ${esc(me.name)}</p><p class="hint">Obsidian preview. Apps opened by the team use their own theme.</p><button class="wide" data-logout>Sign out</button>`;
+    buttons(box, '[data-logout]', b => { b.onclick = () => action(async () => { if (S.job) await api(`/api/jobs/${S.job}/cancel`, 'POST', {}); await api('/api/logout', 'POST', {}); sessionStorage.removeItem('builderJob'); location.assign('/'); }); });
+  } else if (name === 'connect') { box.innerHTML = '<p class="hint">Apps can read the company queries available to their creator. Outside connections are not switched on in this build.</p>'; }
+  else if (!a) { box.innerHTML = '<p class="hint">Build an app first.</p>'; }
+  else if (!a.canEdit) { box.innerHTML = '<p class="hint">Only editors can open this panel.</p>'; }
+  else if (name === 'about') {
+    box.innerHTML = `<form id="briefForm">${(['purpose', 'askedFor', 'saidNoTo'] as const).map(k => `<label class="brief-label">${{purpose:'Purpose', askedFor:'Asked for', saidNoTo:'Said no to'}[k]}<textarea name="${k}" rows="3">${esc(a.brief[k].join('\n'))}</textarea></label>`).join('')}<button class="wide primary" ${S.busy ? 'disabled' : ''}>Save brief</button></form><p class="meta">Each line is saved with the draft.</p>`;
+    $<HTMLFormElement>('briefForm').onsubmit = e => { e.preventDefault(); action(async () => { const brief = Object.fromEntries(['purpose','askedFor','saidNoTo'].map(k => [k, (box.querySelector(`[name="${k}"]`) as HTMLTextAreaElement).value.split('\n').map(l => l.trim()).filter(Boolean)])); await api(`/api/apps/${a.id}/brief`, 'PUT', { ...brief, revision: a.revision }); await refresh(); await openVersion(S.app!.draftVersionId); closePanel(); toast('Saved the app brief.'); }); };
+  } else if (name === 'data') {
+    box.innerHTML = `<p class="hint">Drafts use sample data. Restoring a design keeps the app’s saved data.</p>${a.dataShape.map(c => `<h4>${esc(c.label)} · ${c.count} saved entries</h4><table class="shape"><thead><tr><th>Field</th><th>Kind</th></tr></thead><tbody>${c.fields.map(f=>`<tr><td>${esc(f.label)}${f.patientDetail ? '<br><span class="tag">patient detail</span>' : ''}</td><td>${esc(f.type)}</td></tr>`).join('')}</tbody></table>`).join('')}${a.queries.length ? `<h4>Company queries</h4>${a.queries.map(q=>`<p>${esc(q)}</p>`).join('')}` : ''}${!a.dataShape.length && !a.queries.length ? '<p>This app doesn’t store rows or read company data.</p>' : ''}`;
+  } else if (name === 'code') {
+    const src = await fetch(`/api/apps/${a.id}/versions/${S.viewing}/source`); if (!src.ok) throw new Error('Could not load this version’s source.'); const source = await src.text();
+    if (S.panel === name) { box.innerHTML = '<p class="hint">Generated source, read-only. Ask for a change in the bar.</p><pre class="code"></pre>'; box.querySelector('pre')!.textContent = source; }
+  } else if (name === 'share') {
+    box.innerHTML = `<div class="tabs"><button class="on" data-team>Team</button><button data-prospect>Prospect link</button></div><div id="shareBody"></div>`;
+    const team = () => { $('shareBody').innerHTML = `<p class="hint">${a.publishedVersionId ? 'Only people with access can open this app. A link does not grant access.' : 'Publish a version to get its permanent internal link.'}</p>${a.publishedVersionId ? '<input id="appLink" aria-label="App link" readonly><button class="wide" data-copy>Copy link</button>' : '<button class="wide primary" data-publish>Publish</button>'}`;
+      if (a.publishedVersionId) { $<HTMLInputElement>('appLink').value = `${location.origin}/?app=${a.id}&mode=published`; buttons($('shareBody'), '[data-copy]', b => { b.onclick = () => action(async () => { await navigator.clipboard.writeText($<HTMLInputElement>('appLink').value); toast('Copied the app link.'); }); }); } else buttons($('shareBody'), '[data-publish]', b => { b.onclick = () => action(() => publishVersion(a.draftVersionId)); }); };
+    team(); buttons(box, '[data-team]', b=>{b.onclick = team;}); buttons(box, '[data-prospect]', b=>{b.onclick=()=>{$('shareBody').innerHTML='<p class="hint">Prospect links are not switched on in this build. Patient details stay inside Harmony.</p>';};});
+  }
+}
+
+bar.addEventListener('submit', e => { e.preventDefault(); void submit(input.value); });
+$('sheetClose').onclick = closePanel;
+$('knob').onclick = () => { ring.classList.add('open'); renderRing(); $('versionList').querySelector<HTMLButtonElement>('button')?.focus(); };
+function closeVersions() { ring.classList.remove('open'); $('dial').inert = true; $('knob').setAttribute('aria-expanded', 'false'); if (S.app && S.viewing !== S.app.draftVersionId) action(() => openVersion(S.app!.draftVersionId)); }
+$('ringClose').onclick = () => { closeVersions(); $('knob').focus(); };
+let dragging = false;
+const angleVersion = (e: PointerEvent) => { const r = $('ringSvg').getBoundingClientRect(); let angle = Math.atan2(e.clientX - r.left - r.width/2, -(e.clientY - r.top - r.height/2)); if (angle < 0) angle += Math.PI*2; const v = S.versions[Math.floor(angle/(Math.PI*2/Math.max(S.versions.length,6)))]; if (v && v.id !== S.viewing && !S.busy) action(() => openVersion(v.id)); };
+$('ringSvg').addEventListener('pointerdown', e => { dragging = true; $('ringSvg').setPointerCapture(e.pointerId); angleVersion(e); });
+$('ringSvg').addEventListener('pointermove', e => { if (dragging) angleVersion(e); });
+for (const event of ['pointerup','pointercancel']) $('ringSvg').addEventListener(event, () => { dragging = false; });
+$('dial').addEventListener('wheel', e => { e.preventDefault(); const i = S.versions.findIndex(v=>v.id===S.viewing), v = S.versions[i + (e.deltaY > 0 ? 1 : -1)]; if (v && !S.busy) action(()=>openVersion(v.id)); }, {passive:false});
+$('ring').addEventListener('keydown', e => { if (['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key)) { e.preventDefault(); const i = S.versions.findIndex(v=>v.id===S.viewing), v=S.versions[i+(['ArrowRight','ArrowDown'].includes(e.key)?1:-1)]; if(v&&!S.busy) action(()=>openVersion(v.id)); } });
+let peek: ReturnType<typeof setTimeout>;
+const inChat = (target: EventTarget | null) => target instanceof Node && (thread.contains(target) || bar.contains(target));
+for (const el of [bar,$('chatLine')]) el.addEventListener('mouseenter', () => { clearTimeout(peek); peek = setTimeout(() => { if (!thread.hidden && thread.dataset.state === 'collapsed') chat('peek'); },350); });
+$('chatLine').onclick = () => chat('open'); $('chatMin').onclick = () => chat('collapsed');
+document.addEventListener('mousemove', e => { if (!inChat(e.target)) { clearTimeout(peek); if(thread.dataset.state==='peek')chat('collapsed'); } });
+preview.addEventListener('mouseenter',()=>{clearTimeout(peek);if(thread.dataset.state==='peek')chat('collapsed');});
+document.addEventListener('pointerdown', e => { if (ring.classList.contains('open') && !ring.contains(e.target as Node)) closeVersions(); if(!inChat(e.target) && !$('history').contains(e.target as Node)) chat('collapsed'); });
+window.addEventListener('blur',()=>{setTimeout(()=>{if(document.activeElement===S.frame?.iframe)chat('collapsed');},0);});
+$('chatExpand').onclick=()=>{const on=document.body.classList.toggle('chat-expanded');$('chatExpand').textContent=on?'Less room':'More room';};
+$('histBtn').onclick=()=>{$('history').hidden=!$('history').hidden;renderMessages();if(!$('history').hidden)$('historyClose').focus();};
+$('historyClose').onclick=()=>{$('history').hidden=true;$('histBtn').focus();};
+const dock=$('dock');
+dock.addEventListener('mousemove', e=>{if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;buttons(dock,'button',b=>{const r=b.getBoundingClientRect(),d=Math.abs(e.clientY-r.top-r.height/2);b.style.setProperty('--s',(1+.62*Math.max(0,1-d/118)).toFixed(3));});});
+dock.addEventListener('mouseleave',()=>buttons(dock,'button',b=>b.style.setProperty('--s','1')));
+buttons(dock,'button',b=>{b.onclick=()=>action(()=>panel(b.dataset.panel!));});
+window.addEventListener('resize',placeBar);
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){closePanel();closeVersions();$('history').hidden=true;$('forcePublish').hidden=true;chat('collapsed');if(S.arranging){S.frame?.host.command('arrange');S.arranging=false;S.arrangement=undefined;$('arrangeBtn').textContent='Arrange';$('arrangeBtn').setAttribute('aria-pressed','false');if(S.app)action(()=>openVersion(S.app!.draftVersionId));}input.focus();}});
+$('arrangeBtn').onclick=()=>action(async()=>{
+  if (!S.app?.layout || S.busy) return;
+  if (!S.arranging) {
+    S.arranging=true; S.arrangement=structuredClone(S.app.layout);
+    $('arrangeBtn').setAttribute('aria-pressed','true'); $('arrangeBtn').textContent='Save arrangement';
+    S.frame?.host.command('arrange',{layout:S.arrangement});
+    toast('Drag a piece by its handle, or focus a handle and use the arrow keys.');
+  } else {
+    await api(`/api/apps/${S.app.id}/layout`,'PUT',{layout:S.arrangement,revision:S.app.revision});
+    S.frame?.host.command('arrange'); S.arranging=false; S.arrangement=undefined;
+    $('arrangeBtn').setAttribute('aria-pressed','false'); $('arrangeBtn').textContent='Arrange';
+    await refresh();await openVersion(S.app.draftVersionId);toast('Saved the arrangement.');
+  }
+});
+async function main() {
+  placeBar();
+  try {
+    let me;
+    try { me=await api('/api/me'); } catch {
+      const people=await api<{id:string;name:string;title:string}[]>('/api/people');
+      $('login').hidden=false;$('loginPeople').innerHTML=people.map(p=>`<option value="${p.id}">${esc(p.name)} · ${esc(p.title)}</option>`).join('');
+      $<HTMLFormElement>('loginForm').onsubmit=e=>{e.preventDefault();action(async()=>{await api('/api/login','POST',{userId:$<HTMLSelectElement>('loginPeople').value});location.reload();});};
+      input.disabled=true;$('send').setAttribute('disabled','');return;
+    }
+    $('avatar').textContent=me.name.split(' ').map((n:string)=>n[0]).join('');$('avatar').title=me.name;
+    const params=new URLSearchParams(location.search),appId=params.get('app');
+    if(appId)await openApp(appId);
+    if(params.get('mode')==='published'&&S.app?.publishedVersionId){await openVersion(S.app.publishedVersionId,true);$('viewing').textContent='Live · what the team sees';input.disabled=true;$('send').setAttribute('disabled','');}
+    const jobId=sessionStorage.getItem('builderJob');if(jobId){S.busy=true;await followJob(jobId);}else input.focus();
+  }catch(e){toast((e as Error).message);}
+}
+void main();

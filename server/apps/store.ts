@@ -1,4 +1,4 @@
-// Apps and versions: the minimal store. (Step 3 adds the full lifecycle: edit, restore, publish.)
+// Immutable versions and draft/live pointers. The lifecycle routes enforce access and publish checks.
 
 import type { DB } from '../db/index.js';
 import { json, newId, now } from '../db/index.js';
@@ -46,7 +46,7 @@ export interface NewVersion {
   source: string;
   bundle: string;
   createdBy: string;
-  health?: 'unchecked' | 'ok';
+  health?: 'unchecked' | 'ok' | 'crashed';
   meta?: unknown;
   basedOnId?: string | null;
 }

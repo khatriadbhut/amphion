@@ -279,7 +279,7 @@ export class Harness {
       this.db.prepare('UPDATE apps SET title = ? WHERE id = ?').run(p.spec.title, c.row.app_id);
       this.db.prepare('DELETE FROM app_memory WHERE app_id = ?').run(c.row.app_id);
       this.db.prepare('UPDATE jobs SET pending_revision = NULL WHERE id = ?').run(c.row.id);
-      this.finish(c, { appId: c.row.app_id, versionId: version.id });
+      this.finish(c, { appId: c.row.app_id, versionId: version.id, pieceIds: p.spec.pieces.filter(piece => !c.original || JSON.stringify(c.original.pieces.find(old => old.id === piece.id)) !== JSON.stringify(piece)).map(piece => piece.id) });
     })();
   }
   async checked(c: JobContext, spec: AppSpec) {
