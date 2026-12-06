@@ -7,6 +7,8 @@
 The idea: describe a tool, try it in an isolated preview, then refine it by chat.
 Each working change becomes a version to browse and restore.
 
+Named after Amphion, who built the walls of Thebes by playing music: the stones moved into place on their own.
+
 [Run locally](#run-locally) · [How it works](#how-it-works) · [Security](#security) · [Decisions](docs/DECISIONS.md)
 
 </div>
@@ -30,15 +32,10 @@ These three example apps run through the generator, compiler and sealed frame us
 
 ---
 
-This checkout runs a sealed-frame lab with working example apps. A command-line
-tool takes a request through Gemini planning, generation and compilation, then
-adds the app to the lab.
+The lab also has:
 
 | Open in the lab | What it does |
 | --- | --- |
-| **Referral work queue** | Review referrals with record details and actions. |
-| **Hours-saved calculator** | Work out time saved during a sales call. |
-| **Fax-to-order dashboard** | Read weekly trends and customer results. |
 | **Kit specimen** | Inspect the kit's pieces and states together. |
 | **Sealed frame demo** | Read company data and save app records through the bridge. |
 | **Attack lab** | Watch attempts to escape the frame and their results. |
@@ -185,7 +182,6 @@ They are separate from the held-out test set.
 | --- | --- |
 | Tuning round 1, planning at low thinking | 9 of 10 built first try; 12.8–28.7 seconds |
 | Go-live tracker probes, with the deadline lifted | Planning at medium: 15–27 seconds; at low: 6–8 seconds. Building at low: 9–15 seconds. |
-| Schema probes through the project ledger | Four calls: two rejected at $0, two answered for $0.0125 total |
 
 Built first try means the generation checks passed. The same tuning log records
 incorrect status counts and logic returning empty results in some apps.
