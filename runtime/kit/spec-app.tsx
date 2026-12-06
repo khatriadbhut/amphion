@@ -318,7 +318,7 @@ function SquareGrid({ layout: saved, render }: { layout: Layout; render: (id: st
   useLayoutEffect(() => {
     if (!arranged) { measure(); return; }
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) { measure(); return; }
-    const t = window.setTimeout(measure, 220);
+    const t = window.setTimeout(measure, 250);
     return () => clearTimeout(t);
   }, [measure, layout, arranged]);
 
@@ -347,7 +347,7 @@ function SquareGrid({ layout: saved, render }: { layout: Layout; render: (id: st
       data-unit={u || undefined} data-gap={GAP}>
       {width > 0 && effective.order.map((id) => {
         const p = effective.placed[id]; if (!p) return null;
-        return <div key={id} data-area={id} style={{ position: 'absolute', left: p.x * u, top: p.y * u, width: p.w * u - GAP, height: p.h * u - GAP, display: 'flex', flexDirection: 'column', transition: 'top 200ms cubic-bezier(.2,0,.38,.9), left 200ms cubic-bezier(.2,0,.38,.9), width 200ms cubic-bezier(.2,0,.38,.9), height 200ms cubic-bezier(.2,0,.38,.9)' }}>{render(id)}</div>;
+        return <div key={id} data-area={id} style={{ position: 'absolute', left: p.x * u, top: p.y * u, width: p.w * u - GAP, height: p.h * u - GAP, display: 'flex', flexDirection: 'column', transition: 'top 230ms cubic-bezier(.22,1,.36,1), left 230ms cubic-bezier(.22,1,.36,1), width 230ms cubic-bezier(.22,1,.36,1), height 230ms cubic-bezier(.22,1,.36,1), transform 160ms cubic-bezier(.22,1,.36,1)' }}>{render(id)}</div>;
       })}
     </div>
   );

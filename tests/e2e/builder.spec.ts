@@ -218,6 +218,38 @@ test('Draw new position supports click-two-corners over the piece and keyboard D
   expect(spec.layout.placed.note.x).toBe(4);expect(spec.layout.placed.note.w).toBe(24);
 });
 
+test('select area first on dots, then click or drag a piece into it; shows exact deficit and supports Undo/Redo',async({page})=>{
+  await signIn(page);const id=await build(page);
+  await page.getByRole('button',{name:'Arrange',exact:true}).click();
+  const f=page.frameLocator('#preview iframe');const box=f.getByRole('button',{name:/use the arrow keys to move/}).first();
+  await expect(box).toBeVisible();
+  const g=(await f.locator('.k-grid-squares').boundingBox())!;const cell=await f.locator('.k-grid-squares').evaluate(e=>Number((e as HTMLElement).dataset.unit)*4);
+  const b=(await box.boundingBox())!;const y0=b.y+b.height+cell*0.6;
+  // 1) Draw a 1x2 area FIRST (no piece selected): hovering the piece previews exact column shortage
+  await page.mouse.move(g.x+cell*0.1,y0);await page.mouse.down();await page.mouse.move(g.x+cell*1.1,y0+cell*2,{steps:4});await page.mouse.up();
+  await expect(f.locator('.k-arrange-target')).toBeVisible();
+  await box.hover();
+  await expect(f.locator('.k-arrange-target span')).toContainText('Needs 2 more columns');
+  // 2) Draw a valid 6x2 area FIRST, then click the piece to pop and squeeze it right in
+  await page.mouse.move(g.x+cell*1.1,y0);await page.mouse.down();await page.mouse.move(g.x+cell*7.1,y0+cell*2,{steps:6});await page.mouse.up();
+  await expect(f.locator('.k-arrange-target span')).toContainText('6 × 2');
+  await box.hover();
+  await expect(f.locator('.k-arrange-target span')).toContainText('Squeeze');
+  await box.click();
+  await expect(f.locator('.k-arrange-target')).toBeHidden();
+  await expect(page.locator('#viewing')).toContainText('fills the 6 × 2 area');
+  // 3) Undo then Redo restores the squeezed geometry
+  await box.focus();
+  await page.keyboard.press('Control+z');
+  await expect(page.locator('#viewing')).toHaveText('Undone.');
+  await page.keyboard.press('Control+Shift+z');
+  await expect(page.locator('#viewing')).toHaveText('Redone.');
+  await page.getByRole('button',{name:'Done',exact:true}).click();
+  await expect(page.locator('#knobNum')).toHaveText('v2');
+  const d=db();const vs=await versions(page,id);const spec=JSON.parse(d.prepare('SELECT spec FROM versions WHERE id = ?').pluck().get(vs[0].id) as string);d.close();
+  expect(spec.layout.placed.note.x).toBe(4);expect(spec.layout.placed.note.w).toBe(24);
+});
+
 // Use saved, healthy fixture versions so the ring tests exercise the real frame API
 // without spending time building the same note a dozen times.
 async function seedVersions(page: Page, id: string, count: number) {
