@@ -107,6 +107,10 @@ function mapSdkError(error: unknown, signal: AbortSignal): ProviderCallError {
   if (status === 400 || symbols.includes('INVALID_ARGUMENT')) {
     return new ProviderCallError('invalid_request', 'Gemini rejected the request', { usage: zeroUsage() });
   }
+  // 402 = the project's prepaid credits are used up. Not a rate limit: retrying can never help.
+  if (status === 402) {
+    return new ProviderCallError('credits_exhausted', 'Gemini prepaid credits are used up', { usage: zeroUsage() });
+  }
   if (status === 429 || symbols.includes('RESOURCE_EXHAUSTED')) {
     return new ProviderCallError('rate_limited', 'Gemini rate limit reached', { usage: zeroUsage() });
   }

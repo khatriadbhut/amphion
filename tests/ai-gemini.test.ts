@@ -379,3 +379,16 @@ describe('GeminiProvider measured settlement', () => {
     }
   });
 });
+
+import { describe as describe402, it as it402, expect as expect402 } from 'vitest';
+import { GeminiProvider as GP402 } from '../server/ai/gemini.js';
+describe402('billing', () => {
+  it402('a 402 (prepaid credits used up) is its own error, costs nothing, and is not a rate limit', async () => {
+    const client = { models: { generateContent: async () => { throw Object.assign(new Error('{"error":{"code":402,"status":"RESOURCE_EXHAUSTED"}}'), { status: 402 }); } } };
+    const p = new GP402(client as any);
+    const err: any = await p.generate({ requestId: 'r1', purpose: 'plan', model: 'gemini-3.8-flash', maxInputTokens: 100, maxOutputTokens: 64, thinking: 'minimal',
+      payload: { system: 's', request: 'hi' } } as any, new AbortController().signal).catch((e) => e);
+    expect402(err.errorCode).toBe('credits_exhausted');
+    expect402(err.usage).toEqual({ inputTokens: 0, cachedInputTokens: 0, outputTokens: 0 });
+  });
+});

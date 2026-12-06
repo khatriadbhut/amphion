@@ -45,6 +45,7 @@ export const AI_ERROR_CODES = [
   'provider_error',
   'provider_unavailable',
   'rate_limited',
+  'credits_exhausted',
   'invalid_usage',
   'usage_overrun',
   'malformed_response',

@@ -76,6 +76,8 @@ type Reply = { amphion: 1; kind: 'reply'; id: string; ok: boolean; result?: unkn
     /** Give the person a file (e.g. a CSV export). The builder page saves it; the frame itself can't download. */
     download: (name: string, data: string | ArrayBuffer, type = 'text/plain') => send({ amphion: 1, kind: 'download', name: String(name), type: String(type), data }),
     ready: () => report('ready'),
+    /** A piece hit an error it handled (e.g. logic that couldn't be worked out); counted by the crash check. */
+    reportError: (detail: string) => report('error', detail),
     reportHeight: (px: number) => report('height', undefined, px),
   });
   Object.defineProperty(window, 'app', { value: app, configurable: false, writable: false });

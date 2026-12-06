@@ -1,0 +1,283 @@
+// SpecApp: renders an app from its app format (shared/app-spec.ts). The generated file passes the spec,
+// the logic functions (as real code) and custom pieces; this component loads data through the bridge,
+// keeps calculator inputs, runs logic safely and draws every piece with the kit.
+
+import React, { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import {
+  App, Grid, Cell, Piece, Stats, NumberPiece, TablePiece, QueuePiece, ListPiece, ChartPiece, ChecklistPiece, TimelinePiece,
+  Result, Fields, Field, Input, Select, TextArea, Steps, Tabs, ErrorSummary, Progress, Pill, Person, InlineBar, Button, type Tone, type PieceState,
+} from './index.js';
+
+declare const app: any;
+type Row = Record<string, any> & { id: string; _rev?: number };
+type Spec = any; // validated on the server (AppSpecSchema); kept loose here to stay small in the frame
+type LogicFn = (ctx: any) => any;
+
+export const DATA_TODAY = '2026-12-04T17:00:00Z'; // the sample data's clock ("today" in apps)
+
+/* ------------------------------------------------------------------ data hooks */
+export function useCollection(id: string | undefined) {
+  const [rows, setRows] = useState<Row[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const load = useCallback(() => { if (!id) return; setError(null); app.list(id).then(setRows, (e: Error) => setError(e.message)); }, [id]);
+  useEffect(load, [load]);
+  const save = async (row: Record<string, any>, existing?: Row) => {
+    const { id: rid, _rev, _updatedAt, ...clean } = { ...(existing ?? {}), ...row } as any;
+    const saved = await app.save(id, clean, existing ? { id: existing.id, rev: existing._rev } : {});
+    setRows((rs) => existing ? (rs ?? []).map((r) => r.id === saved.id ? saved : r) : [...(rs ?? []), saved]);
+    return saved;
+  };
+  const remove = async (r: Row) => { await app.remove(id, r.id, r._rev); setRows((rs) => (rs ?? []).filter((x) => x.id !== r.id)); };
+  return { rows, error, reload: load, save, remove };
+}
+
+export function useQuery(name: string | undefined, params?: Record<string, any>) {
+  const [rows, setRows] = useState<Row[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const key = JSON.stringify(params ?? {});
+  const load = useCallback(() => {
+    if (!name) return; setError(null);
+    app.query(name, params).then((r: any) => setRows(r.rows.map((x: any, i: number) => ({ id: String(x.id ?? x[Object.keys(x)[0]] ?? i), ...x }))), (e: Error) => setError(e.message));
+  }, [name, key]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(load, [load]);
+  return { rows, error, reload: load };
+}
+
+/** Runs a logic function safely: a throw becomes a visible error (and a crash-check report), never a blank app. */
+function runLogic(fns: Record<string, LogicFn>, name: string, ctx: any): { value: any; error?: string } {
+  try {
+    const v = fns[name]?.(ctx);
+    if (typeof v === 'number' && !Number.isFinite(v)) return { value: null, error: `"${name}" gave a value that isn't a number` };
+    return { value: v };
+  } catch (e: any) {
+    app?.reportError?.(`logic ${name}: ${e?.message ?? e}`);
+    return { value: null, error: `"${name}" couldn’t be worked out` };
+  }
+}
+
+/* ------------------------------------------------------------------ formatting */
+export const humanize = (id: string) => id.replace(/_/g, ' ').replace(/\b(7d|id|npi)\b/gi, (m) => m.toUpperCase()).replace(/^./, (c) => c.toUpperCase());
+/** "5d", "3h", "12m": how long ago, against the data clock. */
+export const age = (iso: any) => {
+  const t = Date.parse(iso); if (!Number.isFinite(t)) return '';
+  const m = Math.max(0, Math.round((Date.parse(DATA_TODAY) - t) / 60000));
+  return m < 60 ? `${m}m` : m < 72 * 60 ? `${Math.round(m / 60)}h` : `${Math.round(m / 1440)}d`; // hours up to 3 days, so near-limit waits don't round to the same "2d"
+};
+const fmtValue = (v: any, type?: string): ReactNode => {
+  if (v === null || v === undefined || v === '') return <span className="muted">—</span>;
+  if (type === 'boolean') return v ? 'Yes' : 'No';
+  if (type === 'money') return <span className="num">${Number(v).toLocaleString('en-US', { maximumFractionDigits: 2 })}</span>;
+  if (type === 'percent') return <span className="num">{Number(v).toLocaleString('en-US', { maximumFractionDigits: 1 })}%</span>;
+  if (type === 'number') return <span className="num">{Number(v).toLocaleString('en-US')}</span>;
+  if (type === 'date') return new Date(v).toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: 'numeric' });
+  if (type === 'datetime') return new Date(v).toLocaleString('en-US', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  if (type === 'person') return <Person name={String(v)} />;
+  return String(v);
+};
+const template = (s: string | undefined, fill: (key: string) => any): ReactNode => {
+  if (!s) return undefined;
+  return s.split(/(\{[a-z_.:0-9]+\})/gi).map((part, i) => {
+    const m = part.match(/^\{([a-z_.:0-9]+)\}$/i);
+    if (!m) return part;
+    const v = fill(m[1]);
+    const shown = v === null || v === undefined ? '–' : typeof v === 'number' ? v.toLocaleString('en-US', { maximumFractionDigits: 1 }) : String(v);
+    return <b key={i}>{shown}</b>; // the filled-in values are what people read out
+  });
+};
+const matches = (r: Row, c: any) => {
+  if (!c) return true;
+  const v = r[c.field];
+  switch (c.op) {
+    case 'eq': return v === c.value; case 'neq': return v !== c.value;
+    case 'empty': return v === null || v === undefined || v === ''; case 'notEmpty': return !(v === null || v === undefined || v === '');
+    case 'before_today': return !!v && Date.parse(v) < Date.parse(DATA_TODAY); case 'after_today': return !!v && Date.parse(v) > Date.parse(DATA_TODAY);
+    case 'lt': return Number(v) < Number(c.value); case 'gt': return Number(v) > Number(c.value);
+    case 'older_than_days': return !!v && (Date.parse(DATA_TODAY) - Date.parse(v)) / 86400000 > Number(c.value);
+  } return true;
+};
+
+/* ------------------------------------------------------------------ default spans (until the layout engine places pieces) */
+const SPAN: Record<string, Record<string, number>> = {
+  number: { small: 3, medium: 4, large: 6, full: 12 }, stats: { small: 6, medium: 12, large: 12, full: 12 }, chart: { small: 4, medium: 6, large: 8, full: 12 },
+  queue: { small: 8, medium: 12, large: 12, full: 12 }, table: { small: 4, medium: 6, large: 8, full: 12 },
+};
+const spanOf = (p: any) => (SPAN[p.kind] ?? { small: 4, medium: 6, large: 8, full: 12 })[p.size] ?? 6;
+
+/* ------------------------------------------------------------------ the app */
+export function SpecApp({ spec, logic, custom = {} }: { spec: Spec; logic: Record<string, LogicFn>; custom?: Record<string, React.ComponentType<any>> }) {
+  // inputs of calculator pieces live at app level, so results anywhere can use them
+  const initialInputs = useMemo(() => Object.fromEntries(spec.pieces.filter((p: any) => p.kind === 'inputs').flatMap((p: any) => p.fields.map((f: any) => [f.id, f.initial]))), [spec]);
+  const [inputs, setInputs] = useState<Record<string, any>>(initialInputs);
+
+  const collections = Object.fromEntries(spec.collections.map((c: any) => [c.id, c]));
+  const colIds: string[] = spec.collections.map((c: any) => c.id);
+  const queryIds: string[] = spec.capabilities.queries ?? [];
+  // one hook per collection / query, in a fixed order (hook rules)
+  const colData = colIds.map((c) => useCollection(c)); // eslint-disable-line react-hooks/rules-of-hooks
+  const qData = queryIds.map((q) => useQuery(q, spec.pieces.find((p: any) => p.source?.query === q)?.source?.params)); // eslint-disable-line react-hooks/rules-of-hooks
+  const data: Record<string, ReturnType<typeof useCollection> | ReturnType<typeof useQuery>> = {};
+  colIds.forEach((c, i) => { data[c] = colData[i]; });
+  queryIds.forEach((q, i) => { data[q] = qData[i]; });
+
+  const ctx = { inputs, rows: Object.fromEntries(Object.entries(data).map(([k, d]) => [k, d.rows ?? []])), today: DATA_TODAY };
+  const L = (name: string) => runLogic(logic, name, ctx);
+  const fill = (k: string) => k.startsWith('logic:') ? L(k.slice(6)).value : k.startsWith('inputs.') ? inputs[k.slice(7)] : undefined;
+
+  const sourceOf = (p: any) => (p.source?.collection ? data[p.source.collection] : p.source?.query ? data[p.source.query] : p.collection ? data[p.collection] : undefined);
+  const fieldsOf = (p: any): Record<string, any> => {
+    const cid = p.source?.collection ?? p.collection;
+    return cid ? Object.fromEntries(collections[cid].fields.map((f: any) => [f.id, f])) : {};
+  };
+  const stateOf = (d: any, emptyTitle: string): PieceState | undefined =>
+    d?.error ? { error: { message: 'Couldn’t load this data.', retry: d.reload } } : d && d.rows === null ? { loading: true } : d && d.rows.length === 0 ? { empty: { title: emptyTitle } } : undefined;
+
+  const render = (p: any): ReactNode => {
+    const common = { title: p.title, icon: p.icon, scope: p.scope, hero: p.hero, status: template(p.status, fill) };
+    const d = sourceOf(p) as any;
+    const F = fieldsOf(p);
+    const label = (f: string) => F[f]?.label ?? humanize(f);
+    switch (p.kind) {
+      case 'stats':
+        return <Stats items={p.items.map((it: any) => ({ label: it.label, value: L(it.logic).value, unit: it.unit, digits: it.digits, note: it.note }))} />;
+      case 'number': { const r = L(p.logic); return <NumberPiece {...common} label={p.label} value={r.value} unit={p.unit} digits={p.digits} caption={r.error ?? p.caption} />; }
+      case 'table':
+        return <TablePiece {...common} searchable={p.searchable} rows={d?.rows ?? []} state={stateOf(d, 'Nothing here yet.')}
+          defaultSort={p.sort ? { key: p.sort.field, dir: p.sort.dir } : undefined} rowClass={(r: Row) => (p.highlight && matches(r, p.highlight) ? 'overdue' : undefined)}
+          columns={p.columns.map((c: any) => {
+            const fmt = c.format ?? F[c.field]?.type;
+            return { key: c.field, label: c.label ?? label(c.field), numeric: ['number', 'money', 'percent', 'bar'].includes(fmt),
+              render: (r: Row) => fmt === 'status' || F[c.field]?.tones ? <Pill tone={(F[c.field]?.tones?.[r[c.field]] ?? 'neutral') as Tone}>{String(r[c.field] ?? '—')}</Pill>
+                : fmt === 'bar' ? <InlineBar value={r[c.field]} /> : fmt === 'mono' ? <span className="mono">{r[c.field]}</span> : fmtValue(r[c.field], fmt) };
+          })} />;
+      case 'queue': {
+        const rows: Row[] = d?.rows ?? [];
+        return <QueueFromSpec p={p} common={common} rows={rows} F={F} label={label} save={d?.save} state={stateOf(d, 'All caught up.')} />;
+      }
+      case 'list':
+        return <ListPiece {...common} state={stateOf(d, 'Nothing here yet.')} items={(d?.rows ?? []).filter((r: Row) => matches(r, p.where))} rowIcon={p.rowIcon ? () => p.rowIcon : undefined}
+          rowTitle={(r: Row) => fmtValue(r[p.titleField], F[p.titleField]?.type)} sub={p.subtitleField ? (r: Row) => fmtValue(r[p.subtitleField], F[p.subtitleField]?.type) : undefined}
+          pill={p.pillField ? (r: Row) => ({ tone: (F[p.pillField]?.tones?.[r[p.pillField]] ?? 'info') as Tone, label: String(r[p.pillField] ?? '') }) : undefined}
+          when={p.valueField ? (r: Row) => String(r[p.valueField] === null || r[p.valueField] === undefined ? '—' : p.valueFormat === 'percent' ? `${Math.round(Number(r[p.valueField]))}%` : Number(r[p.valueField]).toLocaleString('en-US'))
+            : p.timeField ? (r: Row) => age(r[p.timeField]) : undefined} />;
+      case 'detail': {
+        const r = d?.rows?.[0];
+        return <Piece {...common} skeleton="text" state={stateOf(d, 'Nothing to show yet.')}>{r && <Fields groups={p.groups.map((g: any) => ({ title: g.title, fields: g.fields.map((f: string) => ({ label: label(f), value: fmtValue(r[f], F[f]?.type), mono: /(_id|code|npi)$/.test(f) })) }))} />}</Piece>;
+      }
+      case 'chart': { const r = L(p.logic); const series = Array.isArray(r.value) ? r.value : [];
+        return <ChartPiece {...common} data={series} x="x" y="y" compare={series.some((s: any) => s.compare !== undefined) ? 'compare' : undefined} kind={p.chart} unit={p.unit} target={p.target} legend={p.legend}
+          state={r.error ? { error: { message: r.error } } : series.length === 0 ? { empty: { title: 'No data for this chart yet.', icon: 'lineChart' } } : undefined} />; }
+      case 'inputs':
+        return <Piece {...common}><div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: '0 12px' }}>
+          {p.fields.map((f: any) => <Field key={f.id} id={`in-${f.id}`} label={f.label} hint={f.hint}>{f.type === 'select'
+            ? <Select options={f.options ?? []} value={inputs[f.id]} onChange={(e) => setInputs({ ...inputs, [f.id]: e.target.value })} />
+            : f.type === 'boolean' ? <Select options={['Yes', 'No']} value={inputs[f.id] ? 'Yes' : 'No'} onChange={(e) => setInputs({ ...inputs, [f.id]: e.target.value === 'Yes' })} />
+            : <Input inputMode="decimal" value={inputs[f.id] ?? ''} onChange={(e) => setInputs({ ...inputs, [f.id]: e.target.value === '' ? '' : Number(e.target.value) })} />}</Field>)}
+        </div></Piece>;
+      case 'result': { const r = L(p.logic);
+        return <Piece {...common} skeleton="number"><Result value={typeof r.value === 'number' ? r.value : null} unit={p.unit} digits={p.digits} sentence={template(p.sentence, fill)} assumptions={p.assumptions} /></Piece>; }
+      case 'checklist': {
+        const rows: Row[] = d?.rows ?? [];
+        return <ChecklistPiece {...common} state={stateOf(d, 'No items yet.')} items={rows.map((r) => ({ id: r.id, label: r[p.labelField], sub: p.subField ? r[p.subField] : undefined, done: !!r[p.doneField] }))}
+          onToggle={(id: string) => { const r = rows.find((x) => x.id === id); if (r) d.save({ [p.doneField]: !r[p.doneField] }, r); }} />;
+      }
+      case 'timeline':
+        return <TimelinePiece {...common} state={stateOf(d, 'No activity yet.')} events={(d?.rows ?? []).map((r: Row) => ({ id: r.id, when: String(fmtValue(r[p.timeField], 'datetime')), what: r[p.textField],
+          pill: p.pillField && r[p.pillField] ? { tone: (F[p.pillField]?.tones?.[r[p.pillField]] ?? 'info') as Tone, label: String(r[p.pillField]) } : undefined }))} />;
+      case 'form':
+        return <FormFromSpec p={p} common={common} collection={collections[p.collection]} save={(data as any)[p.collection]?.save} />;
+      case 'text':
+        return <Piece {...common}><div style={{ maxWidth: '68ch' }}>{p.markdown.split(/\n{2,}/).map((para: string, i: number) => <p key={i} style={{ margin: '0 0 10px' }}>{para.split(/(\*\*[^*]+\*\*)/).map((s, j) => s.startsWith('**') ? <b key={j} style={{ color: 'var(--ink)', fontWeight: 510 }}>{s.slice(2, -2)}</b> : s)}</p>)}</div></Piece>;
+      case 'progress':
+        return <Piece {...common}><div style={{ display: 'grid', gap: 18 }}>{p.items.map((it: any) => { const v = L(it.logic).value ?? { value: 0, max: 1 }; return <Progress key={it.label} label={it.label} value={v.value} max={v.max} />; })}</div></Piece>;
+      case 'custom': { const C = custom[p.id]; return C ? <Piece {...common}><C ctx={ctx} inputs={inputs} setInputs={setInputs} /></Piece> : <Piece {...common} state={{ error: { message: 'This custom piece is missing its code.' } }} />; }
+    }
+    return null;
+  };
+
+  const placed = (spec.layout as any)?.placed as Record<string, { x: number; y: number; w: number; h: number }> | undefined;
+  return (
+    <App title={spec.title} subtitle={spec.subtitle}>
+      <Grid>
+        {spec.pieces.map((p: any) => {
+          const pos = placed?.[p.id];
+          return pos
+            ? <Cell key={p.id} col={Math.floor(pos.x / 4) + 1} span={Math.max(1, Math.round(pos.w / 4))} row={Math.floor(pos.y / 4) + 1} rows={Math.max(1, Math.round(pos.h / 4))}>{render(p)}</Cell>
+            : <Cell key={p.id} span={spanOf(p)}>{render(p)}</Cell>;
+        })}
+      </Grid>
+    </App>
+  );
+}
+
+/* ------------------------------------------------------------------ queue from spec */
+function QueueFromSpec({ p, common, rows, F, label, save, state }: any) {
+  const [tab, setTab] = useState(0);
+  const tabs = p.tabs ?? [];
+  const shown = tabs.length ? rows.filter((r: Row) => matches(r, tabs[tab]?.where)) : rows;
+  const late = (r: Row) => (p.overdueWhen ? matches(r, p.overdueWhen) : false);
+  const act = (a: any, r: Row) => save?.(a.set, r);
+  return (
+    <QueuePiece {...common} state={state} rows={shown.map((r: Row) => ({
+      id: r.id, raw: r, overdue: late(r),
+      // Harmony's "Type · Subject" line
+      title: <span>{fmtValue(r[p.titleField], F[p.titleField]?.type)}{p.subtitleField && r[p.subtitleField] ? <> <span className="muted">·</span> {fmtValue(r[p.subtitleField], F[p.subtitleField]?.type)}</> : null}</span>,
+      // a queue shows how long something has waited, not when it arrived
+      due: p.dueField ? { text: ['date', 'datetime'].includes(F[p.dueField]?.type) ? `${age(r[p.dueField])} waiting` : String(fmtValue(r[p.dueField], F[p.dueField]?.type)), late: late(r) } : undefined,
+      meta: <>{p.metaFields.map((f: string) => F[f]?.tones
+        ? <Pill key={f} tone={(F[f].tones[r[f]] ?? 'neutral') as Tone}>{String(r[f] ?? '—')}</Pill> : <span key={f}>{fmtValue(r[f], F[f]?.type)}</span>)}</>,
+    }))}
+      tabs={tabs.length ? tabs.map((t: any, i: number) => ({ id: String(i), label: t.label, count: rows.filter((r: Row) => matches(r, t.where)).length })) : undefined}
+      tab={String(tab)} onTab={(id: string) => setTab(Number(id))}
+      renderDetail={(q: any) => <>
+        <h3>{fmtValue(q.raw[p.titleField], F[p.titleField]?.type)}</h3>
+        <p className="muted" style={{ margin: '0 0 16px' }}>{p.subtitleField ? fmtValue(q.raw[p.subtitleField], F[p.subtitleField]?.type) : null}{p.dueField && q.raw[p.dueField] ? <>{p.subtitleField ? ', ' : ''}waiting <b style={{ color: 'var(--ink)', fontWeight: 510 }}>{age(q.raw[p.dueField])}</b></> : null}</p>
+        <Fields groups={p.detail.map((g: any) => ({ title: g.title, fields: g.fields.map((f: string) => ({ label: label(f), value: fmtValue(q.raw[f], F[f]?.type) })) }))} />
+      </>}
+      actions={p.actions.length ? (q: any) => <>{p.actions.map((a: any, i: number) => <Button key={a.label} kind={i === 0 ? 'primary' : 'secondary'} onClick={() => act(a, q.raw)}>{a.label}</Button>)}</> : undefined}
+      keys={p.actions.filter((a: any) => a.key).map((a: any) => ({ key: a.key, label: a.label.toLowerCase(), run: (q: any) => act(a, q.raw) }))} />
+  );
+}
+
+/* ------------------------------------------------------------------ form from spec (page / steps / tabs) */
+function FormFromSpec({ p, common, collection, save }: any) {
+  const F: Record<string, any> = Object.fromEntries(collection.fields.map((f: any) => [f.id, f]));
+  const [values, setValues] = useState<Record<string, any>>({});
+  const [errors, setErrors] = useState<{ id: string; message: string }[]>([]);
+  const [step, setStep] = useState(0);
+  const [saved, setSaved] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const groups = p.groups;
+  const check = (gs: any[]) => gs.flatMap((g) => g.fields).filter((f: string) => F[f]?.required && (values[f] === undefined || values[f] === '')).map((f: string) => ({ id: `f-${f}`, message: `Enter ${F[f].label.toLowerCase()}` }));
+  const submit = async () => {
+    const e = check(groups); setErrors(e); if (e.length) return;
+    setBusy(true);
+    try { await save(values); setSaved('Saved.'); setValues({}); setStep(0); } catch (err: any) { setErrors([{ id: 'form', message: err.message }]); } finally { setBusy(false); }
+  };
+  const fieldEl = (f: string) => {
+    const d = F[f]; const err = errors.find((x) => x.id === `f-${f}`)?.message;
+    const set = (v: any) => { setValues({ ...values, [f]: v }); setSaved(null); };
+    const control = d.type === 'select' ? <Select options={['', ...(d.options ?? [])]} value={values[f] ?? ''} onChange={(e) => set(e.target.value)} />
+      : d.type === 'longtext' ? <TextArea value={values[f] ?? ''} onChange={(e) => set(e.target.value)} />
+      : d.type === 'boolean' ? <Select options={['', 'Yes', 'No']} value={values[f] === undefined ? '' : values[f] ? 'Yes' : 'No'} onChange={(e) => set(e.target.value === '' ? undefined : e.target.value === 'Yes')} />
+      : <Input type={d.type === 'date' ? 'date' : d.type === 'email' ? 'email' : d.type === 'phone' ? 'tel' : 'text'} inputMode={['number', 'money', 'percent'].includes(d.type) ? 'decimal' : undefined}
+          value={values[f] ?? ''} onChange={(e) => set(['number', 'money', 'percent'].includes(d.type) && e.target.value !== '' ? Number(e.target.value) : e.target.value)} />;
+    return <Field key={f} id={`f-${f}`} label={d.label + (d.required ? '' : ' (optional)')} hint={d.hint} error={err}>{control}</Field>;
+  };
+  const group = (g: any) => <div key={g.title}>{groups.length > 1 && p.shape === 'page' && <div className="k-section" style={{ borderTop: 0, paddingTop: 0 }}>{g.title}</div>}{g.fields.map(fieldEl)}</div>;
+  const footer = saved ? <>{saved}</> : common.status;
+  if (p.shape === 'steps') {
+    const last = step === groups.length - 1;
+    return <Piece {...common} status={footer}>
+      <Steps step={step + 1} total={groups.length} name={groups[step].title} /><ErrorSummary errors={errors} />{group(groups[step])}
+      <div style={{ display: 'flex', gap: 8 }}>{step > 0 && <Button icon="arrowLeft" onClick={() => setStep(step - 1)}>Back</Button>}
+        <Button kind="primary" busy={busy} onClick={() => { if (last) return submit(); const e = check([groups[step]]); setErrors(e); if (!e.length) setStep(step + 1); }}>{last ? p.submitLabel : 'Continue'}</Button></div>
+    </Piece>;
+  }
+  if (p.shape === 'tabs') {
+    return <Piece {...common} flush status={footer}>
+      <Tabs tabs={groups.map((g: any, i: number) => ({ id: String(i), label: g.title }))} value={String(step)} onChange={(id) => setStep(Number(id))} label={common.title ?? 'Form'} />
+      <div className="k-body"><ErrorSummary errors={errors} />{group(groups[step])}<Button kind="primary" busy={busy} onClick={submit}>{p.submitLabel}</Button></div>
+    </Piece>;
+  }
+  return <Piece {...common} status={footer}><ErrorSummary errors={errors} />{groups.map(group)}<Button kind="primary" busy={busy} onClick={submit}>{p.submitLabel}</Button></Piece>;
+}

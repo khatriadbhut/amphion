@@ -526,3 +526,5 @@ export const Cell = ({ col, span, row, rows, children }: { col?: number; span: n
   <div style={{ gridColumn: col ? `${col} / span ${span}` : `span ${span}`, gridRow: row ? `${row} / span ${rows ?? 1}` : rows ? `span ${rows}` : undefined, minWidth: 0, display: 'grid' }}>{children}</div>
 );
 export const Grid = ({ children }: { children: ReactNode }) => <div className="k-grid">{children}</div>;
+
+export { SpecApp, useCollection, useQuery, DATA_TODAY } from './spec-app.js';
