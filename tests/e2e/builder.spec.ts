@@ -259,10 +259,10 @@ for (const reducedMotion of ['reduce', 'no-preference'] as const) {
 
 test('a failed publish stops the loader and keeps the reason in the card', async ({ page }) => {
   await signIn(page); const id = await build(page);
-  await page.route(`**/api/apps/${id}/publish`, route => route.fulfill({ status: 409, json: { error: 'Preview health check failed.' } }));
+  await page.route(`**/api/apps/${id}/publish`, route => route.fulfill({ status: 500, json: { error: 'Publishing failed. Try again.' } }));
   await page.locator('#knob').hover();
   await page.getByRole('button', { name: 'Publish', exact: true }).click();
-  await expect(page.locator('#publishError')).toHaveText('Preview health check failed.');
+  await expect(page.locator('#publishError')).toHaveText('Publishing failed. Try again.');
   await expect(page.locator('#ring')).toHaveAttribute('data-loading', 'idle');
   await expect(page.locator('#ring')).toHaveAttribute('aria-busy', 'false');
   expect((await app(page, id)).publishedVersionId).toBeNull();

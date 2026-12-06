@@ -53,7 +53,13 @@ export class VersionRing {
     root.addEventListener('mouseenter', () => this.open());
     root.addEventListener('mouseleave', () => this.close());
     root.addEventListener('focusin', () => this.open());
-    root.addEventListener('focusout', e => { if (!root.contains(e.relatedTarget as Node)) this.close(); });
+    // A redraw (e.g. after Publish) removes the focused button and fires focusout with no target. Close only if,
+    // after the redraw, focus really is elsewhere AND the pointer isn't on the ring (review: the card closed itself,
+    // hiding a publish result or error).
+    root.addEventListener('focusout', e => {
+      if (root.contains(e.relatedTarget as Node)) return;
+      setTimeout(() => { if (!root.contains(document.activeElement) && !root.matches(':hover')) this.close(); }, 0);
+    });
     root.addEventListener('keydown', e => {
       if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)) {
         e.preventDefault();
