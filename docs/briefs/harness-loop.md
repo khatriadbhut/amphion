@@ -3,8 +3,9 @@
 You are building the server-side loop that turns a person's words into a saved app version, and a later
 message into a new version. **Claude owns the prompts and the contracts; you own the plumbing.**
 Source of truth for every rule: `docs/DECISIONS.md` (sections "Harness", "Harness pieces", "Harness answers",
-items 5–16, A–I, and "Step 4b"). If this brief and the decisions disagree, the decisions win: stop and say so
-in your final message rather than guessing.
+items 5–16, A–I, and "Step 4b"). If this brief and the decisions disagree: where this brief deliberately updates a decision (it will be
+logged in DECISIONS.md), follow the brief; otherwise follow the decisions. Either way, list every disagreement in
+your final message. Stop only if you cannot tell which is meant.
 
 ## Do not touch
 - `server/harness/prompts.ts`, `server/harness/text/*`, `server/harness/contract.ts` (Claude's). Call them as they are.

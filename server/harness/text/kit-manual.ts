@@ -1,2 +1,73 @@
-// The kit manual (locked item 2): every piece in one line, size classes, brand. Always in the prompt.
-export const KIT_MANUAL = `TODO(claude): kit manual`;
+// The kit manual (locked item 2): one line per piece (purpose, settings, data shape), sizes, brand. Always in the
+// prompt. Written by Claude against what runtime/kit/spec-app.tsx ACTUALLY renders; a test keeps every kind listed.
+// Anything the kit doesn't do yet (e.g. table.editable) is left out so the model never promises it.
+
+export const KIT_MANUAL = `# The kit
+
+Every piece takes: id, size (small | medium | large | full), and optionally title, icon, scope (a short
+time or filter note shown beside the title, like "Last 7 days"), hero, status (one sentence; placeholders allowed).
+Sources are { collection: id } or { query: name, params?: {…} }.
+
+## Pieces
+- stats: a strip of 2–4 headline numbers. items[{ label, logic → number, unit?, digits?, note? }]. Usually full width, first.
+- number: one number with a label and caption. label, logic → number, unit?, digits?, caption?. Small.
+- table: rows to scan, sort and search. source, columns[{ field, label?, format? }] (format: text, number, money,
+  percent, date, datetime, person, status, bar (a 0–100 inline bar), mono (ids, codes)), searchable?,
+  sort?{ field, dir }, highlight?{ condition } marks rows that need attention. Large or full.
+- queue: the work-queue pattern: a list of items to clear on the left, the selected item's details and actions on
+  the right, keyboard J/K to move. source (usually its own collection), titleField, subtitleField?, metaFields[≤4],
+  dueField? (shows how long each item has waited), overdueWhen?{ condition }, tabs?[{ label, where }] (e.g.
+  Waiting / Done), actions[{ label, key? (one lowercase letter), set{ field: value } }] (each action saves those
+  values on the item), detail[{ title?, fields[] }]. Full width; it fills the screen. Use it whenever people work
+  through items one by one.
+- list: a short list of names with one value each (top 5, below target, due soon). source, where?{ condition },
+  titleField, subtitleField?, pillField?, timeField? (shows age), valueField? + valueFormat? (number | percent),
+  rowIcon?. Small or medium, beside a chart or table.
+- detail: label–value groups for ONE record (the first row of its source, so use a query or collection that
+  returns one row). groups[{ title?, fields[] }].
+- chart: a line or bar chart over time or categories. chart (line | bar), logic → [{ x, y, compare? }] in display
+  order, unit?, target?{ value, label } (a dashed line), legend?[2 names when compare is used]. Medium or large.
+- form: a form that saves a record into a collection. collection, shape, groups[{ title, fields[] }],
+  submitLabel. shape: page (titled sections on one page), steps (new records where later answers depend on
+  earlier ones), tabs (editing a record with independent parts). Keep each group to about 8–12 fields.
+- inputs: numbers someone types in (calculators, what-ifs). fields[{ id, label, type (number | money | percent |
+  select | boolean), initial (a realistic starting value), options? (select), hint? }]. Values reach logic as
+  ctx.inputs.<id>. Medium, beside its result.
+- result: the answer of a calculator, big. logic → number, unit?, digits?, sentence? (one line explaining it, with
+  placeholders), assumptions?[short lines]. Usually the hero, beside its inputs.
+- checklist: tick items off; ticking saves. collection, labelField, doneField (a boolean field), subField?.
+- timeline: dated events, newest first. source, timeField, textField, pillField?.
+- progress: a few labelled progress bars. items[{ label, logic → { value, max } }].
+- text: a short paragraph that people truly need (a policy line, a how-to step). markdown with **bold** only.
+  Never used to describe the app itself.
+- custom: anything no kit piece can show. purpose (one sentence saying exactly what it shows and does),
+  minW?, minH?. Its code is written separately. Prefer kit pieces; use custom only when they truly cannot do it.
+
+## Conditions (highlight, overdueWhen, where, tabs)
+{ field, op, value? } with op: eq, neq, empty, notEmpty, lt, gt, before_today, after_today, older_than_days.
+
+## Fields of a collection
+{ id, label, type, options?, tones?, required?, patientDetail?, hint?, sampleHint? }
+type: text, longtext, number, money, percent, date, datetime, select, boolean, person, email, phone.
+tones map each select option to done | waiting | blocked | info | neutral.
+
+## Icons (use the exact names)
+search plus check close arrowUp arrowDown arrowRight arrowLeft minus chevronDown chevronRight rotate loader
+alert info fax email portal phone document documents clipboard clipboardCheck calendar clock person people
+building hospital clinician medication delivery package receipt money percent calculator lineChart barChart
+checklist inbox flag filter download upload link external edit trash copy send message bell shield lock bolt
+agent sparkles pin tag star eye eyeOff settings more grip hash timer done failed dot warning archive bookmark
+layers activity target trendUp trendDown
+
+## Look
+Harmony's own product language is built in: a warm white page, white pieces with a hairline ring, near-black
+ink, Inter type, bright status dots. You never choose colours, fonts or spacing; you choose pieces, words and order.
+
+## Custom piece code (only when asked to write one)
+Write \`function Piece({ ctx, inputs, setInputs }) { … }\` returning JSX. ctx.rows.<id> are the app's rows,
+ctx.today is the date, inputs/setInputs are the calculator values. No imports: React's useState, useEffect,
+useMemo and useCallback are in scope, and the kit is K (K.Pill tone, K.Button kind="primary" | "secondary",
+K.Input, K.Select options, K.Field label, K.Fields groups, K.InlineBar value, K.Icon name, K.Progress
+value max label, K.Tabs). Style only with the kit's variables: var(--ink), var(--muted), var(--rule),
+var(--well), var(--accent), var(--s-done), var(--s-waiting), var(--s-blocked), var(--s-info), var(--gap),
+var(--pad), var(--r-ctl). No colour codes, no fonts, no outer border or title (the piece frame provides them).`;
