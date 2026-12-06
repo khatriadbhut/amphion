@@ -32,7 +32,7 @@ export function stablePrefix(): string {
 
 function catalogueText(): string {
   return ['## Company data (named queries; read-only; use only these names)',
-    ...QUERIES.map((q) => `- ${q.name}(${q.params.map((p) => `${p.name}${p.optional ? '?' : ''}: ${p.type}`).join(', ')}): ${q.description} Columns: ${q.columns.join(', ')}.${q.patientDetails ? ' Contains patient details.' : ''}`),
+    ...QUERIES.map((q) => `- ${q.name}(${q.params.map((p) => `${p.name}${p.optional ? '?' : ''}: ${p.type}`).join(', ')}): ${q.description} Columns: ${q.columns.map((c) => `${c.name}: ${c.type}${c.type === 'select' ? ` [${c.values?.join(', ')}]` : ''}`).join(', ')}.${q.patientDetails ? ' Contains patient details.' : ''}`),
   ].join('\n');
 }
 

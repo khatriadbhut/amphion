@@ -159,7 +159,7 @@ function dispatch(deps: BridgeDeps, person: Person, frame: FrameRow, caps: Caps,
       const company = deps.company(frame.mode);
       if (!company) throw new BridgeError('not_available', 'The company database isn’t set up. Run `npm run seed`.', 503);
       const out = runQuery(company, args.name, args.params ?? {}, 2000);
-      return { rows: out.rows, truncated: out.truncated, patientDetails: out.patientDetails };
+      return { rows: out.rows, columns: out.columns, truncated: out.truncated, patientDetails: out.patientDetails };
     }
 
     // Declared in the contract now; switched on in step 7 (approved actions, connections, files).

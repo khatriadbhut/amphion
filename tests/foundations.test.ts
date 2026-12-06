@@ -19,6 +19,7 @@ const { openBuilderDb, migrate, newId, now } = await import('../server/db/index.
 const { seedPeople } = await import('../server/auth/people.js');
 const { generateCompanyDb } = await import('../server/seed/company.js');
 const { runQuery, QUERIES, QueryError } = await import('../server/company/queries.js');
+const { checkQueries } = await import('../scripts/check-queries.js');
 const { createBuilderApp, createAppsApp } = await import('../server/app.js');
 
 afterAll(() => fs.rmSync(tmp, { recursive: true, force: true }));
@@ -140,6 +141,7 @@ describe('sample company database', () => {
     const file = path.join(tmp, 'company-stress.db');
     generateCompanyDb({ file, stress: true });
     const db = new Database(file, { readonly: true });
+    expect(checkQueries(db)).toHaveLength(QUERIES.length);
     expect(db.prepare('SELECT COUNT(*) FROM referrals').pluck().get()).toBeGreaterThan(20000);
     expect(db.prepare(`SELECT COUNT(*) FROM referrals WHERE substr(received_at,1,10) = '2026-11-03'`).pluck().get()).toBe(0); // fax outage day
     expect(db.prepare('SELECT MAX(length(notes)) FROM referrals').pluck().get()).toBeGreaterThan(3000);
@@ -153,8 +155,12 @@ describe('sample company database', () => {
     const db = new Database(a, { readonly: true });
     for (const q of QUERIES) {
       const params = q.params.some((p) => !p.optional) ? { customer_id: 'cus_01' } : {};
-      expect(runQuery(db, q.name, params).rows.length, q.name).toBeGreaterThan(0);
+      const result = runQuery(db, q.name, params);
+      expect(result.rows.length, q.name).toBeGreaterThan(0);
+      expect(result.columns, q.name).toEqual(q.columns);
+      expect(result.patientDetails, q.name).toBe(q.patientDetails);
     }
+    expect(checkQueries(db)).toHaveLength(QUERIES.length);
     expect(() => runQuery(db, 'drop_everything')).toThrow(QueryError);
     expect(() => runQuery(db, 'pa_expiring_soon', { days: '30; DROP TABLE patients' })).toThrow(QueryError);
     expect(() => runQuery(db, 'pa_expiring_soon', { sql: 'x' })).toThrow(QueryError);
@@ -163,6 +169,18 @@ describe('sample company database', () => {
     const flagged = runQuery(db, 'flagged_referrals_today').rows as { patient_name: string }[];
     expect(flagged.every((r) => /-[0-9A-F]{10}$/.test(r.patient_name))).toBe(true);
     db.close();
+  });
+
+  it('returns readable referral items while preserving their codes, descriptions, quantities and order', () => {
+    const db = new Database(a, { readonly: true });
+    try {
+      const flagged = runQuery(db, 'flagged_referrals_today').rows;
+      for (const row of flagged) {
+        const raw = db.prepare('SELECT items FROM referrals WHERE id = ?').pluck().get(row.referral_id as string) as string;
+        const items = JSON.parse(raw) as { code: string; description: string; qty: number }[];
+        expect(row.items).toBe(items.map((i) => `${i.code} ${i.description} ×${i.qty}`).join(', '));
+      }
+    } finally { db.close(); }
   });
 });
 

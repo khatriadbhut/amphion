@@ -279,7 +279,7 @@ export function TablePiece<R extends Record<string, any>>({ columns, rows, onRow
 /* ------------------------------------------------------------------ list (Harmony inbox rows) */
 export function ListPiece<I extends { id: string }>({ items, rowIcon, rowTitle, sub, pill, when, onPick, selected, ...piece }: PieceProps & {
   items: I[]; rowIcon?: (i: I) => keyof typeof icons; rowTitle: (i: I) => ReactNode; sub?: (i: I) => ReactNode;
-  pill?: (i: I) => { tone: Tone; label: string } | undefined; when?: (i: I) => string; onPick?: (i: I) => void; selected?: string;
+  pill?: (i: I) => { tone: Tone; label: string } | undefined; when?: (i: I) => ReactNode; onPick?: (i: I) => void; selected?: string;
 }) {
   return (
     <Piece {...piece} flush>
@@ -316,7 +316,7 @@ export function Fields({ groups }: { groups: { title?: string; fields: { label: 
 export const DetailPiece = ({ groups, ...piece }: PieceProps & { groups: Parameters<typeof Fields>[0]['groups'] }) => <Piece {...piece} skeleton="text"><Fields groups={groups} /></Piece>;
 
 /* ------------------------------------------------------------------ work queue (list + detail) */
-export interface QueueRow { id: string; title: ReactNode; meta?: ReactNode; due?: { text: string; late?: boolean }; overdue?: boolean }
+export interface QueueRow { id: string; title: ReactNode; meta?: ReactNode; due?: { text: ReactNode; late?: boolean }; overdue?: boolean }
 
 export function QueuePiece<R extends QueueRow>({ tabs, tab, onTab, rows, renderDetail, actions, keys, toolbar, ...piece }: PieceProps & {
   tabs?: { id: string; label: string; count?: number }[]; tab?: string; onTab?: (id: string) => void;
@@ -429,7 +429,7 @@ export function ChecklistPiece({ items, onToggle, ...piece }: PieceProps & { ite
   );
 }
 
-export function TimelinePiece({ events, ...piece }: PieceProps & { events: { id: string; when: string; what: ReactNode; pill?: { tone: Tone; label: string } }[] }) {
+export function TimelinePiece({ events, ...piece }: PieceProps & { events: { id: string; when: ReactNode; what: ReactNode; pill?: { tone: Tone; label: string } }[] }) {
   return (
     <Piece {...piece} skeleton="text">
       <ol className="k-timeline">
@@ -489,13 +489,13 @@ export function ErrorSummary({ errors }: { errors: { id: string; message: string
 
 /* ------------------------------------------------------------------ result (calculators) */
 /** The answer of a calculator: a big number, one plain sentence, the assumptions. Use inside a piece, or as ResultPiece. */
-export function Result({ value, unit, digits, sentence, assumptions }: { value: number | null; unit?: string; digits?: number; sentence?: ReactNode; assumptions?: string[] }) {
+export function Result({ value, unit, digits, sentence, assumptions }: { value: number | null; unit?: string; digits?: number; sentence?: ReactNode; assumptions?: ReactNode[] }) {
   if (value === null) return <div className="k-state" style={{ padding: '8px 0 4px' }}><span className="t">Enter numbers to see the result.</span></div>;
   return (
     <div className="k-result" aria-live="polite">
       <div className="k-big num">{fmt(value, digits)}{unit && <span style={{ fontSize: '0.4em', color: 'var(--muted)', marginLeft: 6 }}>{unit}</span>}</div>
       {sentence && <p className="say">{sentence}</p>}
-      {assumptions && <div className="k-assume">{assumptions.map((a) => <span key={a}>{a}</span>)}</div>}
+      {assumptions && <div className="k-assume">{assumptions.map((a, i) => <span key={i}>{a}</span>)}</div>}
     </div>
   );
 }
