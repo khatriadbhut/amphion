@@ -71,8 +71,13 @@ const fmtValue = (v: any, type?: string): ReactNode => {
   if (type === 'money') return <span className="num">${Number(v).toLocaleString('en-US', { maximumFractionDigits: 2 })}</span>;
   if (type === 'percent') return <span className="num">{Number(v).toLocaleString('en-US', { maximumFractionDigits: 1 })}%</span>;
   if (type === 'number') return <span className="num">{Number(v).toLocaleString('en-US')}</span>;
-  if (type === 'date') return new Date(v).toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: 'numeric' });
-  if (type === 'datetime') return new Date(v).toLocaleString('en-US', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  if (type === 'date' || type === 'datetime') {
+    const date = new Date(v);
+    const options: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short',
+      year: date.getFullYear() === new Date(DATA_TODAY).getFullYear() ? undefined : 'numeric' };
+    return type === 'date' ? date.toLocaleDateString('en-US', options)
+      : date.toLocaleString('en-US', { ...options, hour: 'numeric', minute: '2-digit' });
+  }
   if (type === 'person') return <Person name={String(v)} />;
   return String(v);
 };
@@ -146,8 +151,9 @@ export function SpecApp({ spec, logic, custom = {} }: { spec: Spec; logic: Recor
         return <TablePiece {...common} searchable={p.searchable} rows={d?.rows ?? []} state={stateOf(d, 'Nothing here yet.')}
           defaultSort={p.sort ? { key: p.sort.field, dir: p.sort.dir } : undefined} rowClass={(r: Row) => (p.highlight && matches(r, p.highlight) ? 'overdue' : undefined)}
           columns={p.columns.map((c: any) => {
-            const fmt = c.format ?? F[c.field]?.type;
+            const fmt = c.format ?? F[c.field]?.type ?? 'text';
             return { key: c.field, label: c.label ?? label(c.field), numeric: ['number', 'money', 'percent', 'bar'].includes(fmt),
+              nowrap: !['text', 'longtext'].includes(fmt) || !!F[c.field]?.tones,
               render: (r: Row) => fmt === 'status' || F[c.field]?.tones ? <Pill tone={(F[c.field]?.tones?.[r[c.field]] ?? 'neutral') as Tone}>{String(r[c.field] ?? '—')}</Pill>
                 : fmt === 'bar' ? <InlineBar value={r[c.field]} /> : fmt === 'mono' ? <span className="mono">{r[c.field]}</span> : fmtValue(r[c.field], fmt) };
           })} />;
