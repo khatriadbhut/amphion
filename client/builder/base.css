@@ -193,7 +193,7 @@ body[data-phase=working] .bar-glyph{animation:pulse 1.1s infinite}
 /* The owner's filleted rotary ring, scaled down until hovered or focused. */
 .ring{position:fixed;right:22px;bottom:18px;z-index:28;width:100px;height:100px}
 .ring-wheel{position:absolute;right:0;bottom:0;width:260px;height:260px;transform:scale(.385);transform-origin:bottom right;transition:transform .4s var(--ease);border-radius:50%;background:var(--bg)}
-.ring.open .ring-wheel{transform:scale(1)}
+.ring.open .ring-wheel{transform:scale(.68)} /* ~176 px open, in line with the owner's ring.html (R 66): was the full 260 px */
 #ringSvg{width:100%;height:100%;overflow:visible}
 .ring-name{position:absolute;bottom:calc(100% + 4px);left:0;width:100%;text-align:center;color:var(--muted);font:11px var(--mono);opacity:0;transition:opacity .2s}
 .ring.open .ring-name{opacity:1}
@@ -212,7 +212,7 @@ body[data-phase=working] .bar-glyph{animation:pulse 1.1s infinite}
 .ring-hub{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:98px;height:98px;border-radius:50%;border:1px solid var(--line);background:var(--panel);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;box-shadow:var(--shadow)}
 .ring-hub>span{font:300 27px var(--mono);color:var(--ink)}
 .ring-hub small{font:10px var(--mono);color:var(--muted)}
-.ring-card{position:absolute;right:0;bottom:262px;width:270px;padding:14px 16px;background:var(--panel);border:1px solid var(--line);border-radius:var(--card-r);box-shadow:var(--shadow);opacity:0;visibility:hidden;transform:translateY(6px);pointer-events:none;transition:opacity .2s,transform .25s var(--ease),visibility .2s}
+.ring-card{position:absolute;right:0;bottom:190px;width:270px;padding:14px 16px;background:var(--panel);border:1px solid var(--line);border-radius:var(--card-r);box-shadow:var(--shadow);opacity:0;visibility:hidden;transform:translateY(6px);pointer-events:none;transition:opacity .2s,transform .25s var(--ease),visibility .2s}
 .ring.open .ring-card{opacity:1;visibility:visible;transform:none;pointer-events:auto}
 /* Fill the gap so moving from the wheel to its card doesn't close either. */
 /* the card sits ABOVE the ring, never across the chat bar (review: it covered Send); the strip below keeps hover alive */
