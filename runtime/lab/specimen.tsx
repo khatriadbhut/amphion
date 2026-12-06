@@ -10,7 +10,7 @@ declare const app: any;
 
 const CLOCK = Date.parse('2026-12-04T17:00:00Z'); // the sample data's "now"
 const ago = (iso: string) => { const m = Math.round((CLOCK - Date.parse(iso)) / 60000); return m < 60 ? `${m}m` : m < 1440 ? `${Math.round(m / 60)}h` : `${Math.round(m / 1440)}d`; };
-const SLA_H: Record<string, number> = { high: 1, medium: 2, low: 4 }; // hours to review a flag
+const SLA_H: Record<string, number> = { High: 1, Medium: 2, Low: 4 }; // hours to review a flag
 function due(openedAt: string, severity: string) {
   const left = (Date.parse(openedAt) + SLA_H[severity] * 3600_000 - CLOCK) / 3600_000;
   if (left < 0) { const h = Math.abs(left); return { text: h < 1 ? `${Math.max(1, Math.round(h * 60))}m overdue` : h < 24 ? `${Math.round(h)}h overdue` : `${Math.round(h / 24)}d overdue`, late: true }; }
@@ -66,7 +66,7 @@ export default function Specimen() {
     id: r.exception_id, raw: r, overdue: due(r.opened_at, r.severity).late,
     title: <><span className="k-tile" aria-hidden><Icon name={reasonIcon(r.reason)} /></span><span>{r.reason} <span className="muted">·</span> {shortName(r.patient_name)}</span></>,
     due: due(r.opened_at, r.severity),
-    meta: <><span className="mono">{r.referral_id.replace('ref_', 'REF-')}</span><span>{r.customer}</span><Pill tone={r.severity === 'high' ? 'blocked' : r.severity === 'medium' ? 'waiting' : 'neutral'}>{r.severity === 'high' ? 'High' : r.severity === 'medium' ? 'Medium' : 'Low'}</Pill></>,
+    meta: <><span className="mono">{r.referral_id.replace('ref_', 'REF-')}</span><span>{r.customer}</span><Pill tone={r.severity === 'High' ? 'blocked' : r.severity === 'Medium' ? 'waiting' : 'neutral'}>{r.severity}</Pill></>,
   })), [flagged]);
   const waiting = queue.filter((q) => !done[q.id]);
   const shown = tab === 'waiting' ? waiting : tab === 'overdue' ? waiting.filter((q) => q.overdue) : queue.filter((q) => done[q.id]);
@@ -132,7 +132,7 @@ export default function Specimen() {
                 <Fields groups={[
                   { title: 'Patient', fields: [{ label: 'Name', value: shortName(r.raw.patient_name) }, { label: 'Payer', value: r.raw.payer }] },
                   { title: 'Referral', fields: [{ label: 'Referral', value: r.raw.referral_id.replace('ref_', 'REF-'), mono: true }, { label: 'Customer', value: r.raw.customer },
-                    { label: 'Items', value: JSON.parse(r.raw.items).map((i: any) => `${i.code} ${i.description}`).join(', ') }, { label: 'Owner', value: <Person name={r.raw.owner} /> }] },
+                    { label: 'Items', value: r.raw.items }, { label: 'Owner', value: <Person name={r.raw.owner} /> }] },
                 ]} />
               </>
             )}
@@ -157,7 +157,7 @@ export default function Specimen() {
             rowClass={(r) => (r.days_to_renewal < 45 && r.autonomy_7d < 45 ? 'overdue' : undefined)}
             columns={[
               { key: 'customer', label: 'Customer', render: (r) => <><span className="primary">{r.customer}</span><span className="sub">{r.vertical}</span></> },
-              { key: 'lifecycle', label: 'Status', render: (r) => <Pill tone={r.lifecycle === 'at_risk' ? 'blocked' : r.lifecycle === 'onboarding' ? 'info' : 'done'}>{r.lifecycle === 'at_risk' ? 'At risk' : r.lifecycle === 'onboarding' ? 'Onboarding' : 'Live'}</Pill> },
+              { key: 'lifecycle', label: 'Status', render: (r) => <Pill tone={r.lifecycle === 'At risk' ? 'blocked' : r.lifecycle === 'Onboarding' ? 'info' : 'done'}>{r.lifecycle}</Pill> },
               { key: 'orders_7d', label: 'Orders', numeric: true },
               { key: 'autonomy_7d', label: 'No human steps', numeric: true, render: (r) => <InlineBar value={r.autonomy_7d} digits={1} /> },
               { key: 'open_backlog', label: 'Open flags', numeric: true },

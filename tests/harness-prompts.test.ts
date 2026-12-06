@@ -29,7 +29,12 @@ describe('prompt material', () => {
   it('the stable prefix is byte-identical between calls and lists every company query', () => {
     expect(stablePrefix()).toBe(stablePrefix());
     expect(planPrompt({ request: 'a' }).stablePrefix).toBe(planPrompt({ request: 'b' }).stablePrefix);
-    for (const q of QUERIES) expect(stablePrefix()).toContain(`- ${q.name}(`);
+    for (const q of QUERIES) {
+      const line = stablePrefix().split('\n').find((l) => l.startsWith(`- ${q.name}(`))!;
+      expect(line).toBeDefined();
+      for (const c of q.columns) expect(line).toContain(`${c.name}: ${c.type}${c.type === 'select' ? ` [${c.values!.join(', ')}]` : ''}`);
+      expect(line.includes('Contains patient details.')).toBe(q.patientDetails);
+    }
   });
   it('every keeper example answer fits the keeper contract', () => {
     const answers = [...KEEPER_EXAMPLES.matchAll(/<answer>(.*)<\/answer>/g)].map((m) => JSON.parse(m[1]));

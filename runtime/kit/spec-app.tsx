@@ -5,6 +5,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { applyContentHeights } from '../../shared/layout/content.js';
 import type { Layout } from '../../shared/layout/types.js';
+import type { QueryColumn } from '../../shared/query.js';
 import {
   App, Grid, Cell, Piece, Stats, NumberPiece, TablePiece, QueuePiece, ListPiece, ChartPiece, ChecklistPiece, TimelinePiece,
   Result, Fields, Field, Input, Select, TextArea, Steps, Tabs, ErrorSummary, Progress, Pill, Person, InlineBar, Button, type Tone, type PieceState,
@@ -34,15 +35,18 @@ export function useCollection(id: string | undefined) {
 }
 
 export function useQuery(name: string | undefined, params?: Record<string, any>) {
-  const [rows, setRows] = useState<Row[] | null>(null);
+  const [result, setResult] = useState<{ rows: Row[] | null; columns: QueryColumn[] }>({ rows: null, columns: [] });
   const [error, setError] = useState<string | null>(null);
   const key = JSON.stringify(params ?? {});
   const load = useCallback(() => {
     if (!name) return; setError(null);
-    app.query(name, params).then((r: any) => setRows(r.rows.map((x: any, i: number) => ({ id: String(x.id ?? x[Object.keys(x)[0]] ?? i), ...x }))), (e: Error) => setError(e.message));
+    app.query(name, params).then((r: any) => setResult({
+      rows: r.rows.map((x: any, i: number) => ({ id: String(x.id ?? x[Object.keys(x)[0]] ?? i), ...x })),
+      columns: r.columns ?? [],
+    }), (e: Error) => setError(e.message));
   }, [name, key]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(load, [load]);
-  return { rows, error, reload: load };
+  return { ...result, error, reload: load };
 }
 
 /** Runs a logic function safely: a throw becomes a visible error (and a crash-check report), never a blank app. */
@@ -80,6 +84,14 @@ const fmtValue = (v: any, type?: string): ReactNode => {
   }
   if (type === 'person') return <Person name={String(v)} />;
   return String(v);
+};
+/** Both collection fields and query columns use the same formatting, including status tones. */
+const fmtField = (v: any, field?: { type?: string; tones?: Record<string, string> }, format = field?.type): ReactNode => {
+  if (v === null || v === undefined || v === '') return fmtValue(v);
+  if (format === 'status' || field?.tones) return <Pill tone={(field?.tones?.[v] ?? 'neutral') as Tone}>{String(v)}</Pill>;
+  if (format === 'bar') return <InlineBar value={v} />;
+  if (format === 'mono') return <span className="mono">{String(v)}</span>;
+  return fmtValue(v, format);
 };
 const template = (s: string | undefined, fill: (key: string) => any): ReactNode => {
   if (!s) return undefined;
@@ -132,6 +144,10 @@ export function SpecApp({ spec, logic, custom = {} }: { spec: Spec; logic: Recor
 
   const sourceOf = (p: any) => (p.source?.collection ? data[p.source.collection] : p.source?.query ? data[p.source.query] : p.collection ? data[p.collection] : undefined);
   const fieldsOf = (p: any): Record<string, any> => {
+    if (p.source?.query) {
+      const query = data[p.source.query] as ReturnType<typeof useQuery> | undefined;
+      return Object.fromEntries((query?.columns ?? []).map((c) => [c.name, c]));
+    }
     const cid = p.source?.collection ?? p.collection;
     return cid ? Object.fromEntries(collections[cid].fields.map((f: any) => [f.id, f])) : {};
   };
@@ -154,8 +170,7 @@ export function SpecApp({ spec, logic, custom = {} }: { spec: Spec; logic: Recor
             const fmt = c.format ?? F[c.field]?.type ?? 'text';
             return { key: c.field, label: c.label ?? label(c.field), numeric: ['number', 'money', 'percent', 'bar'].includes(fmt),
               nowrap: !['text', 'longtext'].includes(fmt) || !!F[c.field]?.tones,
-              render: (r: Row) => fmt === 'status' || F[c.field]?.tones ? <Pill tone={(F[c.field]?.tones?.[r[c.field]] ?? 'neutral') as Tone}>{String(r[c.field] ?? '—')}</Pill>
-                : fmt === 'bar' ? <InlineBar value={r[c.field]} /> : fmt === 'mono' ? <span className="mono">{r[c.field]}</span> : fmtValue(r[c.field], fmt) };
+              render: (r: Row) => fmtField(r[c.field], F[c.field], fmt) };
           })} />;
       case 'queue': {
         const rows: Row[] = d?.rows ?? [];
@@ -163,13 +178,13 @@ export function SpecApp({ spec, logic, custom = {} }: { spec: Spec; logic: Recor
       }
       case 'list':
         return <ListPiece {...common} state={stateOf(d, 'Nothing here yet.')} items={(d?.rows ?? []).filter((r: Row) => matches(r, p.where))} rowIcon={p.rowIcon ? () => p.rowIcon : undefined}
-          rowTitle={(r: Row) => fmtValue(r[p.titleField], F[p.titleField]?.type)} sub={p.subtitleField ? (r: Row) => fmtValue(r[p.subtitleField], F[p.subtitleField]?.type) : undefined}
+          rowTitle={(r: Row) => fmtField(r[p.titleField], F[p.titleField])} sub={p.subtitleField ? (r: Row) => fmtField(r[p.subtitleField], F[p.subtitleField]) : undefined}
           pill={p.pillField ? (r: Row) => ({ tone: (F[p.pillField]?.tones?.[r[p.pillField]] ?? 'info') as Tone, label: String(r[p.pillField] ?? '') }) : undefined}
-          when={p.valueField ? (r: Row) => String(r[p.valueField] === null || r[p.valueField] === undefined ? '—' : p.valueFormat === 'percent' ? `${Math.round(Number(r[p.valueField]))}%` : Number(r[p.valueField]).toLocaleString('en-US'))
+          when={p.valueField ? (r: Row) => fmtField(r[p.valueField], F[p.valueField], p.valueFormat ?? F[p.valueField]?.type)
             : p.timeField ? (r: Row) => age(r[p.timeField]) : undefined} />;
       case 'detail': {
         const r = d?.rows?.[0];
-        return <Piece {...common} skeleton="text" state={stateOf(d, 'Nothing to show yet.')}>{r && <Fields groups={p.groups.map((g: any) => ({ title: g.title, fields: g.fields.map((f: string) => ({ label: label(f), value: fmtValue(r[f], F[f]?.type), mono: /(_id|code|npi)$/.test(f) })) }))} />}</Piece>;
+        return <Piece {...common} skeleton="text" state={stateOf(d, 'Nothing to show yet.')}>{r && <Fields groups={p.groups.map((g: any) => ({ title: g.title, fields: g.fields.map((f: string) => ({ label: label(f), value: fmtField(r[f], F[f]), mono: /(_id|code|npi)$/.test(f) })) }))} />}</Piece>;
       }
       case 'chart': { const r = L(p.logic); const series = Array.isArray(r.value) ? r.value : [];
         return <ChartPiece {...common} data={series} x="x" y="y" compare={series.some((s: any) => s.compare !== undefined) ? 'compare' : undefined} kind={p.chart} unit={p.unit} target={p.target} legend={p.legend}
@@ -182,14 +197,14 @@ export function SpecApp({ spec, logic, custom = {} }: { spec: Spec; logic: Recor
             : <Input inputMode="decimal" value={inputs[f.id] ?? ''} onChange={(e) => setInputs({ ...inputs, [f.id]: e.target.value === '' ? '' : Number(e.target.value) })} />}</Field>)}
         </div></Piece>;
       case 'result': { const r = L(p.logic);
-        return <Piece {...common} skeleton="number"><Result value={typeof r.value === 'number' ? r.value : null} unit={p.unit} digits={p.digits} sentence={template(p.sentence, fill)} assumptions={p.assumptions} /></Piece>; }
+        return <Piece {...common} skeleton="number"><Result value={typeof r.value === 'number' ? r.value : null} unit={p.unit} digits={p.digits} sentence={template(p.sentence, fill)} assumptions={p.assumptions?.map((s: string) => template(s, fill))} /></Piece>; }
       case 'checklist': {
         const rows: Row[] = d?.rows ?? [];
         return <ChecklistPiece {...common} state={stateOf(d, 'No items yet.')} items={rows.map((r) => ({ id: r.id, label: r[p.labelField], sub: p.subField ? r[p.subField] : undefined, done: !!r[p.doneField] }))}
           onToggle={(id: string) => { const r = rows.find((x) => x.id === id); if (r) d.save({ [p.doneField]: !r[p.doneField] }, r); }} />;
       }
       case 'timeline':
-        return <TimelinePiece {...common} state={stateOf(d, 'No activity yet.')} events={(d?.rows ?? []).map((r: Row) => ({ id: r.id, when: String(fmtValue(r[p.timeField], 'datetime')), what: r[p.textField],
+        return <TimelinePiece {...common} state={stateOf(d, 'No activity yet.')} events={(d?.rows ?? []).map((r: Row) => ({ id: r.id, when: fmtField(r[p.timeField], F[p.timeField]), what: fmtField(r[p.textField], F[p.textField]),
           pill: p.pillField && r[p.pillField] ? { tone: (F[p.pillField]?.tones?.[r[p.pillField]] ?? 'info') as Tone, label: String(r[p.pillField]) } : undefined }))} />;
       case 'form':
         return <FormFromSpec p={p} common={common} collection={collections[p.collection]} save={(data as any)[p.collection]?.save} />;
@@ -290,18 +305,17 @@ function QueueFromSpec({ p, common, rows, F, label, save, state }: any) {
     <QueuePiece {...common} state={state} rows={shown.map((r: Row) => ({
       id: r.id, raw: r, overdue: late(r),
       // Harmony's "Type · Subject" line
-      title: <span>{fmtValue(r[p.titleField], F[p.titleField]?.type)}{p.subtitleField && r[p.subtitleField] ? <> <span className="muted">·</span> {fmtValue(r[p.subtitleField], F[p.subtitleField]?.type)}</> : null}</span>,
+      title: <span>{fmtField(r[p.titleField], F[p.titleField])}{p.subtitleField && r[p.subtitleField] ? <> <span className="muted">·</span> {fmtField(r[p.subtitleField], F[p.subtitleField])}</> : null}</span>,
       // a queue shows how long something has waited, not when it arrived
-      due: p.dueField ? { text: ['date', 'datetime'].includes(F[p.dueField]?.type) ? `${age(r[p.dueField])} waiting` : String(fmtValue(r[p.dueField], F[p.dueField]?.type)), late: late(r) } : undefined,
-      meta: <>{p.metaFields.map((f: string) => F[f]?.tones
-        ? <Pill key={f} tone={(F[f].tones[r[f]] ?? 'neutral') as Tone}>{String(r[f] ?? '—')}</Pill> : <span key={f}>{fmtValue(r[f], F[f]?.type)}</span>)}</>,
+      due: p.dueField ? { text: ['date', 'datetime'].includes(F[p.dueField]?.type) && r[p.dueField] ? `${age(r[p.dueField])} waiting` : fmtField(r[p.dueField], F[p.dueField]), late: late(r) } : undefined,
+      meta: <>{p.metaFields.map((f: string) => <span key={f}>{fmtField(r[f], F[f])}</span>)}</>,
     }))}
       tabs={tabs.length ? tabs.map((t: any, i: number) => ({ id: String(i), label: t.label, count: rows.filter((r: Row) => matches(r, t.where)).length })) : undefined}
       tab={String(tab)} onTab={(id: string) => setTab(Number(id))}
       renderDetail={(q: any) => <>
-        <h3>{fmtValue(q.raw[p.titleField], F[p.titleField]?.type)}</h3>
-        <p className="muted" style={{ margin: '0 0 16px' }}>{p.subtitleField ? fmtValue(q.raw[p.subtitleField], F[p.subtitleField]?.type) : null}{p.dueField && q.raw[p.dueField] ? <>{p.subtitleField ? ', ' : ''}waiting <b style={{ color: 'var(--ink)', fontWeight: 510 }}>{age(q.raw[p.dueField])}</b></> : null}</p>
-        <Fields groups={p.detail.map((g: any) => ({ title: g.title, fields: g.fields.map((f: string) => ({ label: label(f), value: fmtValue(q.raw[f], F[f]?.type) })) }))} />
+        <h3>{fmtField(q.raw[p.titleField], F[p.titleField])}</h3>
+        <p className="muted" style={{ margin: '0 0 16px' }}>{p.subtitleField ? fmtField(q.raw[p.subtitleField], F[p.subtitleField]) : null}{p.dueField && q.raw[p.dueField] ? <>{p.subtitleField ? ', ' : ''}waiting <b style={{ color: 'var(--ink)', fontWeight: 510 }}>{age(q.raw[p.dueField])}</b></> : null}</p>
+        <Fields groups={p.detail.map((g: any) => ({ title: g.title, fields: g.fields.map((f: string) => ({ label: label(f), value: fmtField(q.raw[f], F[f]) })) }))} />
       </>}
       actions={p.actions.length ? (q: any) => <>{p.actions.map((a: any, i: number) => <Button key={a.label} kind={i === 0 ? 'primary' : 'secondary'} onClick={() => act(a, q.raw)}>{a.label}</Button>)}</> : undefined}
       keys={p.actions.filter((a: any) => a.key).map((a: any) => ({ key: a.key, label: a.label.toLowerCase(), run: (q: any) => act(a, q.raw) }))} />
