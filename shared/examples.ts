@@ -27,7 +27,7 @@ export const QUEUE_EXAMPLE: HarnessExample = {
       ],
     }],
     pieces: [
-      { id: 'summary', kind: 'stats', size: 'full', items: [
+      { id: 'summary', kind: 'stats', size: 'full', title: 'Waiting now', items: [
         { label: 'Waiting for review', logic: 'waiting_count' },
         { label: 'Waiting more than 2 days', logic: 'overdue_count' },
         { label: 'The oldest has waited', logic: 'oldest_days', unit: 'days', digits: 1 },
@@ -77,7 +77,7 @@ export const CALCULATOR_EXAMPLE: HarnessExample = {
       { id: 'saved', kind: 'result', size: 'medium', hero: true, title: 'Hours saved a month', icon: 'timer', logic: 'hours_saved', unit: 'hours a month', digits: 0,
         sentence: 'About {logic:people_freed} people’s time back each month at {inputs.referrals_month} referrals.',
         assumptions: ['Every referral handled at the Harmony time', 'Working hours as entered'] },
-      { id: 'before_after', kind: 'stats', size: 'full', items: [
+      { id: 'before_after', kind: 'stats', size: 'full', title: 'Before and after', items: [
         { label: 'Intake hours a month today', logic: 'hours_today', digits: 0 },
         { label: 'Intake hours a month with Harmony', logic: 'hours_with_harmony', digits: 0 },
       ] },
@@ -112,7 +112,7 @@ export const DASHBOARD_EXAMPLE: HarnessExample = {
     capabilities: { collections: [], queries: ['faxes_received_today', 'autonomy_rate_by_customer_week', 'customer_health'], actions: [], connections: [], files: false },
     collections: [],
     pieces: [
-      { id: 'numbers', kind: 'stats', size: 'full', items: [
+      { id: 'numbers', kind: 'stats', size: 'full', title: 'Today', items: [
         { label: 'Faxes received today', logic: 'faxes_today' },
         { label: 'Orders with no human steps, this week', logic: 'autonomy_this_week', unit: '%', digits: 1 },
         { label: 'Customers below the 60% target', logic: 'below_target_count' },

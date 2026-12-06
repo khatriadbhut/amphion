@@ -21,7 +21,7 @@ Sources are { collection: id } or { query: name, params?: {…} }.
   values on the item), detail[{ title?, fields[] }]. Full width; it fills the screen. Use it whenever people work
   through items one by one.
 - list: a short list of names with one value each (top 5, below target, due soon). source, where?{ condition },
-  titleField, subtitleField?, pillField?, timeField? (shows age), valueField? + valueFormat? (number | percent),
+  titleField, subtitleField?, pillField? (a status field with tones), timeField? (shows age), valueField? + valueFormat? (number | percent),
   rowIcon?. Small or medium, beside a chart or table.
 - detail: label–value groups for ONE record (the first row of its source, so use a query or collection that
   returns one row). groups[{ title?, fields[] }].
@@ -36,7 +36,7 @@ Sources are { collection: id } or { query: name, params?: {…} }.
 - result: the answer of a calculator, big. logic → number, unit?, digits?, sentence? (one line explaining it, with
   placeholders), assumptions?[short lines]. Usually the hero, beside its inputs.
 - checklist: tick items off; ticking saves. collection, labelField, doneField (a boolean field), subField?.
-- timeline: dated events, newest first. source, timeField, textField, pillField?.
+- timeline: dated events, newest first. source, timeField, textField, pillField? (a status field with tones).
 - progress: a few labelled progress bars. items[{ label, logic → { value, max } }].
 - text: a short paragraph that people truly need (a policy line, a how-to step). markdown with **bold** only.
   Never used to describe the app itself.

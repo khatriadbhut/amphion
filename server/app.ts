@@ -105,6 +105,8 @@ export function createBuilderApp(db: DB): Express {
   app.get('/api/lab/apps', requirePerson, async (req, res) => {
     const ids = await ensureLabApps(db);
     const rows = Object.values(ids).map((id) => db.prepare('SELECT * FROM apps WHERE id = ?').get(id) as AppRow);
+    // dev only: apps made by scripts/try-build.ts (prompt tuning), newest first
+    if (DEV) rows.push(...(db.prepare(`SELECT * FROM apps WHERE title LIKE 'Try · %' AND archived = 0 ORDER BY created_at DESC`).all() as AppRow[]));
     res.json(rows.filter((a) => canUse(req.person!, a)).map((a) => ({ id: a.id, title: a.title, canEdit: canEdit(req.person!, a) })));
   });
   if (DEV) app.get('/api/probe-hits', (_req, res) => res.json(probeHits));

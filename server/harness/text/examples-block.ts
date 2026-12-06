@@ -62,10 +62,22 @@ export function planFor(ex: HarnessExample): Plan {
 }
 function missing(title: string, id: string): never { throw new Error(`Example "${title}": no sentence for "${id}"`); }
 
+// Seed rows the build writes (item 6 AMENDED): coherent with each other and with today's date; patient and
+// person fields left empty (our generator fills them). Only the queue example has its own collection.
+const SEED: Record<string, { collection: string; rows: Record<string, unknown>[] }[]> = {
+  'Referral review': [{ collection: 'referrals', rows: [
+    { patient: '', reason: 'Missing signature', customer: 'Tallowmere Medical Supply', payer: 'Aetna Commercial', received_at: '2026-12-01T15:20:00Z', status: 'Waiting', owner: '', note: 'Order came without the physician signature; asked the clinic to re-send.' },
+    { patient: '', reason: 'Prior auth required', customer: 'Corriveau Home Infusion', payer: 'Humana Medicare Advantage', received_at: '2026-12-02T09:05:00Z', status: 'Waiting', owner: '', note: 'Submitted on the payer portal, decision expected Monday.' },
+    { patient: '', reason: 'Inactive coverage', customer: 'Quillfield Respiratory', payer: 'State Medicaid', received_at: '2026-12-04T11:40:00Z', status: 'Waiting', owner: '', note: 'Eligibility check says coverage ended in November; checking for a new plan.' },
+    { patient: '', reason: 'Missing clinical evidence', customer: 'Larkspur Infusion Partners', payer: 'Cigna', received_at: '2026-11-30T16:10:00Z', status: 'Reviewed', owner: '', note: 'Sleep study arrived, sent on to order entry.' },
+  ] }],
+};
+
 /** The app as the BUILD call answers it: no capabilities, layout, brief, custom code or logic examples (server-owned). */
 export function buildFor(ex: HarnessExample) {
   const { capabilities, layout, brief, custom, logic, ...rest } = ex.answer;
-  return { ...rest, logic: logic.map(({ examples, ...l }) => l) };
+  const sample = (SEED[ex.answer.title] ?? []).map((s) => ({ collection: s.collection, rows: s.rows.map((r) => JSON.stringify(r)) }));
+  return { ...rest, logic: logic.map(({ examples, ...l }) => l), sample };
 }
 
 export function examplesBlock(): string {

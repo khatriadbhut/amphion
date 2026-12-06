@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { BuildSchema, CustomPieceSchema, EditSchema, KeeperSchema, PlanSchema, geminiSchema } from '../server/harness/contract.js';
 import { HARNESS_EXAMPLES } from '../shared/examples.js';
+import { buildFor } from '../server/harness/text/examples-block.js';
+import { guardSeedRows } from '../server/apps/sample-data.js';
+import { parseSpec } from '../server/apps/generator.js';
 
 const STRIPPED = ['pattern', 'maxLength', 'minLength', 'minimum', 'maximum', 'maxItems', 'minItems', 'default', 'propertyNames', 'const', 'oneOf', '$schema'];
 function keys(v: unknown, acc = new Set<string>()): Set<string> {
@@ -23,11 +26,36 @@ describe('harness contracts', () => {
     for (const kind of ['table', 'queue', 'list', 'stats', 'chart', 'form', 'inputs', 'result', 'custom']) expect(s).toContain(`"enum":["${kind}"]`);
   });
 
+  it('every piece branch requires the same shared fields before kind (no branch can be forced by a skipped field)', () => {
+    const items: any = (geminiSchema(BuildSchema) as any).properties.pieces.items;
+    const shared = (b: any) => b.required.filter((r: string) => ['id', 'size', 'title'].includes(r)).sort().join();
+    for (const b of items.anyOf) expect(shared(b)).toBe('id,size,title');
+  });
+
   it('the three examples, in build form, pass the strict build schema', () => {
     for (const ex of HARNESS_EXAMPLES) {
-      const { custom, layout, brief, capabilities, logic, ...rest } = ex.answer as any;
-      const r = BuildSchema.safeParse({ ...rest, logic: logic.map(({ examples, ...l }: any) => l) });
+      const r = BuildSchema.safeParse(buildFor(ex));
       expect(r.success, r.success ? '' : JSON.stringify(r.error.issues.slice(0, 3))).toBe(true);
     }
+  });
+});
+
+describe('seed-row guard (item 6 amended)', () => {
+  const spec = parseSpec(HARNESS_EXAMPLES[0].answer);
+  const rows = (extra: Record<string, unknown> = {}) => Array.from({ length: 5 }, (_, i) => ({ patient: 'Jane Real', owner: 'Some Body', reason: 'Missing signature', customer: 'Alderbrook Home Medical', received_at: '2026-12-03T10:00:00Z', status: 'Waiting', note: `Clinic will re-send ${i}`, ...extra }));
+  it('uses coherent seed rows but always overwrites patient and person fields', () => {
+    const { rows: out, report } = guardSeedRows(spec, 'app_t', [{ collection: 'referrals', rows: rows() }]);
+    expect(report[0].used).toBe('seed');
+    for (const r of out.referrals) { expect(String(r.patient)).toMatch(/^DEMO /); expect(r.owner).not.toBe('Some Body'); expect(r.reason).toBe('Missing signature'); }
+  });
+  it.each([['date of birth', 'DOB 03/04/1961'], ['member or record id', 'Member ID: W123456789'], ['ssn', 'ssn 123-45-6789'], ['phone', 'call (555) 201-3344'], ['email', 'jane@clinic.org'], ['titled name', 'Spoke to Mrs. Alvarez']])(
+    'falls back to our generator when seed text looks like a %s', (_n, text) => {
+      const { report } = guardSeedRows(spec, 'app_t', [{ collection: 'referrals', rows: rows({ note: text }) }]);
+      expect(report[0].used).toBe('generator');
+    });
+  it('drops values that do not fit the field (select option, date)', () => {
+    const { rows: out } = guardSeedRows(spec, 'app_t', [{ collection: 'referrals', rows: rows({ status: 'Maybe', received_at: 'yesterday' }) }]);
+    expect(out.referrals[0].status).toBeNull();
+    expect(out.referrals[0].received_at).toBeNull();
   });
 });

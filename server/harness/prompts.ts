@@ -11,6 +11,7 @@ import { examplesBlock } from './text/examples-block.js';
 import { GEMINI_ADDON } from './text/gemini-addon.js';
 import { KEEPER_RULES, KEEPER_EXAMPLES } from './text/keeper.js';
 import { QUERIES } from '../company/queries.js';
+import { DATA_CLOCK } from '../apps/sample-data.js';
 
 export interface PromptParts {
   system: string;
@@ -56,7 +57,7 @@ export function buildPrompt(i: { request: string; plan: Plan; answers?: Answer[]
   return {
     system: RULES,
     stablePrefix: stablePrefix(),
-    request: [STAGE.build, '', 'What the person asked for:', i.request,
+    request: [STAGE.build, `Today is ${DATA_CLOCK} (write sample rows around this date).`, '', 'What the person asked for:', i.request,
       ...(i.answers?.length ? ['', 'Their answers:', ...i.answers.map((a) => `- ${a.question} → ${a.answer}`)] : [])].join('\n'),
     // the plan is OUR earlier output, but it was shaped by the person's words: pass it as labelled data
     untrusted: { source: 'your_plan', plan: i.plan },

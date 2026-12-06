@@ -62,8 +62,18 @@ export type Plan = z.infer<typeof PlanSchema>;
 // ---------------------------------------------------------------- build (Flash)
 // The app minus what the server owns: capabilities (derived, never self-granted), layout (engine),
 // brief (server), custom code (separate calls) and logic examples (copied from the plan, fixed).
-export const BuildSchema = AppSpecSchema.omit({ custom: true, layout: true, brief: true, capabilities: true, logic: true }).extend({
+// Titles are REQUIRED here, on EVERY kind (tuning run 1 left every piece untitled). Every branch must require the
+// same shared fields: Gemini writes fields in schema order and commits to a branch as it goes, so when only stats
+// had an optional title, a skipped title forced a table into an empty stats piece (run 3). Moving `kind` first
+// instead was measured "too many states". A stats strip's title is simply not shown.
+const titledPieces = PieceSchema.options.map((o) => o.extend({ title: line(80) }));
+const BuildPieceSchema = z.discriminatedUnion('kind', titledPieces as unknown as [typeof titledPieces[number], ...typeof titledPieces]);
+export const BuildSchema = AppSpecSchema.omit({ custom: true, layout: true, brief: true, capabilities: true, logic: true, pieces: true }).extend({
+  pieces: z.array(BuildPieceSchema).min(1).max(24),
   logic: z.array(LogicSchema.omit({ examples: true })).max(40),
+  /** Coherent example rows per collection (item 6 AMENDED): each row a JSON object string. Used only through
+   *  guardSeedRows(): patient and person fields are overwritten by our generator, text is scanned. */
+  sample: z.array(z.object({ collection: id, rows: z.array(z.string().max(2000)).max(20) }).strict()).max(10),
 }).strict();
 export type Build = z.infer<typeof BuildSchema>;
 

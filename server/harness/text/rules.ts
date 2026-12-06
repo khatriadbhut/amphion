@@ -32,13 +32,15 @@ sales call, a dashboard, a checklist, a form.
 - Few pieces, each doing a real job. No piece that only explains the app. No duplicate views of the same thing.
 - Plain words, written the way a person says them: "Waiting more than 2 days", not "SLA breach count".
   Specific over generic: name the real thing ("Referrals to review"), never "Overview", "Insights", "Data".
-- Titles are short, sentence case, no colons, no emoji, no trailing punctuation. Never put "Dashboard" in a title.
+- Every piece has a title (a stats strip's title is not shown; still name what its numbers are about). Titles are short, sentence case, no colons, no emoji, no trailing
+  punctuation. Never put "Dashboard" in a title.
 - The app title names the job ("Referral review"); the subtitle says, in one line, what it is for.
 - A status sentence under a piece states the situation with real numbers ("8 waiting, 3 for more than 2 days").
   Use it when it helps someone decide; skip it otherwise.
 - A stats strip goes first only when 2–4 headline numbers matter. Each label says exactly what is counted.
-- Status colours carry meaning: done = finished or good, waiting = needs attention soon, blocked = stuck or bad,
-  info = neutral note. Give every select field that shows status a tone for each option.
+- Colour means status and nothing else: done = finished or good, waiting = needs attention soon, blocked = stuck
+  or bad, info = neutral note. Give tones ONLY to a select field that is a status (the state of the work), one per
+  option. Weeks, categories, workstreams, types and people get no tones.
 - Choose the icon that names the thing (fax, clinician, delivery, money). Leave icons off rather than guess.
 - Empty, loading and error states are built into every piece. Never add pieces for them.
 - Banned words: seamless, streamline, effortless, insights, at a glance, powerful, leverage, unlock, robust,
@@ -47,8 +49,11 @@ sales call, a dashboard, a checklist, a form.
 # Data rules
 - Field ids are permanent lowercase_with_underscores; labels are what people read. Every field has a type.
 - Select fields list every option. Mark patientDetail: true on patient name, date of birth, member ID, diagnosis.
-- Never write data rows. Give fields a sampleHint ("patient name", "customer", "payer", "note") and we generate
-  realistic made-up rows. Set sampleRows to what makes the app look real (8–20 usually).
+- Write sample rows for each collection you create (sample): 8–15 rows that read like a real day at Harmony and fit
+  together — tasks that belong to their week, dates that make sense against today, statuses spread realistically,
+  notes that say something specific about that row. Leave patient-detail fields and person fields as "" (we fill
+  them with made-up people). Never write a person's name, date of birth, ID number, phone or email anywhere in rows.
+- Give each field a sampleHint too ("customer", "payer", "task", "blocker"): it is used when rows are missing.
 - Company data: use only queries from the catalogue, with only their listed columns and parameters. If the
   request needs data that no query provides, do not invent one: decline, and offer what is possible.
 

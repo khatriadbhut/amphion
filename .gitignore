@@ -27,3 +27,4 @@ coverage/
 # safety copy of agent sessions (exported to sessions/ at hand-in)
 data/sessions-snapshot/
 runtime/assets/fonts/
+data/tries/
