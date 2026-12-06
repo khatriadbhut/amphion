@@ -3,6 +3,7 @@
    Inter (titles 510, big numbers regular), Geist Mono for identifiers, a small coloured dot as the only colour. */
 
 @font-face { font-family: 'Inter'; src: url('/assets/fonts/inter-latin-wght-normal.woff2') format('woff2'); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: 'Geist'; src: url('/assets/fonts/geist-latin-wght-normal.woff2') format('woff2'); font-weight: 100 900; font-display: swap; }
 @font-face { font-family: 'Geist Mono'; src: url('/assets/fonts/geist-mono-latin-wght-normal.woff2') format('woff2'); font-weight: 100 900; font-display: swap; }
 
 :root {
@@ -47,38 +48,59 @@
   --mono: 'Geist Mono', ui-monospace, 'SF Mono', Menlo, monospace;
 }
 html[data-theme='dark'] {
+  /* OBSIDIAN (the builder's look, locked 2026-12-07): one flat near-black surface, hairlines, Geist + Geist Mono,
+     one amber accent. Not an inversion of Harmony's light cards. Values from the owner's prototype (d2-obsidian). */
   color-scheme: dark;
-  --page: #0b0b0c;
-  --piece: #121214;
-  --well: #18181b;
-  --ring: rgba(255, 255, 255, 0.07);
-  --rule: #222226;
+  --font: 'Geist', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --page: #0f0f11;
+  --piece: transparent;
+  --well: transparent;
+  --ring: #1f1f23;
+  --rule: #1f1f23;
   --ink: #ececee;
-  --on-ink: #0b0b0c;
-  --ink-hover: #d8d8dc;
-  --text: #c4c5c9;
-  --muted: #8a8c93;
-  --field-edge: rgba(255, 255, 255, 0.22);
-  --field-edge-hover: rgba(255, 255, 255, 0.38);
-  --accent: #8ea2ff;
-  --hover: #18181b;
-  --overdue-wash: rgba(255, 107, 107, 0.045);
-  --grid-dot: rgba(255, 255, 255, 0.06);
-  --hero-shadow: 0 32px 64px -32px rgba(0, 0, 0, 0.72);
-  --tooltip-shadow: 0 8px 24px -8px rgba(0, 0, 0, 0.72);
-  --stat-divider: rgba(255, 255, 255, 0.07);
+  --on-ink: #09090a;
+  --ink-hover: #d6d6da;
+  --text: #c9c9ce;
+  --muted: #76767e;
+  --field-edge: #26262b;
+  --field-edge-hover: #3a3a41;
+  --accent: #f2a24b;
+  --hover: rgba(255, 255, 255, 0.025);
+  --overdue-wash: transparent;
+  --grid-dot: rgba(255, 255, 255, 0.07);
+  --hero-shadow: none;
+  --tooltip-shadow: 0 8px 24px -8px rgba(0, 0, 0, 0.8);
+  --stat-divider: #1f1f23;
   --strike: rgba(255, 255, 255, 0.28);
-  --skel: #222226;
-  --chart-line: var(--ink);
-  --chart-area: rgba(236, 236, 238, 0.09);
-  --chart-grid: var(--rule);
-  --chart-bar: var(--ink);
-  --chart-compare: var(--muted);
-  --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%238a8c93' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
-
-  /* status dots lifted for dark */
-  --s-done: #4cc38a; --s-waiting: #f0a43a; --s-blocked: #ff6b6b; --s-info: #8ea2ff; --s-neutral: #7a7d84;
+  --skel: #18181c;
+  --chart-line: #ececee;
+  --chart-area: rgba(236, 236, 238, 0.05);
+  --chart-grid: #1a1a1e;
+  --chart-bar: #ececee;
+  --chart-compare: #76767e;
+  --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%2376767e' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
+  --s-done: #7fd39a; --s-waiting: #e7b85a; --s-blocked: #ff6b57; --s-info: #9aa4b5; --s-neutral: #76767e;
 }
+/* Obsidian structure: hairline-framed sections on one surface (no fills, no rings, no shadows) */
+html[data-theme='dark'] .k-piece, html[data-theme='dark'] .k-stats { background: none; box-shadow: none; border: 1px solid var(--rule); border-radius: 10px; }
+html[data-theme='dark'] .k-piece.hero { box-shadow: none; border-color: #2a2a30; }
+html[data-theme='dark'] .k-stat + .k-stat { box-shadow: inset 1px 0 0 var(--rule); }
+html[data-theme='dark'] .k-stat .v, html[data-theme='dark'] .k-number .k-big, html[data-theme='dark'] .k-result .k-big { font-weight: 300; letter-spacing: -0.03em; }
+html[data-theme='dark'] .k-stat .l, html[data-theme='dark'] .k-number .cap { font-size: 13px; }
+html[data-theme='dark'] .k-title { font-weight: 500; }
+html[data-theme='dark'] .k-apptitle { font-weight: 400; letter-spacing: -0.025em; }
+html[data-theme='dark'] .k-tile { background: none; box-shadow: inset 0 0 0 1px var(--rule); color: var(--muted); }
+/* mono metadata, where the reference puts it */
+html[data-theme='dark'] .k-scope, html[data-theme='dark'] .k-table th, html[data-theme='dark'] .k-qrow .meta,
+html[data-theme='dark'] .k-qrow .due, html[data-theme='dark'] .k-li .when, html[data-theme='dark'] .k-count,
+html[data-theme='dark'] .k-status, html[data-theme='dark'] .k-sample { font-family: var(--mono); font-size: 11.5px; letter-spacing: 0.01em; }
+html[data-theme='dark'] .k-table th { background: var(--page); font-weight: 400; color: var(--muted); }
+html[data-theme='dark'] .k-count { background: none; box-shadow: inset 0 0 0 1px var(--rule); }
+/* status is a dot + a word, never a box, in dark (the reference's "● Done") */
+html[data-theme='dark'] .k-pill { height: auto; padding: 0; box-shadow: none; background: none; font: inherit; color: var(--text); gap: 7px; }
+html[data-theme='dark'] .k-input, html[data-theme='dark'] select.k-input, html[data-theme='dark'] textarea.k-input { background: #0c0c0e; }
+html[data-theme='dark'] .k-btn { background: none; }
+html[data-theme='dark'] .k-btn.primary, html[data-theme='dark'] .k-btn[data-kind='primary'] { background: var(--ink); color: var(--on-ink); box-shadow: none; }
 /* alternative: earthy accents (AA-checked as text colours) */
 [data-status='earthy'] { --s-done: #3f6b50; --s-waiting: #8a5a14; --s-blocked: #a33a32; --s-info: #41647c; --s-neutral: #6b655e; }
 /* density */

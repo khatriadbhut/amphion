@@ -46,7 +46,8 @@ async function moveBar() {
   } finally { bar.style.width = ''; bar.style.transform = ''; bar.classList.remove('morphing'); phase('working'); }
 }
 function budget(job?: Job) {
-  const circle = document.querySelector<SVGCircleElement>('.budget circle')!, length = 2 * Math.PI * 20;
+  // the countdown traces the send button's own rounded edge (pathLength = 100), never a circle around a square
+  const circle = document.querySelector<SVGRectElement>('.budget rect')!, length = 100;
   const active = !!job && !job.budget.pausedForUser && !['done', 'failed', 'cancelled'].includes(job.state);
   $('send').classList.toggle('timing', active);
   circle.style.strokeDasharray = `${length}`;
@@ -126,7 +127,11 @@ function messageHtml(m: Message) {
 function wireMessages(root: HTMLElement) { buttons(root, '[data-v]', b => { b.onclick = () => { $('history').hidden = true; versionRing.open(); versionRing.turn(b.dataset.v!); }; }); }
 function renderMessages() {
   thread.hidden = S.messages.length === 0;
-  const last = S.messages.at(-1); $('chatLine').textContent = last?.text ?? '';
+  // one caption line (locked), in the reference's form: what you asked · "v3 · what changed" in mono
+  const li = S.messages.map(m => m.role).lastIndexOf('person'), asked = li >= 0 ? S.messages[li] : undefined;
+  const reply = S.messages.slice(li + 1).find(m => m.role !== 'person') ?? (li < 0 ? S.messages.at(-1) : undefined);
+  const tag = reply ? (reply.versionN ? `v${reply.versionN} · ${reply.text}` : reply.text) : '';
+  $('chatLine').innerHTML = asked ? `<span class="you">${esc(asked.text)}</span><span class="it">${esc(tag)}</span>` : `<span class="you">${esc(tag)}</span>`;
   const personMessages = S.messages.map((m, i) => m.role === 'person' ? i : -1).filter(i => i >= 0);
   const start = personMessages.at(-3) ?? 0;
   $('chatBody').innerHTML = S.messages.slice(start).map(messageHtml).join('');

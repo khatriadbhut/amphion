@@ -4,7 +4,7 @@ the design isn't implemented as we discussed; reread and start building the whol
 Each item: built by Claude, checked side by side against the decision/reference at real size, then the next one.
 
 1. [x] Version ring: smaller when open (owner: "gets too big when you hover").
-2. [ ] Obsidian match — the checklist in docs/briefs/obsidian-match.md (fonts, glow, two-line caption, send button,
+2. [x] Obsidian match — the checklist in docs/briefs/obsidian-match.md (fonts, glow, two-line caption, send button,
        dark apps = flat Obsidian surface with hairlines).
 3. [ ] The real dot grid: main dots at cell corners of the 12 square columns (greyed), under every app; finer dots only
        when needed (item 5).
@@ -18,4 +18,8 @@ Each item: built by Claude, checked side by side against the decision/reference 
        click-two-corners and keyboard alternatives; generous snapping; size shown.
 7. [ ] Sections (make, move, shrink/grow, collapse, empty-section rules), align / equal widths / distribute, spacing
        presets, Tidy up (preview + one-step undo), adding at the top with Undo, sticky bars, fill remaining height.
-8. [ ] Dock: smooth magnification (design-library dock-magnification-spring); panels redesigned (owner picks A/B/C).
+8. [ ] Dock: a thin always-visible rail; smooth magnification (design-library dock-magnification-spring); small panels
+       grow out of the dock as a compact column.
+9. [ ] Full-screen layout: the app nearly full screen (no frame margins), slim bar, Draft/Live chip, ring chip; `/`
+       focuses the bar; `F` / expand icon = everything hidden to use the app as staff will, Esc returns.
+10. [ ] Code and Data as a split view beside the live app (draggable divider); hover a piece ↔ its code highlights.

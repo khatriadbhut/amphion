@@ -17,7 +17,8 @@ body[data-phase=working] .bar::before{content:"";position:absolute;left:0;right:
 @keyframes scan{from{background-position:-40% 0}to{background-position:140% 0}}
 .bar-glyph{border-radius:2px;width:7px;height:7px;background:#f2a24b;box-shadow:0 0 12px #f2a24b}
 .send{background:#ececee;color:#09090a;border-radius:9px;width:36px;height:36px}
-.send .budget{inset:-4px;width:44px;height:44px}
+.send{position:relative;overflow:hidden}
+.send.timing{background:#d6d6da} /* busy: the face dims a touch; the amber edge counts down */
 .toast{background:#ececee;color:#09090a}
 .opt.on,.primary{background:#ececee;color:#09090a;border-color:#ececee}
 .chip[aria-pressed=true]{background:#f2a24b;color:#140c03;border-color:#f2a24b}
@@ -25,6 +26,4 @@ body[data-phase=working] .bar::before{content:"";position:absolute;left:0;right:
 .tog[aria-checked=true]{background:#f2a24b}
 .dock button em{background:#ececee;color:#09090a}
 
-
-/* The installed Inter and Geist Mono fonts are served locally. */
-:root{--font:Inter,system-ui,sans-serif}
+/* Geist + Geist Mono are served locally (the reference's fonts; no substitutes) */

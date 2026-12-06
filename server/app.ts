@@ -144,6 +144,7 @@ export function createBuilderApp(db: DB, harnessOptions?: HarnessOptions): Expre
   app.get('/builder/app.js', (_req, res) => res.type('js').send(builderBundle()));
   app.get('/builder/:file(base.css|obsidian.css)', (req, res) => res.type('css').send(fs.readFileSync(path.join(config.root, 'client/builder', req.params.file), 'utf8')));
   app.get('/builder/fonts/inter.woff2', (_req, res) => res.type('font/woff2').send(fs.readFileSync(path.join(config.root, 'node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2'))));
+  app.get('/builder/fonts/geist.woff2', (_req, res) => res.type('font/woff2').send(fs.readFileSync(path.join(config.root, 'node_modules/@fontsource-variable/geist/files/geist-latin-wght-normal.woff2'))));
   app.get('/builder/fonts/mono.woff2', (_req, res) => res.type('font/woff2').send(fs.readFileSync(path.join(config.root, 'node_modules/@fontsource-variable/geist-mono/files/geist-mono-latin-wght-normal.woff2'))));
   app.get('/', (_req, res) => res.type('html').send(fs.readFileSync(path.join(config.root, 'client/builder/index.html'), 'utf8')));
   return app;

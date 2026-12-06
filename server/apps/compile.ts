@@ -87,6 +87,7 @@ function ensureFonts() {
   const pairs: [string, string][] = [
     ['@fontsource-variable/inter/files/inter-latin-wght-normal.woff2', 'inter-latin-wght-normal.woff2'],
     ['@fontsource-variable/geist-mono/files/geist-mono-latin-wght-normal.woff2', 'geist-mono-latin-wght-normal.woff2'],
+    ['@fontsource-variable/geist/files/geist-latin-wght-normal.woff2', 'geist-latin-wght-normal.woff2'],
   ];
   for (const [from, to] of pairs) {
     const dest = path.join(dir, to);
