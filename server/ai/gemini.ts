@@ -142,6 +142,8 @@ export class GeminiProvider implements AiProvider {
         throw new Error('Unsupported Gemini model');
       }
       if (!Object.hasOwn(thinkingLevels, request.thinking)) throw new Error('Invalid thinking level');
+      // Measured 2026-12-06: gemini-3.8-flash rejects MINIMAL with a 400; Flash-Lite accepts all three.
+      if (request.model === 'gemini-3.8-flash' && request.thinking === 'minimal') throw new Error('3.8 Flash has no minimal thinking');
       assertNonNegativeSafeInt(request.maxOutputTokens, 'maxOutputTokens');
       if (request.maxOutputTokens === 0) throw new Error('Output bound must be positive');
 

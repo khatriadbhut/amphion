@@ -26,7 +26,7 @@ function request(overrides: Partial<AiRequest> = {}): AiRequest {
     model: 'gemini-3.8-flash',
     maxInputTokens: 1000,
     maxOutputTokens: 64,
-    thinking: 'minimal',
+    thinking: 'low',
     payload: { system: 'Platform rules', request: 'Make a tracker' },
     ...overrides,
   };
@@ -81,7 +81,7 @@ describe('GeminiProvider request mapping', () => {
         temperature: 0.4,
         candidateCount: 1,
         maxOutputTokens: 64,
-        thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },
+        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
         responseMimeType: 'application/json',
         responseJsonSchema: payload.responseSchema,
         abortSignal: signal,
@@ -106,6 +106,14 @@ describe('GeminiProvider request mapping', () => {
     }
   });
 
+  it('refuses minimal thinking on 3.8 Flash before any network call (measured 400), allows it on Flash-Lite', async () => {
+    const { provider, generateContent, signal } = setup();
+    await failure(provider.generate(request({ thinking: 'minimal' }), signal), 'invalid_request', ZERO);
+    expect(generateContent).not.toHaveBeenCalled();
+    await provider.generate(request({ thinking: 'minimal', model: 'gemini-3.5-flash-lite' }), signal);
+    expect(generateContent).toHaveBeenCalledTimes(1);
+  });
+
   it('omits absent optional parts and schema while still requesting JSON', async () => {
     const { provider, generateContent, signal } = setup();
     await provider.generate(request(), signal);
@@ -126,7 +134,9 @@ describe('GeminiProvider request mapping', () => {
 
   it.each(['gemini-3.8-flash', 'gemini-3.5-flash-lite'] as const)('maps all thinking levels and hard token bounds for %s', async (model) => {
     const { provider, generateContent, signal } = setup();
-    for (const [level, sdkLevel] of [['minimal', ThinkingLevel.MINIMAL], ['low', ThinkingLevel.LOW], ['medium', ThinkingLevel.MEDIUM]] as const) {
+    const levels = [['minimal', ThinkingLevel.MINIMAL], ['low', ThinkingLevel.LOW], ['medium', ThinkingLevel.MEDIUM]] as const;
+    // 3.8 Flash has no minimal (measured 400); that refusal has its own test
+    for (const [level, sdkLevel] of levels.filter(([l]) => !(model === 'gemini-3.8-flash' && l === 'minimal'))) {
       for (const bound of [1, 64, 8192]) {
         await provider.generate(request({ model, thinking: level, maxOutputTokens: bound }), signal);
         const params = generateContent.mock.lastCall![0];
@@ -386,7 +396,7 @@ describe402('billing', () => {
   it402('a 402 (prepaid credits used up) is its own error, costs nothing, and is not a rate limit', async () => {
     const client = { models: { generateContent: async () => { throw Object.assign(new Error('{"error":{"code":402,"status":"RESOURCE_EXHAUSTED"}}'), { status: 402 }); } } };
     const p = new GP402(client as any);
-    const err: any = await p.generate({ requestId: 'r1', purpose: 'plan', model: 'gemini-3.8-flash', maxInputTokens: 100, maxOutputTokens: 64, thinking: 'minimal',
+    const err: any = await p.generate({ requestId: 'r1', purpose: 'plan', model: 'gemini-3.8-flash', maxInputTokens: 100, maxOutputTokens: 64, thinking: 'low',
       payload: { system: 's', request: 'hi' } } as any, new AbortController().signal).catch((e) => e);
     expect402(err.errorCode).toBe('credits_exhausted');
     expect402(err.usage).toEqual({ inputTokens: 0, cachedInputTokens: 0, outputTokens: 0 });

@@ -41,7 +41,7 @@ async function main(): Promise<void> {
       model: 'gemini-3.8-flash',
       maxInputTokens: 1024,
       maxOutputTokens: 64,
-      thinking: 'minimal',
+      thinking: 'low', // 3.8 Flash rejects 'minimal'
       payload: {
         system: 'Return only JSON matching the response schema.',
         request: 'Reply with {"ok":true}.',
