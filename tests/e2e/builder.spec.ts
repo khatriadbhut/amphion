@@ -169,6 +169,55 @@ test('dragging a piece snaps to the dots, shows the size, and Esc discards',asyn
   expect(await versions(page,id)).toHaveLength(1);
 });
 
+test('select a piece, then draw its new place on empty dots: it fills the drawn area',async({page})=>{
+  await signIn(page);const id=await build(page);
+  await page.getByRole('button',{name:'Arrange',exact:true}).click();
+  const f=page.frameLocator('#preview iframe');const box=f.getByRole('button',{name:/use the arrow keys to move/}).first();
+  await expect(box).toBeVisible();await box.focus();                                   // select it
+  await expect(page.locator('#viewing')).toContainText('drag on empty dots');
+  const g=(await f.locator('.k-grid-squares').boundingBox())!;const cell=await f.locator('.k-grid-squares').evaluate(e=>Number((e as HTMLElement).dataset.unit)*4);
+  const b=(await box.boundingBox())!;const y0=b.y+b.height+cell*0.6;                    // empty dots below the piece
+  await page.mouse.move(g.x+cell*0.1,y0);await page.mouse.down();await page.mouse.move(g.x+cell*6.1,y0+cell*2,{steps:6});
+  await expect(f.locator('.k-arrange-land span')).toHaveText(/× /);
+  await page.mouse.up();
+  await expect(page.locator('#viewing')).toContainText('fills the area you drew');
+  await page.getByRole('button',{name:'Done',exact:true}).click();
+  await expect(page.locator('#knobNum')).toHaveText('v2');
+  const d=db();const vs=await versions(page,id);const spec=JSON.parse(d.prepare('SELECT spec FROM versions WHERE id = ?').pluck().get(vs[0].id) as string);d.close();
+  expect(spec.layout.placed.note.w).toBe(24);expect(spec.layout.placed.note.pinned).toBe(true);
+});
+
+test('Draw new position supports click-two-corners over the piece and keyboard D draw',async({page})=>{
+  await signIn(page);const id=await build(page);
+  await page.getByRole('button',{name:'Arrange',exact:true}).click();
+  const f=page.frameLocator('#preview iframe');const box=f.getByRole('button',{name:/use the arrow keys to move/}).first();
+  await expect(box).toBeVisible();await box.focus();
+  // "Draw new position" lets you click two corners right over the piece's own footprint
+  await f.getByRole('button',{name:'Draw new position',exact:true}).click();
+  const g=(await f.locator('.k-grid-squares').boundingBox())!;const cell=await f.locator('.k-grid-squares').evaluate(e=>Number((e as HTMLElement).dataset.unit)*4);
+  await page.mouse.click(g.x+cell*0.05,g.y+cell*0.05);                                  // corner 1 at (0,0)
+  await expect(f.locator('.k-arrange-anchor')).toBeVisible();
+  await page.mouse.move(g.x+cell*5.05,g.y+cell*2.05);                                   // live preview before click 2
+  await expect(f.locator('.k-arrange-land span')).toHaveText('5 × 2');
+  await page.mouse.click(g.x+cell*5.05,g.y+cell*2.05);                                  // corner 2 commits
+  await expect(page.locator('#viewing')).toContainText('fills the area you drew');
+  // Keyboard alternative: D → move start corner → Enter → size → Enter (Esc cancels without leaving Arrange)
+  await box.focus();await page.keyboard.press('d');
+  await expect(f.locator('.k-arrange-anchor')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(f.locator('.k-arrange-anchor')).toBeHidden();
+  await expect(page.getByRole('button',{name:'Done',exact:true})).toBeVisible();        // still in Arrange mode
+  await box.focus();await page.keyboard.press('d');
+  await page.keyboard.press('ArrowRight');                                              // x = 4
+  await page.keyboard.press('Enter');                                                   // corner 1 set
+  await page.keyboard.press('ArrowRight');                                              // widen by 1 cell (w = 24)
+  await page.keyboard.press('Enter');                                                   // apply
+  await page.getByRole('button',{name:'Done',exact:true}).click();
+  await expect(page.locator('#knobNum')).toHaveText('v2');
+  const d=db();const vs=await versions(page,id);const spec=JSON.parse(d.prepare('SELECT spec FROM versions WHERE id = ?').pluck().get(vs[0].id) as string);d.close();
+  expect(spec.layout.placed.note.x).toBe(4);expect(spec.layout.placed.note.w).toBe(24);
+});
+
 // Use saved, healthy fixture versions so the ring tests exercise the real frame API
 // without spending time building the same note a dozen times.
 async function seedVersions(page: Page, id: string, count: number) {

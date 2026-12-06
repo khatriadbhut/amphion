@@ -82,7 +82,7 @@ export function mountAppRoutes(app: Express, db: DB) {
     const memory = edit ? db.prepare('SELECT brief FROM app_memory WHERE app_id = ? AND base_version_id = ?').get(a.id, v.id) as { brief: string } | undefined : undefined;
     res.json({ recovery: recovery ? { id: recovery.id, n: recovery.n } : undefined, id: a.id, title: a.title, draftVersionId: edit ? a.draft_version_id : null, publishedVersionId: a.published_version_id, revision: a.revision, canEdit: edit,
       brief: memory ? JSON.parse(memory.brief) : s.brief ?? { purpose: [], askedFor: [], saidNoTo: [] },
-      dataShape: (s.collections ?? []).map(c => ({ ...c, count: db.prepare('SELECT COUNT(*) FROM app_data WHERE app_id = ? AND collection = ? AND is_sample = 0').pluck().get(a.id, c.id) })), queries: s.capabilities?.queries ?? [], pieces: s.pieces?.map(p => ({ id: p.id, title: p.title ?? p.kind })), layout: s.layout });
+      dataShape: (s.collections ?? []).map(c => ({ ...c, count: db.prepare('SELECT COUNT(*) FROM app_data WHERE app_id = ? AND collection = ? AND is_sample = 0').pluck().get(a.id, c.id) })), queries: s.capabilities?.queries ?? [], pieces: s.pieces?.map(p => ({ id: p.id, title: p.title ?? p.kind })), layout: s.pieces?.length ? layoutForPieces(s.pieces, s.layout) : undefined }); // the computed layout when none is saved, so every app can be arranged
   }));
   app.get('/api/apps/:id/versions', requirePerson, wrap((req, res) => {
     const a = access(req);

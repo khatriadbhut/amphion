@@ -289,16 +289,38 @@ function SquareGrid({ layout: saved, render }: { layout: Layout; render: (id: st
   useLayoutEffect(() => {
     const el = box.current; if (!el) return;
     let frame = 0;
+    let lastW = el.clientWidth;
     const later = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(measure); };
-    const ro = new ResizeObserver(() => { setWidth(el.clientWidth); later(); });
+    // Only re-measure when the grid's WIDTH changes (vertical height changes during arrange moves must not trigger
+    // data-measuring mid-transition, which would cancel the 200 ms squeeze animation).
+    const ro = new ResizeObserver(() => {
+      const w = el.clientWidth;
+      if (w === lastW) return;
+      lastW = w;
+      setWidth(w);
+      later();
+    });
     ro.observe(el);
-    // content changes (data arriving, a tab switch, a row added) don't resize a filled piece, so watch them too
-    const mo = new MutationObserver(later);
+    // content changes (data arriving, a tab switch, a row added) don't resize a filled piece, so watch them too.
+    // Ignore mutations inside the arrange overlay (.k-arrange) so dragging/drawing doesn't fire data-measuring mid-animation.
+    const mo = new MutationObserver((records) => {
+      if (records.every((r) => (r.target as Element)?.closest?.('.k-arrange') || r.target.parentElement?.closest?.('.k-arrange'))) return;
+      later();
+    });
     mo.observe(el, { childList: true, subtree: true, characterData: true });
     setWidth(el.clientWidth);
     return () => { ro.disconnect(); mo.disconnect(); cancelAnimationFrame(frame); };
   }, [measure]);
-  useLayoutEffect(() => { measure(); }, [measure, layout]);
+  // On normal loads/updates, measure synchronously before paint so heights fit without flashing.
+  // While arranging (override is set), let the 200 ms CSS squeeze transition finish before measuring natural heights,
+  // otherwise data-measuring's `transition: none` cancels the animation on the very frame the layout changes.
+  const arranged = !!override;
+  useLayoutEffect(() => {
+    if (!arranged) { measure(); return; }
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) { measure(); return; }
+    const t = window.setTimeout(measure, 220);
+    return () => clearTimeout(t);
+  }, [measure, layout, arranged]);
 
   // Stored heights are minimums. Pieces that start on the same row share one height, so neighbours'
   // bottoms line up when one grows; the engine then moves auto pieces below (pinned ones never move).

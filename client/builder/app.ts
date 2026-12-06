@@ -326,7 +326,7 @@ $('arrangeBtn').onclick=()=>action(async()=>{
   if (!S.app?.layout || S.busy || S.publishing) return;
   if (!S.arranging) {
     closeVersions(); S.arranging=true; renderRing(); S.arrangement=structuredClone(S.app.layout);
-    $('viewing').textContent='Arranging · drag to move · edges to resize · Alt for small steps · ⌘Z undo · Esc cancels';
+    $('viewing').textContent='Arranging · drag to move · edges to resize · draw on dots · Alt for small steps · ⌘Z undo · Esc cancels';
     $('arrangeBtn').setAttribute('aria-pressed','true'); $('arrangeBtn').textContent='Done';
     S.frame?.host.command('arrange',{layout:S.arrangement});
 

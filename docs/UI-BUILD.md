@@ -14,7 +14,7 @@ Each item: built by Claude, checked side by side against the decision/reference 
        broken layouts allowed while editing, save blocked.
 5. [x] "Fit here": pause over a gap that only fits with finer placement → ghost + "Fit here" + only that gap's fine
        dots; Alt / "Fine placement" toggle = fine dots everywhere.
-6. [ ] Draw-area gesture: "Draw new position" — pick a piece, draw an area on the dots, the piece squeezes into it;
+6. [x] Draw-area gesture: "Draw new position" — pick a piece, draw an area on the dots, the piece squeezes into it;
        click-two-corners and keyboard alternatives; generous snapping; size shown.
 7. [ ] Sections (make, move, shrink/grow, collapse, empty-section rules), align / equal widths / distribute, spacing
        presets, Tidy up (preview + one-step undo), adding at the top with Undo, sticky bars, fill remaining height.

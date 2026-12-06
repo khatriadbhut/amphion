@@ -364,25 +364,35 @@ select.k-input { appearance: none; background-image: var(--select-chevron); back
 /* ---------- arranging (runtime/builder-controls.ts) ---------- */
 [data-arranging] { --grid-dot: color-mix(in srgb, var(--ink) 30%, transparent); }   /* the dots come forward */
 [data-arranging] > [data-area] { pointer-events: none; }                              /* the app is still while you arrange */
-.k-arrange { position: absolute; inset: 0; z-index: 5; }
-.k-arrange-box { position: absolute; border-radius: 10px; cursor: grab; outline: none; transition: box-shadow 120ms var(--ease), background 120ms var(--ease); touch-action: none; }
+.k-arrange { position: absolute; inset: 0; z-index: 5; user-select: none; -webkit-user-select: none; }
+.k-arrange[data-drawing] { cursor: crosshair; }
+.k-arrange[data-drawing] .k-arrange-box { pointer-events: none; }
+.k-arrange-box { position: absolute; border-radius: 10px; cursor: grab; outline: none; transition: left 200ms var(--ease), top 200ms var(--ease), width 200ms var(--ease), height 200ms var(--ease), box-shadow 120ms var(--ease), background 120ms var(--ease); touch-action: none; }
 .k-arrange-box:hover, .k-arrange-box.on, .k-arrange-box:focus-visible { box-shadow: inset 0 0 0 1px var(--accent); background: color-mix(in srgb, var(--accent) 4%, transparent); }
-.k-arrange-box.dragging { cursor: grabbing; z-index: 2; box-shadow: inset 0 0 0 1px var(--accent), 0 18px 40px -18px rgba(0,0,0,.45); background: color-mix(in srgb, var(--page) 70%, transparent); }
+.k-arrange-box.dragging { cursor: grabbing; z-index: 2; transition: none; box-shadow: inset 0 0 0 1px var(--accent), 0 18px 40px -18px rgba(0,0,0,.45); background: color-mix(in srgb, var(--page) 70%, transparent); }
 .k-arrange-name { position: absolute; left: 10px; top: -10px; padding: 1px 7px; border-radius: 4px; font: 11px/16px var(--mono); color: var(--on-ink); background: var(--accent); opacity: 0; transition: opacity 120ms; pointer-events: none; white-space: nowrap; }
 .k-arrange-box:hover .k-arrange-name, .k-arrange-box.on .k-arrange-name, .k-arrange-box.dragging .k-arrange-name { opacity: 1; }
+.k-arrange-draw { position: absolute; z-index: 4; transform: translateX(-100%); height: 18px; padding: 0 7px; border-radius: 4px; border: 1px solid var(--accent); background: var(--page); color: var(--ink); font: 11px/16px var(--mono); cursor: pointer; white-space: nowrap; transition: background 120ms var(--ease), color 120ms var(--ease), left 200ms var(--ease), top 200ms var(--ease); }
+.k-arrange-draw:hover, .k-arrange-draw[aria-pressed='true'] { background: var(--accent); color: var(--on-ink); }
+.k-arrange-draw:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .k-arrange-box i { position: absolute; }
 .k-arrange-box i[data-edge='e'] { top: 14px; bottom: 14px; right: -5px; width: 10px; cursor: ew-resize; }
 .k-arrange-box i[data-edge='s'] { left: 14px; right: 14px; bottom: -5px; height: 10px; cursor: ns-resize; }
 .k-arrange-box i[data-edge='se'] { right: -6px; bottom: -6px; width: 14px; height: 14px; cursor: nwse-resize; border-radius: 3px; background: var(--accent); opacity: 0; transition: opacity 120ms; }
 .k-arrange-box:hover i[data-edge='se'], .k-arrange-box.on i[data-edge='se'] { opacity: 1; }
-.k-arrange-land { position: absolute; border-radius: 10px; border: 1.5px dashed var(--accent); pointer-events: none; z-index: 1; }
-.k-arrange-land.bad { border-color: var(--s-blocked); }
-.k-arrange-land span { position: absolute; left: 8px; bottom: 8px; font: 11px/16px var(--mono); color: var(--accent); background: var(--page); padding: 1px 6px; border-radius: 4px; }
+.k-arrange-land { position: absolute; border-radius: 10px; border: 1.5px dashed var(--accent); background: color-mix(in srgb, var(--accent) 4%, transparent); pointer-events: none; z-index: 1; }
+.k-arrange-land.bad { border-color: var(--s-blocked); background: color-mix(in srgb, var(--s-blocked) 5%, transparent); }
+.k-arrange-land span { position: absolute; left: 8px; top: 8px; font: 11px/16px var(--mono); color: var(--accent); background: var(--page); padding: 1px 6px; border-radius: 4px; white-space: nowrap; }
 .k-arrange-land.bad span { color: var(--s-blocked); }
+.k-arrange-anchor { position: absolute; z-index: 4; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); transform: translate(-50%, -50%); pointer-events: none; }
 .k-arrange-swap { position: absolute; z-index: 3; transform: translateY(-120%); height: 28px; padding: 0 10px; border: 0; border-radius: 7px; background: var(--ink); color: var(--on-ink); font: 510 12.5px/1 var(--font); cursor: pointer; }
 .k-pointed { outline: 1.5px solid var(--accent); outline-offset: 3px; border-radius: 10px; transition: outline-color 300ms; }
-@media (prefers-reduced-motion: reduce) { .k-grid-squares > [data-area] { transition: none !important; } }
+@media (prefers-reduced-motion: reduce) { .k-grid-squares > [data-area], .k-arrange-box, .k-arrange-draw { transition: none !important; } }
 /* "Fit here": that gap's fine dots only (quarter-cell pitch), inside the ghost */
 .k-arrange-land.fit { border-style: solid; background-image: radial-gradient(circle at center, color-mix(in srgb, var(--accent) 55%, transparent) 0 1px, transparent 1.4px); background-size: var(--u, 24px) var(--u, 24px); background-position: calc(var(--u, 24px) / -2) calc(var(--u, 24px) / -2); }
 /* Alt held while arranging: fine dots (quarter-cell pitch) everywhere, same corner alignment as the main dots */
 [data-fine].k-grid-squares::before { background-size: var(--u, 24px) var(--u, 24px); background-position: calc(var(--u, 24px) / -2) calc(var(--u, 24px) / -2); }
+/* while arranging, three empty rows of dots open up below the last piece: room to draw a new place or move into */
+[data-arranging].k-grid-squares { margin-bottom: calc(3 * var(--cell, 96px)); }
+[data-arranging].k-grid-squares::before { bottom: calc(-3 * var(--cell, 96px) - var(--gutter-half, 8px)); }
+[data-arranging] .k-arrange { bottom: calc(-3 * var(--cell, 96px)); }
