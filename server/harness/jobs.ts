@@ -1,0 +1,281 @@
+import { z } from 'zod';
+import { version as compilerVersion } from 'esbuild';
+import type { DB } from '../db/index.js';
+import { newId, now } from '../db/index.js';
+import { RequestBudget, type RequestBudgetOptions } from '../ai/budget.js';
+import { MeasuredAiProvider, MeasuredAiError } from '../ai/measured-provider.js';
+import type { AiPurpose, ThinkingLevel } from '../ai/types.js';
+import { type AppSpec } from '../../shared/app-spec.js';
+import { getApp, getVersion, createApp, addVersion } from '../apps/store.js';
+import { sampleRows } from '../apps/sample-data.js';
+import { GENERATOR_VERSION, SpecError } from '../apps/generator.js';
+import { applyAliases, type AliasFix } from './aliases.js';
+import { checkAll, type Checked } from './assemble.js';
+import { ModelLimiter, delay } from './limiter.js';
+import { hasPatientDetails, PATIENT_WARNING } from './patient.js';
+import { geminiSchema, type Plan, type Keeper } from './contract.js';
+import { repairPrompt, type PromptParts, type Answer } from './prompts.js';
+import { runCreate } from './create.js';
+import { runChange } from './change.js';
+
+export const CREATE_FAILURE = "Couldn't build this. Your request is kept. [Try again] [Adjust]";
+export const CHANGE_FAILURE = "We couldn't apply this change. Your previous version is unchanged. [Try again] [Adjust request]";
+export const BUSY = 'The AI is busy. Try again in a minute';
+export const TERMINAL = new Set(['done', 'failed', 'cancelled']);
+export class JobError extends Error { constructor(public status: number, message: string) { super(message); } }
+export interface JobRow {
+  id: string; app_id: string | null; kind: 'create' | 'change'; state: string; request: string;
+  answers: string | null; pending_revision: string | null; error: string | null; budget: string;
+  created_at: string; updated_at: string; created_by: string; result: string | null;
+  base_version_id: string | null; base_revision: number | null;
+}
+export interface Pending { id: string; spec: AppSpec; source: string; bundle: string; rows: ReturnType<typeof sampleRows>; expiresAt: number }
+export interface Task {
+  stage: 'plan' | 'build' | 'custom' | 'edit'; purpose: AiPurpose; thinking: ThinkingLevel;
+  prompt: PromptParts; schema: z.ZodType; previous?: unknown; duration: number;
+}
+export interface JobContext {
+  row: JobRow; budget: RequestBudget; controller: AbortController; fixes: AliasFix[];
+  tasks: Task[]; plan?: Plan; answers?: Answer[]; pending?: Pending;
+  deadline?: ReturnType<typeof setTimeout>; previewTimer?: ReturnType<typeof setTimeout>;
+  resume?: () => Promise<void>; repairPreview?: (problems: string[], pieceId?: string) => Promise<void>;
+  original?: AppSpec; keeper?: Keeper; messageId?: string; note?: string; disposed?: boolean;
+}
+export interface HarnessOptions {
+  provider?: MeasuredAiProvider; limiter?: ModelLimiter;
+  budget?: Partial<Omit<RequestBudgetOptions, 'kind'>>; previewTimeoutMs?: number; backoffMs?: number;
+}
+export class Harness {
+  readonly live = new Map<string, JobContext>();
+  readonly limiter: ModelLimiter;
+  constructor(readonly db: DB, readonly options: HarnessOptions = {}) {
+    this.limiter = options.limiter ?? new ModelLimiter();
+    // A process restart cannot resume an in-flight request safely or accept an old ready signal.
+    db.prepare("UPDATE jobs SET state = 'failed', error = ?, pending_revision = NULL, updated_at = ? WHERE state NOT IN ('done','failed','cancelled')")
+      .run('The build was interrupted. Your request is kept. [Try again]', now());
+    db.prepare('DELETE FROM job_frames').run();
+  }
+  get(id: string): JobRow {
+    const row = this.db.prepare('SELECT * FROM jobs WHERE id = ?').get(id) as JobRow | undefined;
+    if (!row) throw new JobError(404, 'No such job.');
+    return row;
+  }
+  context(id: string): JobContext {
+    const c = this.live.get(id); if (!c) throw new JobError(409, 'This job is no longer running.'); return c;
+  }
+  start(kind: 'create' | 'change', request: string, personId: string, appId?: string, confirmed = false): JobRow {
+    if (!this.options.provider) throw new JobError(503, "AI isn't set up");
+    if (!request.trim() || request.length > 12000) throw new JobError(400, 'Enter a request of 1–12000 characters.');
+    const app = appId ? getApp(this.db, appId) : undefined;
+    if (kind === 'change' && (!app || !app.draft_version_id)) throw new JobError(404, 'No draft app.');
+    if (appId && this.db.prepare("SELECT 1 FROM jobs WHERE app_id = ? AND state NOT IN ('done','failed','cancelled')").get(appId)) throw new JobError(409, 'This app is already building a change.');
+    const id = newId('job');
+    const state = !confirmed && hasPatientDetails(request) ? 'needs_confirmation' : 'queued';
+    this.db.prepare(`INSERT INTO jobs (id, app_id, kind, state, request, created_at, updated_at, created_by, base_version_id, base_revision)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(id, appId ?? null, kind, state, request, now(), now(), personId, app?.draft_version_id ?? null, app?.revision ?? null);
+    const row = this.get(id);
+    const c: JobContext = { row, budget: new RequestBudget({ kind: kind === 'create' ? 'create' : 'edit', ...this.options.budget }), controller: new AbortController(), fixes: [], tasks: [] };
+    this.live.set(id, c);
+    if (kind === 'change') {
+      c.messageId = newId('msg');
+      this.db.prepare("INSERT INTO messages (id, app_id, role, text, created_by, created_at, job_id) VALUES (?, ?, 'person', ?, ?, ?, ?)")
+        .run(c.messageId, appId, request, personId, now(), id);
+    }
+    if (state === 'needs_confirmation') { c.budget.pauseForUser(); this.event(c, state, PATIENT_WARNING); }
+    else this.launch(c);
+    return this.get(id);
+  }
+  launch(c: JobContext) {
+    this.arm(c);
+    void this.guard(c, () => c.row.kind === 'create' ? runCreate(this, c) : runChange(this, c));
+  }
+  arm(c: JobContext) {
+    clearTimeout(c.deadline);
+    c.deadline = setTimeout(() => this.fail(c), c.budget.remainingActiveMs());
+    c.deadline.unref();
+  }
+  alive(c: JobContext) { return !c.disposed && !TERMINAL.has(c.row.state) && !c.controller.signal.aborted && c.budget.hasRemainingActiveMs(); }
+  event(c: JobContext, stage: string, text: string) {
+    c.row.state = stage;
+    this.db.transaction(() => {
+      this.db.prepare('UPDATE jobs SET state = ?, budget = ?, updated_at = ? WHERE id = ?').run(stage, JSON.stringify(c.budget.snapshot()), now(), c.row.id);
+      this.db.prepare('INSERT INTO job_events (job_id, seq, stage, text, at) SELECT ?, COALESCE(MAX(seq), 0) + 1, ?, ?, ? FROM job_events WHERE job_id = ?')
+        .run(c.row.id, stage, text, now(), c.row.id);
+    })();
+  }
+  async guard(c: JobContext, work: () => Promise<void>) {
+    try { await work(); } catch (e) { if (!TERMINAL.has(c.row.state)) this.fail(c, e instanceof JobError ? e.message : e instanceof MeasuredAiError && ['rate_limited', 'provider_unavailable'].includes(e.errorCode) ? BUSY : undefined); }
+  }
+  finish(c: JobContext, result: unknown) {
+    if (!this.alive(c)) return this.fail(c);
+    this.db.prepare('UPDATE jobs SET result = ? WHERE id = ?').run(JSON.stringify(result), c.row.id);
+    this.event(c, 'done', 'Done'); this.dispose(c);
+  }
+  dispose(c: JobContext) {
+    clearTimeout(c.deadline); clearTimeout(c.previewTimer);
+    c.disposed = true; c.controller.abort();
+    this.db.prepare('DELETE FROM job_frames WHERE job_id = ?').run(c.row.id);
+    this.live.delete(c.row.id);
+  }
+  fail(c: JobContext, message?: string) {
+    if (TERMINAL.has(c.row.state)) return;
+    const error = message ?? (c.row.kind === 'create' ? CREATE_FAILURE : CHANGE_FAILURE);
+    this.db.prepare('UPDATE jobs SET error = ?, pending_revision = NULL WHERE id = ?').run(error, c.row.id);
+    if (c.messageId) this.db.prepare('UPDATE messages SET failed = 1 WHERE id = ?').run(c.messageId);
+    this.event(c, 'failed', 'Failed'); this.dispose(c);
+  }
+  cancel(id: string) {
+    const c = this.context(id);
+    this.db.prepare('UPDATE jobs SET pending_revision = NULL WHERE id = ?').run(id);
+    if (c.messageId) this.db.prepare('UPDATE messages SET failed = 1 WHERE id = ?').run(c.messageId);
+    this.event(c, 'cancelled', 'Cancelled'); this.dispose(c);
+  }
+  confirm(id: string) {
+    const c = this.context(id); if (c.row.state !== 'needs_confirmation') throw new JobError(409, 'No confirmation is pending.');
+    c.budget.resumeAfterUser(); this.launch(c);
+  }
+  answer(id: string, body: { justBuildIt?: boolean; answers?: Record<string, number | string>; dismiss?: boolean }) {
+    const c = this.context(id);
+    if (c.row.state !== 'waiting_for_answers' || !c.resume) throw new JobError(409, 'No answers are pending.');
+    if (body.dismiss && c.row.kind === 'change') {
+      this.db.prepare('UPDATE messages SET note = ? WHERE id = ?').run('Clarification dismissed; do not ask again on this topic.', c.messageId);
+      c.budget.resumeAfterUser(); this.finish(c, { dismissed: true }); return;
+    }
+    if (c.row.kind === 'change') {
+      const message = body.answers?.message;
+      if (typeof message !== 'string' || !message.trim() || message.length > 12000) throw new JobError(400, 'Supply answers.message with your clarification, or dismiss the question.');
+      this.db.prepare('UPDATE messages SET note = ? WHERE id = ?').run(`Clarification requested: ${c.keeper?.ask ?? ''}`, c.messageId);
+      c.budget.resumeAfterUser(); this.finish(c, { answered: true });
+      return this.start('change', message, c.row.created_by, c.row.app_id!);
+    }
+    c.answers = c.plan!.questions.map(q => {
+      const supplied = body.justBuildIt ? q.guess : body.answers?.[q.id];
+      const answer = typeof supplied === 'number' ? q.options[supplied] : q.options.find(o => o === supplied);
+      if (!answer) throw new JobError(400, `Choose an answer for ${q.id}.`);
+      return { question: q.question, answer };
+    });
+    this.db.prepare('UPDATE jobs SET answers = ? WHERE id = ?').run(JSON.stringify(c.answers), id);
+    c.budget.resumeAfterUser(); this.arm(c);
+    const resume = c.resume; c.resume = undefined;
+    void this.guard(c, resume);
+  }
+  canRepair(c: JobContext, task: Task) {
+    return this.alive(c) && c.budget.hasAttemptCapacity('repair') && c.budget.remainingActiveMs() > Math.max(1, task.duration);
+  }
+  async call(c: JobContext, task: Task, repair?: string[], retryBusy = true): Promise<any> {
+    if (repair && !this.canRepair(c, task)) throw new SpecError(['No repair budget or time remains']);
+    const original = task.prompt;
+    const prompt = repair ? repairPrompt({ stage: task.stage, original, previous: task.previous, problems: repair }) : original;
+    for (let attempt = 0; ; attempt++) {
+      if (!this.alive(c)) throw new Error('expired');
+      const model = this.options.provider!.offline ? 'fixture-offline' : task.purpose === 'keeper' ? 'gemini-3.5-flash-lite' : 'gemini-3.8-flash';
+      await this.limiter.acquire(model, c.budget, c.controller.signal);
+      if (repair && !this.canRepair(c, task)) throw new SpecError(['Not enough time remains after queuing the repair']);
+      try {
+        const result = await this.options.provider!.execute({ requestId: c.row.id, appId: c.row.app_id, purpose: repair ? 'repair' : task.purpose,
+          model, thinking: task.thinking, maxInputTokens: 100_000, maxOutputTokens: 12_000,
+          payload: { ...prompt, responseSchema: geminiSchema(task.schema) } }, { budget: c.budget, signal: c.controller.signal });
+        task.duration = result.durationMs;
+        if (!this.alive(c)) throw new Error('expired');
+        task.previous = result.content;
+        const aliased = applyAliases(typeof result.content === 'string' ? JSON.parse(result.content) : result.content);
+        c.fixes.push(...aliased.fixes); task.previous = aliased.value;
+        return task.schema.parse(aliased.value);
+      } catch (e) {
+        if (e instanceof MeasuredAiError) {
+          task.duration = e.durationMs ?? task.duration;
+          if (retryBusy && ['rate_limited', 'provider_unavailable'].includes(e.errorCode) && attempt < 2) {
+            const ms = (this.options.backoffMs ?? 500) * (attempt + 1);
+            if (c.budget.remainingActiveMs() > ms + Math.max(1, task.duration) && c.budget.hasAttemptCapacity(repair ? 'repair' : task.purpose)) { await delay(ms, c.controller.signal); continue; }
+          }
+          throw e;
+        }
+        throw e;
+      } finally { this.db.prepare('UPDATE jobs SET budget = ? WHERE id = ?').run(JSON.stringify(c.budget.snapshot()), c.row.id); }
+    }
+  }
+  async parsed(c: JobContext, task: Task, repair?: string[]): Promise<any> {
+    try { return await this.call(c, task, repair, task.purpose !== 'keeper'); }
+    catch (e) {
+      if (task.purpose === 'keeper' || e instanceof MeasuredAiError || !this.canRepair(c, task)) throw e;
+      return this.parsed(c, task, problemsOf(e));
+    }
+  }
+  async hold(c: JobContext, checked: Checked) {
+    if (!this.alive(c)) throw new Error('expired');
+    if (checked.problems.length || !checked.spec || !checked.source || !checked.bundle) throw new SpecError(checked.problems);
+    const pending: Pending = { id: newId('rev'), spec: checked.spec, source: checked.source, bundle: checked.bundle,
+      rows: sampleRows(checked.spec, c.row.app_id ?? c.row.id), expiresAt: Date.now() + (this.options.previewTimeoutMs ?? 10_000) };
+    if (c.row.app_id) for (const col of checked.spec.collections) {
+      const existing = this.db.prepare('SELECT row FROM app_data WHERE app_id = ? AND collection = ? AND is_sample = 1 ORDER BY created_at, id').all(c.row.app_id, col.id) as { row: string }[];
+      if (existing.length) pending.rows[col.id] = existing.map(r => JSON.parse(r.row));
+    }
+    c.pending = pending;
+    this.db.prepare('UPDATE jobs SET pending_revision = ? WHERE id = ?').run(JSON.stringify(pending), c.row.id);
+    this.db.prepare('DELETE FROM job_frames WHERE job_id = ?').run(c.row.id);
+    this.event(c, 'checking', 'Checking it opens…');
+    clearTimeout(c.previewTimer);
+    c.previewTimer = setTimeout(() => this.fail(c), this.options.previewTimeoutMs ?? 10_000);
+    c.previewTimer.unref();
+  }
+  preview(id: string, revisionId: string, ok: boolean, error?: string, pieceId?: string) {
+    const c = this.context(id);
+    pieceId ??= error?.match(/piece \"([a-z][a-z0-9_]{0,47})\"/)?.[1];
+    if (!c.pending || c.pending.id !== revisionId || c.row.state !== 'checking') throw new JobError(409, 'This preview is no longer current.');
+    if (!this.alive(c) || Date.now() >= c.pending.expiresAt) { this.fail(c); return; }
+    clearTimeout(c.previewTimer);
+    if (ok) {
+      try { this.save(c); } catch (e) { this.fail(c, e instanceof JobError ? e.message : undefined); throw e; }
+      return;
+    }
+    c.pending = undefined;
+    this.db.prepare('UPDATE jobs SET pending_revision = NULL WHERE id = ?').run(id);
+    this.db.prepare('DELETE FROM job_frames WHERE job_id = ?').run(id);
+    this.event(c, 'checking', 'Checking it opens…');
+    void this.guard(c, () => c.repairPreview!([`preview${pieceId ? ` piece "${pieceId}"` : ''}: ${(error ?? 'crashed').slice(0, 2000)}`], pieceId));
+  }
+  save(c: JobContext) {
+    if (!this.alive(c)) { this.fail(c); return; }
+    const p = c.pending!;
+    this.db.transaction(() => {
+      const first = { kind: c.row.kind === 'create' ? 'generate' as const : 'edit' as const, prompt: c.row.request,
+        summary: c.note ?? c.plan?.understood ?? 'Updated preferences', spec: p.spec, source: p.source, bundle: p.bundle,
+        createdBy: c.row.created_by, health: 'ok' as const, meta: { generator: GENERATOR_VERSION, compiler: compilerVersion, budget: c.budget.snapshot(), repairs: c.budget.snapshot().repairsUsed, calls: this.db.prepare('SELECT id, purpose, provider, model, status, input_tokens, cached_tokens, output_tokens, ms, cost_usd, error FROM ai_calls WHERE request_id = ? ORDER BY rowid').all(c.row.id), aliasFixes: c.fixes, timings: c.tasks.map(t => ({ stage: t.stage, ms: t.duration })) } };
+      let version;
+      if (c.row.kind === 'create') {
+        const created = createApp(this.db, { title: p.spec.title, ownerId: c.row.created_by, first });
+        c.row.app_id = created.app.id; version = created.version;
+        this.db.prepare('UPDATE jobs SET app_id = ? WHERE id = ?').run(c.row.app_id, c.row.id);
+        c.messageId = newId('msg');
+        this.db.prepare("INSERT INTO messages (id, app_id, role, text, created_by, created_at, job_id) VALUES (?, ?, 'person', ?, ?, ?, ?)")
+          .run(c.messageId, c.row.app_id, c.row.request, c.row.created_by, now(), c.row.id);
+      } else {
+        const app = getApp(this.db, c.row.app_id!)!;
+        if (app.draft_version_id !== c.row.base_version_id || app.revision !== c.row.base_revision) throw new JobError(409, 'The draft changed while this was building. Retry your change.');
+        const latest = this.db.prepare('SELECT id FROM versions WHERE app_id = ? ORDER BY n DESC LIMIT 1').pluck().get(app.id);
+        version = addVersion(this.db, app.id, { ...first, basedOnId: app.draft_version_id !== latest ? app.draft_version_id : null });
+      }
+      for (const [collection, rows] of Object.entries(p.rows)) {
+        const existing = this.db.prepare('SELECT 1 FROM app_data WHERE app_id = ? AND collection = ? AND is_sample = 1').get(c.row.app_id, collection);
+        if (!existing) for (const row of rows) this.db.prepare('INSERT INTO app_data (id, app_id, collection, row, is_sample, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, 1, ?, ?, ?)')
+          .run(newId('row'), c.row.app_id, collection, JSON.stringify(row), c.row.created_by, now(), now());
+      }
+      this.db.prepare('UPDATE messages SET version_id = ?, note = ? WHERE id = ?').run(version.id, first.summary, c.messageId);
+      this.db.prepare("INSERT INTO messages (id, app_id, role, text, version_id, created_at, job_id) VALUES (?, ?, 'amphion', ?, ?, ?, ?)")
+        .run(newId('msg'), c.row.app_id, first.summary, version.id, now(), c.row.id);
+      this.db.prepare('UPDATE apps SET title = ? WHERE id = ?').run(p.spec.title, c.row.app_id);
+      this.db.prepare('DELETE FROM app_memory WHERE app_id = ?').run(c.row.app_id);
+      this.db.prepare('UPDATE jobs SET pending_revision = NULL WHERE id = ?').run(c.row.id);
+      this.finish(c, { appId: c.row.app_id, versionId: version.id });
+    })();
+  }
+  async checked(c: JobContext, spec: AppSpec) {
+    this.event(c, 'checking', 'Checking it opens…');
+    return checkAll(spec);
+  }
+}
+export function problemsOf(e: unknown): string[] {
+  if (e instanceof SpecError) return e.problems;
+  if (e instanceof z.ZodError) return e.issues.map(i => `${i.path.join('.')}: ${i.message}`);
+  return [e instanceof Error ? e.message : 'Invalid answer'];
+}

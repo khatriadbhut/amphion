@@ -1,0 +1,85 @@
+import { intentOnly } from './memory.js';
+import { BuildSchema, CustomPieceSchema, PlanSchema, type Build, type Plan } from './contract.js';
+import { planPrompt, buildPrompt, customPiecePrompt } from './prompts.js';
+import { fromBuild } from './assemble.js';
+import { SpecError } from '../apps/generator.js';
+import { type Harness, type JobContext, type Task, problemsOf } from './jobs.js';
+
+function checkPlan(plan: Plan) {
+  const problems: string[] = [];
+  for (const f of plan.formulas) for (const [i, e] of f.examples.entries()) {
+    try {
+      const ctx = JSON.parse(e.ctx); JSON.parse(e.expect);
+      if (!ctx || typeof ctx !== 'object' || Array.isArray(ctx)) throw new Error();
+    } catch { problems.push(`plan.formulas.${f.id}.examples.${i}: ctx must encode an object and expect must encode valid JSON`); }
+  }
+  for (const q of plan.questions) if (!q.options[q.guess]) problems.push(`plan.questions.${q.id}.guess: select an existing option index`);
+  for (const key of ['outline', 'formulas', 'custom'] as const) if (new Set(plan[key].map(x => x.id)).size !== plan[key].length) problems.push(`plan.${key}: use unique ids`);
+  const custom = plan.outline.filter(p => p.kind === 'custom').map(p => p.id).sort();
+  if (JSON.stringify(custom) !== JSON.stringify(plan.custom.map(p => p.id).sort())) problems.push('plan.custom: list exactly the custom pieces in the outline');
+  if (problems.length) throw new SpecError(problems);
+}
+export async function runCreate(h: Harness, c: JobContext) {
+  h.event(c, 'planning', 'Planning the screen…');
+  const task: Task = { stage: 'plan', purpose: 'plan', thinking: 'medium', prompt: planPrompt({ request: c.row.request }), schema: PlanSchema, duration: 0 };
+  c.tasks.push(task);
+  let plan: Plan = await h.parsed(c, task);
+  for (;;) {
+    try { if (!plan.decline) checkPlan(plan); break; }
+    catch (e) { plan = await h.parsed(c, task, problemsOf(e)); }
+  }
+  c.plan = plan;
+  if (plan.decline) { h.finish(c, { decline: plan.decline }); return; }
+  const build = () => buildCreate(h, c);
+  if (plan.questions.length) {
+    clearTimeout(c.deadline); c.budget.pauseForUser(); c.resume = build;
+    h.db.prepare('UPDATE jobs SET result = ? WHERE id = ?').run(JSON.stringify({ understood: plan.understood, guesses: plan.guesses, questions: plan.questions, justBuildIt: true }), c.row.id);
+    h.event(c, 'waiting_for_answers', 'Waiting for your answers…');
+    return;
+  }
+  await build();
+}
+async function buildCreate(h: Harness, c: JobContext) {
+  const plan = c.plan!;
+  h.event(c, 'building', `Building ${plan.outline[0].does}…`);
+  const buildTask: Task = { stage: 'build', purpose: 'build', thinking: 'low', prompt: buildPrompt({ request: c.row.request, plan, answers: c.answers }), schema: BuildSchema, duration: 0 };
+  c.tasks.push(buildTask);
+  let build: Build = await h.parsed(c, buildTask);
+  const custom: Record<string, string> = {};
+  const customTasks = new Map<string, Task>();
+  const assemble = () => {
+    const spec = fromBuild(build, plan, custom);
+    spec.brief = intentOnly(h.db, spec.brief, c.row.request);
+    return spec;
+  };
+  // Plan/build consistency must pass before sending the app to a custom-piece writer.
+  for (;;) {
+    try { assemble(); break; }
+    catch (e) { build = await h.parsed(c, buildTask, problemsOf(e)); }
+  }
+  await Promise.all(plan.custom.map(async piece => {
+    h.event(c, 'writing_custom', `Writing ${piece.purpose}…`);
+    const task: Task = { stage: 'custom', purpose: 'custom_piece', thinking: 'medium', prompt: customPiecePrompt({ piece, app: assemble() }), schema: CustomPieceSchema, duration: 0 };
+    customTasks.set(piece.id, task); c.tasks.push(task);
+    custom[piece.id] = (await h.parsed(c, task)).code;
+  }));
+  const validate = async (initial: string[] = [], pieceId?: string) => {
+    let problems = initial;
+    for (;;) {
+      if (problems.length) {
+        const matchingCustom = pieceId && customTasks.has(pieceId) ? pieceId : [...customTasks.keys()].find(id => problems.every(p => p.includes(`custom.${id}`) || p.includes(`custom "${id}"`) || p.includes(`custom piece "${id}"`)));
+        const task = matchingCustom ? customTasks.get(matchingCustom)! : buildTask;
+        if (matchingCustom) custom[matchingCustom] = (await h.parsed(c, task, problems)).code;
+        else build = await h.parsed(c, task, problems);
+      }
+      try {
+        const checked = await h.checked(c, assemble());
+        problems = checked.problems;
+        if (!problems.length) { await h.hold(c, checked); return; }
+      } catch (e) { problems = problemsOf(e); }
+      pieceId = undefined;
+    }
+  };
+  c.repairPreview = validate;
+  await validate();
+}

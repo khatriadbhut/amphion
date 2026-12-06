@@ -1,3 +1,4 @@
+import { jobPreviewByToken } from '../harness/preview.js';
 // The apps host (127.0.0.1): serves sealed app pages and their code. It has no sign-in and no data.
 // Every page is sandboxed twice: by the builder's <iframe sandbox> AND by a CSP `sandbox` header here,
 // so even opening a frame address directly gives an isolated, opaque-origin page.
@@ -85,7 +86,7 @@ export function mountAppsHost(app: Express, db: DB) {
   app.get('/frame/:token', (req, res) => {
     sealed(res);
     const frame = frameByToken(db, req.params.token);
-    if (!frame) return res.status(404).type('html').send('<!doctype html><p>This app view has expired. Reload the builder.</p>');
+    if (!frame && !jobPreviewByToken(db, req.params.token)) return res.status(404).type('html').send('<!doctype html><p>This app view has expired. Reload the builder.</p>');
     res.type('html').send(shell(req.params.token));
   });
 
@@ -93,7 +94,10 @@ export function mountAppsHost(app: Express, db: DB) {
     sealed(res);
     const token = req.params.file.replace(/\.js$/, '');
     const frame = frameByToken(db, token);
-    if (!frame) return res.status(404).type('js').send('/* expired */');
+    if (!frame) {
+      const preview = jobPreviewByToken(db, token);
+      return preview ? res.type('js').send(preview.pending.bundle) : res.status(404).type('js').send('/* expired */');
+    }
     const version = getVersion(db, frame.version_id);
     res.type('js').send(version?.bundle ?? '/* missing */');
   });

@@ -1,3 +1,10 @@
+import { GoogleGenAI } from '@google/genai';
+import { GeminiProvider } from './ai/gemini.js';
+import { MeasuredAiProvider } from './ai/measured-provider.js';
+import { SpendLedger } from './ai/ledger.js';
+import { Harness, type HarnessOptions } from './harness/jobs.js';
+import { ModelLimiter } from './harness/limiter.js';
+import { mountHarness } from './harness/routes.js';
 import express, { type Express, type Request, type Response, type NextFunction } from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -59,7 +66,7 @@ function labBundle(): string {
 }
 
 /** The builder: the interface people use, its API, and the bridge endpoint apps reach through it. */
-export function createBuilderApp(db: DB): Express {
+export function createBuilderApp(db: DB, harnessOptions?: HarnessOptions): Express {
   const app = express();
   app.disable('x-powered-by');
   app.use(onlyHost(`${config.builder.host}:${config.builder.port}`));
@@ -73,6 +80,16 @@ export function createBuilderApp(db: DB): Express {
   app.use('/api', sameOriginWrites);
   app.use(express.json({ limit: '8mb' }));
   app.use(sessionMiddleware(db));
+
+  const provider = harnessOptions ? harnessOptions.provider : config.ai.geminiKey
+    ? new MeasuredAiProvider({ provider: new GeminiProvider(new GoogleGenAI({ apiKey: config.ai.geminiKey })), ledger: new SpendLedger(db) })
+    : undefined;
+  const harness = new Harness(db, { limiter: new ModelLimiter({
+    'gemini-3.8-flash': Number(process.env.GEMINI_FLASH_RPM ?? 10),
+    'gemini-3.5-flash-lite': Number(process.env.GEMINI_LITE_RPM ?? 20),
+  }), ...harnessOptions, provider });
+  app.locals.harness = harness;
+  mountHarness(app, harness);
 
   app.get('/api/health', (_req, res) => res.json({ ok: true }));
 

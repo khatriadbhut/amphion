@@ -1,3 +1,4 @@
+import { pendingBridge } from '../harness/preview.js';
 // Server side of the bridge: POST /api/bridge { frameId, op, args }.
 // Identity, app, version and mode come from the frame record (server state), never from the app's message.
 
@@ -54,6 +55,17 @@ export function bridgeHandler(deps: BridgeDeps) {
       if (!body.success) throw new BridgeError('bad_request', 'Malformed bridge call.');
       const { frameId, op } = body.data;
       if (!take(`p:${req.person!.id}`, 100, 200) || !take(`f:${frameId}`, 40, 80)) throw new BridgeError('rate_limited', 'Too many calls; slow down.', 429);
+
+      if (hasDunderKey(body.data.args)) throw new BridgeError('bad_request', 'Field names cannot start with __.');
+      const pendingArgs = OPS[op].safeParse(body.data.args ?? {});
+      if (!pendingArgs.success) throw new BridgeError('bad_request', `Bad arguments for ${op}.`);
+      try {
+        const pending = pendingBridge(deps.db, req.person!, req.sessionId!, frameId, op, pendingArgs.data, deps.company('draft'));
+        if (pending) { send(true, { result: pending.result }); return; }
+      } catch (e) {
+        if (e instanceof FrameError) throw new BridgeError(e.message as BridgeErrorCode, e.message, e.status);
+        throw e;
+      }
 
       let ctx;
       try {
