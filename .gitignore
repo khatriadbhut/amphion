@@ -1,0 +1,25 @@
+# secrets
+.env
+.env.*
+!.env.example
+
+# deps and builds
+node_modules/
+dist/
+build/
+*.tsbuildinfo
+
+# local data
+data/*.db
+data/*.db-*
+*.sqlite
+
+# test output
+test-results/
+playwright-report/
+coverage/
+
+# os / editor
+.DS_Store
+.vscode/
+.idea/

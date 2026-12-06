@@ -1,0 +1,777 @@
+# Harmony take-home: every decision so far
+
+Written 2026-12-06 from the full planning conversation (Claude Code session 332eb488).
+Status labels: **LOCKED** = user decided · **PROPOSED** = suggested, user hasn't confirmed · **OPEN** = not decided yet · **REJECTED** = considered and dropped.
+
+---
+
+## 0. Context
+
+- **Company:** Harmony (useharmony.ai), legal entity LeapX AI Inc. Sells AI agents for healthcare intake: faxed referrals, benefits verification, prior auth. Customers: DME/HME suppliers, infusion centers, specialty pharmacy, radiology, physician groups, O&P. Pitches HIPAA, SOC 2 Type II, RBAC, MFA, audit logs. Go-live about 3 weeks. Sales is demo-led. Has a "build your own agent in plain English" feature.
+- **Role:** ML Engineering Intern (6 months, remote, ₹50k/month). CEO Siddharth Jindal.
+- **Email:** arrived 5 Dec 2026, 00:55 IST. Hand in within 48 hours, so about **7 Dec, 00:55 IST**.
+- **Hand-in:** a private GitHub repo with **sidjin01** added as collaborator, then reply to the email with the link.
+- **Next round:** a 45-minute call to walk through the build and **extend it live with a coding agent**, so the code must be simple. Then a final chat with the CEO.
+- **Brief rules:** 4–6 hours of work, never more than 6. Any stack or model. Deployment not required. Full Git history, no squashing. A `sessions/` folder with every coding-agent session, complete and unedited, keys and passwords removed only.
+- **Four required features:**
+  1. Generate a page from plain English.
+  2. Show it safely: it can't read the builder's data, cookies or other pages.
+  3. Refine by chat, with each change as a new version.
+  4. List versions and restore one.
+- **Time used** (user's estimate, 5 Dec): about 1 hour of real work, so about 5 hours left.
+- **Build plan (LOCKED):** core first: the four features, sealed frame, harness and saved data. Then extras in the user's priority order. Whatever doesn't fit goes in the README. The user expects implementation around 2 hours. Claude estimated 30–40 build-and-fix cycles for everything.
+
+## Reading of the brief
+
+- **"What people have asked for"** = optional requests about the **builder**. They conflict, and the grade is on how we prioritise. (LOCKED)
+- **Finance "$50/month":** the user reads it as an **example app the builder should be able to make** (an LLM-spend tracker), not as our budget. (USER'S DECISION) Claude suggested a cost-estimate line in the README as a hedge. README wording is OPEN.
+- **Founder "pages remember what people typed":** data typed **into apps**, shared across the team. (LOCKED 2026-12-06) Remembering what's said while building is covered anyway by the brief and the version history.
+- **"Deploy inside their system in one or two clicks":** this means **Publish**, which gives the app a permanent internal link hosted by the builder that Harmony runs. (LOCKED) Exporting or deploying into other Harmony systems was not chosen, because we can't see their infrastructure.
+- **Ops "patient names":** a fact that conflicts with Sales' public links and the Founder's sharing. Not a requirement. (LOCKED)
+- **Ops "fix a number myself":** covered by editing data inside apps, plus manual code edits. (LOCKED)
+
+---
+
+## Decision 1: What a page is (LOCKED, then AMENDED 2026-12-06 by the dot-grid adoption below: an app = layout data + kit pieces + custom React pieces, with code generated deterministically)
+
+- **One React component in one `.jsx` file.**
+- Fixed preloaded runtime: React, Tailwind, our own shadcn-style UI kit, Recharts, lucide icons.
+- No npm installs. Extra packs only through admin approval (see Packs).
+- Plain single-file HTML was compared and rejected. React wins on:
+  - edits staying safe across many chat rounds
+  - reusing kit parts
+  - model fluency
+
+  It does not win on looks.
+- Demo examples (plain HTML vs React) were built in the session scratchpad. They are temporary.
+
+## Decision 2: Isolation (LOCKED)
+
+- **Separate address for apps.**
+  - Locally: builder on `localhost`, apps on `127.0.0.1`.
+  - In production: a different domain, not a subdomain.
+- **Bookmarked app links** go through a builder page. The builder checks the user, then loads the frame with a short-lived signed pass. Opening the app address directly without a pass is refused.
+- **Sandboxed iframe, null origin.**
+  - Allowed: scripts, clipboard, downloads, printing, opening links in a new tab.
+  - Errors are reported to the builder.
+- **The server sends strict lock headers** (CSP + sandbox), so they still apply if the app is opened directly.
+- **No direct network from apps.** Everything goes through the builder's page↔builder channel:
+  - the builder identifies the app from the frame itself, never from an ID the app sends
+  - permissions are rechecked on the server
+  - size and rate limits apply
+- **React is compiled on the server, once per version.** The compiled result is stored next to the source. Code that doesn't compile never becomes a version.
+- **Attack tests planned:** read cookies, reach the builder page, fetch an internal address, request another app's data. The README shows each one failing.
+- **Astra review 1 (accepted):**
+  - Self-navigation leaks can be detected but not fully blocked.
+  - Add a CSP sandbox header.
+  - Use a truly different domain.
+  - Derive app identity from the frame.
+  - Compile on the server.
+
+### Internet access (LOCKED)
+
+- **Apps reach only sites an admin has approved,** through the builder's proxy.
+- **Internal addresses are always blocked:** private IP ranges, localhost, cloud metadata, DNS tricks, redirects (each redirect re-checked).
+- **The admin sets each site to read-only or read-and-send.**
+- **Approval is once per site** and then works for every app.
+- **Secret keys for a site are stored in the builder** and added by the proxy, never placed in app code.
+- **Drafts can use any site** for the creator's own testing.
+- **At Publish,** unapproved sites become a request to the admin, who approves with a toggle. A creator who is an admin flips the toggle themselves.
+- **One log line per outside call:** app, site, time, allowed or blocked. No log screen.
+- **OPEN:** whether embeds (maps, videos) are allowed for listed sites.
+
+## Decision 3: Saved data (LOCKED)
+
+- **Apps save and load data through the builder,** shared per app across the team.
+- **Live numbers** come from fixed, read-only queries the admin sets up, run through the builder.
+- **Data belongs to the app, not to a version.** Design changes keep the data. Added or removed fields are handled automatically; removed fields are kept but hidden.
+- **Big reshapes:** when switching versions, the person chooses **migrate or discard**.
+  - The model writes migration **rules** from column names only. The server applies them.
+  - A preview is shown first.
+  - An undo snapshot is always taken.
+- **Discard** is available to anyone with Edit. It is logged and undoable.
+- **Drafts use sample data,** generated by OUR fake-data generator from the field types (amended in harness item 6). Real data only meets the new design at Publish.
+- **"AI may see app data":** an admin switch per group, **default OFF**.
+- **When the switch is OFF (privacy mode):**
+  - The model gets only coarse summaries: field type, how many are empty, broad date and number formats. Nothing at all for names or free text.
+  - For migrations, the **creator** matches unexpected values using a dropdown. The model is not involved.
+  - The creator can choose to share example rows with the model. They see a preview first, fake look-alike rows are offered first, the action is logged, and the admin can switch this option off per group.
+  - Error messages are stripped of data values before going to the model.
+- **REJECTED:**
+  - "Code to the data". Astra found leaks: pass/fail can be used as a probing tool, plus row numbers and timing. It goes in the README as a next step.
+  - Zero-knowledge proofs. Our problem is discovering what's wrong, not proving a known claim.
+
+## Decision 4: Versions (LOCKED)
+
+- **Every change that works becomes a version.** Questions, failures and no-op messages don't.
+- **Each version shows** the prompt that made it, who made it and when. Published versions are marked.
+- **Draft vs published:** chat edits change the draft, and Publish promotes it.
+- **Restore** points the draft at the old version, without making a duplicate. A new change on top creates a new version tagged "based on vN".
+- Versions are never deleted or rewritten.
+- **REJECTED:** branch trees, and creating a copy version on restore.
+- **The user asked: should only publishes be versions?** No. The brief requires "each change makes a new version". Publishes are marked as releases with tags in the same list. (LOCKED 2026-12-06)
+- **Version list UI (LOCKED 2026-12-06, after Astra review 8):**
+  - **One list, newest first,** with two small tags: **"Live"** (what the team sees) and **"Draft"** (what the editor is working on).
+  - **One "Restore" button** on any version (the brief's own word). It always restores **the draft only** and never affects the team. Afterwards a single line appears: "Restored v5 to your draft. The team still sees v7."
+  - **No confirmation before restoring,** because every change is already a version and nothing can be lost.
+  - **Publish** is the only thing that changes what the team sees. Rolling back the live app = Restore + Publish.
+  - **Emergency button** (when the published app is crashing): **"Put v5 back live"**. It changes the live version in one step and leaves the draft alone.
+  - **Data-fit check on every Publish:** the old version must safely read today's data, otherwise Publish is blocked with a reason.
+  - **The first time someone restores,** they see once: "Version history saves the app's design, not its data."
+  - Comparison: Figma Make auto-checkpoints every AI change, has restore failures reported on its forum, and has had cases of lost work. No official Claude Design version-history docs were found.
+
+## Decision 5: Edits (LOCKED)
+
+- **The first generation writes the whole file.**
+- **Chat edits are targeted find-and-replace.**
+  - The model reads the whole current file every time and writes only edits.
+  - Each find must match exactly one place.
+  - The edits are applied all at once or not at all.
+  - The model's reply includes a one-line change note.
+- **If an edit doesn't match,** the error goes back and the retry is targeted, never a whole-file rewrite. A full rewrite happens only if the person asks for one.
+- **Compile error:** the model gets the error and one chance to fix it.
+- **Manual code edits:**
+  - Anyone with Edit can make them.
+  - A syntax error **holds the save**: the developer's text is kept and the model offers a small fix.
+  - On save, the model rereads the whole file and reviews the edit. It says nothing if the edit is fine. If something looks wrong, it asks once: fix or leave.
+  - **Fix** means targeted edits wherever needed. **Leave** saves it as is, with the warning logged.
+  - Every manual edit is logged (who, when, which lines) and used as context if problems show up later.
+
+## Publishing and crashes (LOCKED)
+
+- **Publishing a crashing draft is blocked,** but the person can **force publish** after a confirmation prompt. Force publishes are logged.
+- **If a published app crashes:**
+  - The creator gets one message: "Version 7 isn't working for people. Go back to version 5?" with **[Go back]** and **[Ask about it]**.
+  - The builder picks the newest version that fits the current data.
+- **People using the app see plain messages:**
+  - "This app hit a problem. [Creator] has been told."
+  - "This part couldn't load."
+  - "Exchange rates unavailable right now."
+- **The kit contains crashes per section,** so one broken part doesn't blank the whole app.
+- **Outside sites have one standard "unavailable" response.**
+- **[Ask about it]** opens the chat with the error, what changed in that version and the manual edits. Fixes are made in the draft.
+- **Automatic rollback** is a README next step (Astra).
+- **LOCKED (2026-12-06):** the first publish of a new app is one click and private to the creator until they share it. This satisfies "use it straight away".
+
+## Decision 6: Models (LOCKED)
+
+- **Ranking for the model (LOCKED):** UI quality > speed (under or near 30 seconds) > cost.
+- **The harness has to make even a cheap model build good apps** that follow our rules. (LOCKED)
+- **PROPOSED, not done:** a quick test of Gemini Flash on 3 Harmony requests before committing. The user chose to keep going with the harness for now.
+- **The model is switchable with one setting.**
+- **Gemini free tier = floor and our development/testing model** (Gemini Flash). **Claude is preferred** and recommended in the README.
+- **Context keeper: fixed pairs.** Gemini Flash uses **Gemini Flash-Lite**; Claude uses **Claude Haiku 5.5**. REJECTED: freely switchable keepers, Groq, local models.
+- **Gemini free terms:** Google may use the content, human reviewers may read it, and personal information must not be submitted. So the free tier **never sees real patient data**.
+- **Runs on a free-tier Gemini API key;** setting a Claude key switches generation to Claude.
+- **Keys** go in a local `.env` file kept out of Git, and are never pasted into chat.
+- **OPEN:** one model for everything vs a separate fast repair model. An OpenRouter backup is effectively dropped by the fixed-pairs decision.
+
+## Roles and permissions (LOCKED)
+
+- **People and groups come from the company directory.** Groups can be teams or roles. The admin sets everything **per group, never per person**.
+- **Anyone given builder access can create apps.** The creator gets Edit on their own apps.
+- **Per app, two levels:**
+  - **Use:** open the app and enter data.
+  - **Edit:** design, versions, manual code, migrate or discard.
+- **Creators can share their apps with anyone at Harmony.**
+  - The app shows data using the **creator's** access ("owner's credentials").
+  - The share screen lists what data the app shows.
+  - Every share is logged.
+  - The admin can mark a query **"can't be shared outside these groups"**.
+- **Set up front by the admin:** builder access, which queries each group can use, starter sites and packs for everyone, send sites with their keys per group.
+- **The admin is only needed for something new:** a new site, pack, query or send site.
+- **In our build:** a stand-in login, fake people and groups, and a sample database. The README states the assumptions: the directory provides groups at login, and the database provides a read-only account.
+- **README next step:** let team leads approve on the admin's behalf.
+
+## Packs / libraries (LOCKED)
+
+- **Approved by an admin once, then usable in every app.** A starter set is preloaded.
+- **Drafts can use unapproved packs.** The request is sent immediately, and Publish is blocked until approval.
+- **Exact pinned version** plus a fingerprint of the files.
+- **Install scripts never run.** The pack comes from a prebuilt copy or is bundled with scripts off, then stored on the app address.
+- **The approval card shows:** name, publisher, downloads, license, size and any fake-name warning.
+- **Size:** warn over 500 KB, block over 2 MB unless the admin overrides.
+- **If denied,** the model offers to rework the feature without it.
+- **Build now:** import detection, pinning, draft banner, publish check, a simple approve/deny list. The rest goes in the README if time runs out.
+
+## Sales prospect links (LOCKED)
+
+- **One link per prospect,** created from a share panel with a preview of what the prospect sees.
+- **Nothing from team data is ticked by default.**
+- **Unticked data never leaves Harmony.** The builder sends only what is ticked.
+- **Admin-locked data can't be ticked.**
+- **The included data is a frozen copy** taken when the link is created.
+- **The prospect can change numbers,** but nothing saves back.
+- **The rep sees when the link was opened.** Seeing the prospect's inputs is a maybe-later.
+- **Expiry** defaults to 30 days, set by the rep. The link is revocable, and every opening is logged.
+- **The model labels internal fields** so the panel can list them in plain words.
+- **Screenshots can't be prevented,** and we say so.
+- **REJECTED:** guest mode with no data at all.
+
+## Patient-detail fields (LOCKED: keep. Details PROPOSED, awaiting confirmation)
+
+- **Flash labels patient-detail fields when it creates them:** name, date of birth, phone, address, insurance or member ID, medical record number, diagnosis or order details. The label lives in the data shape, for example `patient_name: text [patient detail]`. New fields added later get labelled too.
+- **Effects:**
+  1. Labelled fields can **never** be included in prospect links. They appear greyed out with "Patient details can't be shared outside Harmony".
+  2. The internal share screen shows "This app holds patient details".
+- **In an app with any patient-detail field,** free-text fields (such as Notes) get the label too.
+- No question is asked and no prompts are blocked.
+- **OPEN: what if patient data is genuinely needed in a prospect link?** The user asked whether removing or jumbling names is enough. Claude's analysis: no. Other details (birth date, zip, rare orders, small counts, dates of service, free text) can still identify people, consistent jumbles can be linked, and no-sign-in links spread (forwards, link previews). Five rules are PROPOSED and awaiting the user:
+  1. **LOCKED:** No row-level patient data in prospect links, jumbled or not.
+  2. **LOCKED: no insights from patient data in prospect links.** The user decided this after research.
+     - Comparable vendors (Tennr, Develop Health, Infinitus, Waystar) show prospects only calculators, the prospect's own numbers, published figures and named case studies. Nobody exposes live pooled patient numbers without a login.
+     - Astra found re-identification holes in this kind of sharing.
+     - **Prospect links carry:** calculators, the prospect's own business numbers typed by the rep, Harmony's published figures (60%, 4 min, 3 weeks) and marked sample data.
+     - **Inside Harmony,** patient rows and insights flow freely between staff with access (groups, Use/Edit, admin-locked queries).
+     - The one real outside case, reports to a customer about their own data, needs a customer login. It's a different feature and not built now.
+     - The earlier ideas (count threshold of 11 fixed in code, fixed insight transforms) are dropped.
+  3. **LOCKED:** Look-alike sample data generated by the model is always allowed, clearly marked "Sample data" so it's never mistaken for real numbers.
+  4. **LOCKED:** Labels cover every HIPAA Safe Harbor identifier kind that's realistic for Harmony, plus free text in those apps:
+     - names of patients and relatives
+     - dates tied to a patient (year alone is fine)
+     - location smaller than a state
+     - phone, fax, email
+     - MRN, member IDs, account, order and device numbers
+  5. Sharing with existing customers (their own patients) needs sign-in. README only.
+
+---
+
+## Harness (core of the build)
+
+- **Research done:** 3 research agents, plus the Visual Guide article read in full. Brief saved at `scratchpad/research/harness-brief.md` (temporary). The user said not to weight the Visual Guide above other sources.
+- **The rules prompt has four parts:** job, design rules, hard rules, output format.
+- **The job section must be specific:**
+  - who uses the tools: Harmony staff, mostly non-technical
+  - what kind of tools
+  - what "done" means: works immediately with realistic sample data, everything usable, no placeholders, no buttons that do nothing
+  - build only what was asked
+- **Design rules** come from the **kit and brand set** and are **decided with the UI later**. The user's direction:
+  - one brand set (not fixed screens)
+  - small, versatile parts
+  - minimal, with only the text that's needed
+  - plain words a layman understands, never cryptic
+  - few features that each cover several jobs
+  - understandable without technical help
+
+### Start questions: Flash's first pass (LOCKED principle; parts PROPOSED)
+
+- **Ask only questions that change how the app works or is used.** (LOCKED)
+- **Flash runs the first pass,** not Lite, because Lite isn't smart enough to choose questions. (LOCKED)
+- **Principle:** ask only what is **uncertain and hard to change later**. Guess the rest and show the guesses. At most 3 questions, multiple choice, best guess pre-selected, plain words, always a **"Just build it"** option, shown in one card ("I'll build: …"). (LOCKED)
+- **Things every app needs,** which Flash fills in for every request:
+  1. purpose
+  2. does it keep information
+  3. where its information comes from
+  4. who sees it (Harmony only, or prospects too)
+  5. main outcome
+
+  "Who uses it" was **REJECTED** (all app data is already shared, and access is set through sharing). Patient details: **don't ask, auto-label instead.**
+- **LOCKED (2026-12-06):** the **server**, which is our own code and not AI, writes the first brief by copying the structured fields of Flash's first-pass plan (purpose, source, who sees it, outcome) into the brief template. No extra AI call.
+
+### Memory between edits (LOCKED)
+
+- **The app brief** (purpose, asked for, said no to) lives as a **comment block at the top of the app file.** It follows versions and restore.
+  - This is Claude's own idea, adapted from the AGENTS.md pattern and Anthropic's progress-file harness, and it is untested.
+- **The server owns the brief.**
+  - It's stored with each version, inserted at the top of the file, and re-inserted on every save.
+  - It can only be changed through Lite's updates or the visible **"About this app"** box.
+  - It can't go missing.
+- **What Flash reads, in this order:**
+  1. the whole file (brief + code)
+  2. the data shape (field names, types, allowed values and counts, never values), on every request
+  3. the recent exchanges
+  4. the new request, last
+- **Lite, the context keeper, runs first on every message** and returns a fixed form:
+  - message type: new / repeat / preference / question / undo
+  - which earlier exchanges it repeats, and how many attempts so far
+  - brief changes: add, replace or remove lines in purpose, asked for, said no to
+  - which exchanges Flash should see
+  - a note for Flash
+  - a question to ask the person, if any
+- **The server writes Lite's brief changes into the file.**
+- **The brief holds intent only:** no patient names or values, **no staff names** (version history covers who did what).
+- **Lite keeps the brief tidy as it writes,** replacing and merging same-topic lines, so no separate compaction step is needed.
+  - soft budget of about 1,000 tokens
+  - "said no to" lines are always kept
+  - every version stores its brief, so nothing is truly lost
+- **This is compaction in small parts,** compared with Claude Code and Codex auto-compaction.
+- **Window:** the last 2 exchanges normally. Lite pulls in up to about 5 when the new message repeats earlier attempts. Each exchange includes its change note and a "failed" label where relevant.
+- **Repeat attempts:** on the **3rd** similar attempt, ask one short question instead of trying again.
+  - If the person dismisses the question, **do nothing and wait.** Their next message is read fresh, and the builder doesn't ask again on that topic.
+  - Variations (2–3 options) are shown only when the person asks for them.
+- **If Lite fails** (timeout, limit or broken answer): skip straight to a safe default (brief + last 2 exchanges + data shape + request), with no retry. The skipped message is marked and processed on the next message. (The catch-up part was added by Claude while locking this item; the user didn't object.)
+- **Save rule:**
+  - Preferences and rejections are always saved. A message that only states a preference creates a brief-only version.
+  - Feature asks are saved only when the code change succeeds.
+  - Failed attempts stay in the recent exchanges, labelled "failed".
+  - **Two people saving at once:** a version check rejects the stale save and asks the person to retry.
+  - REJECTED: only recording the asks that Flash's note says it did.
+- **Flash flags brief mismatches** in an optional field. Lite fixes them on the next message, and the person can edit the "About this app" box.
+- **The newest request wins conflicts silently.** REJECTED: confirmation prompts, and messages announcing the override.
+- **Lite's prompt** (agreed it must be strong):
+  - the fixed answer form
+  - a short role ("You keep the memory of one small internal app. You don't write code.")
+  - rules: intent only, newest wins, keep "said no" lines, merge same-topic lines
+  - 8–10 labelled examples
+  - its own test cases: 20–30 labelled message sequences
+
+### Harness pieces: decided one by one (2026-12-06)
+- **Item 1, rules prompt (LOCKED).** The "CLAUDE.md for Gemini": ~100 lines covering who it's for, what "done" means, hard rules and the answer format.
+- **Item 2, kit manual always in the prompt (LOCKED).** Pieces (one line each: purpose, settings, minimum size, shapes), size classes, brand tokens.
+- **Item 3, building blocks (LOCKED).**
+  - General capabilities only, never use-case functions: `app.list` / `save` / `remove`, `app.query`, `app.fetch`, `app.send`, `app.me`, `app.files`.
+  - **Contract** (becomes `docs/BUILDING_BLOCKS.md`):
+    - same shape: async, returns plain data
+    - errors `{code, message}`
+    - checked on the server every call, scoped to the app
+    - limits, an audit log entry with no PHI or keys
+    - a one-line doc plus an example in the kit manual
+    - an allow/deny test
+    - named after a capability, not a use case
+  - **Missing capability:** configuration first (admin approves a connection or adds a query). A genuinely new block is AI-drafted and **engineer-reviewed** (it's a security change); admin configuration can never enable server code. Until then, Flash says "This needs X. Request it?"
+  - **After Astra review 10:**
+    - sends go only to admin-approved **connections with a fixed destination** ("Slack: #ops-alerts"), not whole domains
+    - the server adds credentials and request format
+    - server-enforced confirmation (showing destination + content) for sends containing patient-labelled fields
+    - send quotas and a kill switch
+    - read-only fetch sites stay as approved before
+  - **Claude's suggestions only (the USER decides what's built vs README):** critical-step blocking, no-duplicate retries, staged rollout and rollback.
+- **Item 4, examples (LOCKED, after Astra review 11).**
+  - **Three varied examples, the same every time for now: referral work queue + savings calculator + fax-to-order dashboard** (user, 2026-12-06). Together they cover nearly every piece type and three different structures; the lookup was dropped because it overlaps the queue.
+  - **Wrapped in an `<examples>` block,** each one a request paired with its full answer.
+  - **Instruction above the block, verbatim:** "Examples demonstrate valid JSON, component usage, and minimal visual style. Choose the components, reading order, fields, labels, and logic from the current request. Reuse demonstrated patterns when they fit. Example-specific wording, data, and workflows are not requirements. Prefer the smallest app that fully serves the request."
+  - **Later:** a library of examples, with our code picking the 1–2 most relevant by interaction type.
+  - **The test set checks copying:** leaked wording, unnecessary pieces.
+- **Item 5, output contract (LOCKED).**
+  - **Why:** the answer is read by our code (layout engine, generator, checks, server), so it must always have the same shape. Gemini's structured output (JSON schema) **forces** that shape.
+  - **New app:** `{ plan, pieces[{id, kind, size, label, settings, data, logic}], logic{name: code}, custom[], brief_note{asked_for, said_no_to}, sample_data }`.
+  - **Change:** `{ edits[{find, replace}], note, brief_note }`.
+  - **Small logic** is written inside the JSON. **Custom pieces** come from a separate small call per piece (amended in item 6), because escaping code inside JSON is hard for weaker models.
+  - **The envelope is fixed, the content is free:** any pieces, settings, logic or custom pieces.
+  - The contract is versioned, so new fields or piece kinds don't break older apps.
+- **Item 6, "strict reading" (LOCKED, after Astra review 12).** Replaces the original "tolerant reading".
+  - **Enforced JSON + schema validation.** Detect truncation or refusal, and then ask for a **complete fresh answer**; never stitch partial answers.
+  - **Edits:** exact match first. Whitespace tolerance only within the named piece. Never alter the code text itself. No "closest match".
+  - **Any ambiguity → fail and retry** within the same time budget: broken JSON, schema violation, unclear truncation, overlapping edits, more than one match, missing IDs.
+  - **Custom-piece code comes from a SEPARATE small call** per piece, labelled with its ID ("write the code for piece X"). Item 5 is amended: there is no code block outside the JSON.
+  - **Sample data comes from OUR fake-data generator** (Faker-style, fixed seed), driven by the field types and hints in Flash's plan. Patient fields use clearly fictional names. This replaces "model-generated sample data" (Decision 3), so real-looking PHI can't appear.
+- **Item 7, edits (LOCKED, user agreed with Claude's take on Astra review 13).**
+  - **Pieces and layout** change through structured operations. Our code applies them and the layout engine re-places everything, keeping hand arrangements.
+  - **Logic and custom pieces** change through exact find-and-replace within that function or piece.
+  - Everything applies atomically.
+  - **Guards in the build:**
+    1. every change becomes a trial version, checked before saving
+    2. piece names validated, never guessed
+    3. **permanent field IDs** (renaming a label never touches data)
+    4. refuse to remove something others depend on (each piece lists what it uses)
+    5. impossible moves refused with a reason
+    6. contradictory operations rejected
+  - **Already covered, no new work:** duplicate submit (send disabled while busy), stale retries (draft version check), migrations (migrate/discard flow), whole-app checks (compile + crash check + test set).
+  - **Operations now:** add, remove, update, move, resize. **Agreed for later:** connect/disconnect, lock in place, reorder, rename logic.
+- **Item 8, automatic fixes without AI (LOCKED, after Astra review 14; simpler than first proposed).**
+  - A small **reviewed alias list**, used only for exact entries with no conflict and a fix that passes validation:
+    - piece setting names and capitalisation (`colums` → `columns`, "Large" → "large")
+    - brand-token aliases with the same meaning (`accent-color` → `accent`)
+    - icon aliases for the same symbol
+  - **No fuzzy matching.** No "closest icon". **Building-block names are never auto-fixed** (e.g. `app.get` → `app.list` changes behaviour); those go to AI repair, where similar names are offered only as suggestions in the repair message.
+  - Every fix is logged (location, before/after, rule), with a compact summary for developers; end users are never interrupted.
+  - Start with a handful of aliases and add only when the test set shows a recurring slip.
+- **Item 9, hard-rule checks (LOCKED, after Astra review 15).** A small lint gate on the syntax tree, for clear, early, actionable feedback. NOT the security wall; that remains the sealed frame + bridge + server, proven by attack tests.
+  - **Checks:**
+    - approved imports and pieces only (also enforced at build time, no dynamic imports)
+    - no localStorage/sessionStorage
+    - no window.parent/top in generated code (our bridge code is exempt)
+    - no dangerouslySetInnerHTML
+    - no eval / new Function
+    - a basic direct-network check (fetch / XHR / WebSocket)
+  - Don't chase obfuscated spellings.
+  - **Brand:** custom pieces get **token-only styling helpers** (the easy path is the correct one) instead of policing hex colours.
+  - **On failure:** not saved as a runnable version; goes to AI repair with a how-to-fix message. Repairs are capped.
+  - "Data only via app.*" is enforced by the bridge and server, not by this check.
+  - Security testing must cover CSP beyond connect-src (images, scripts, forms) and the frame navigating itself.
+- **Item 10, generator + compile (LOCKED, after Astra review 16).**
+  - **Generator:** deterministic template code, no AI. It turns layout + pieces + logic + custom pieces into one React file per version.
+  - **Compile:** esbuild. Both the generated file and the compiled JS are stored with the version.
+  - **Manual edits apply to the SOURCES:**
+    - logic functions and custom pieces as code
+    - piece settings as settings/JSON
+    - layout on the dot grid
+  - **The generated file is read-only** (view or export). No "eject" mode and no re-import of edited exported code. Developers needing more use custom pieces, or export a standalone project.
+  - **Old versions keep their stored code;** restore uses the stored files. A generator upgrade applied to an app explicitly creates a NEW version, with a preview.
+  - **Custom pieces can import each other by stable name.** Missing imports are reported clearly; circular imports are rejected.
+  - **Determinism:** IDs persisted once, fixed ordering, no timestamps or randomness in output. Generator, compiler and dependency versions are recorded per build.
+  - **Manual-edit rules stay:**
+    - a syntax error blocks the save but keeps the draft text
+    - the AI review only advises ("fix or leave", showing the proposed change) and never silently rewrites
+    - edits are logged
+- **Item 11, layout engine (IN PROGRESS, 2026-12-06):**
+  - **Overflow by piece kind (LOCKED):**
+    - tables, lists, timelines and card lists scroll inside (sticky header, paging when huge)
+    - charts and numbers never grow
+    - text grows to a maximum, then "show more"
+    - heights grow in WHOLE grid rows, so edges stay on the dots
+  - **Forms get FlexiEle-style composite treatment, never an inner scroll (LOCKED, user; Astra rounds 17a/b).** The model picks the shape in its plan:
+    - **steps** = creating something new where later answers need earlier ones settled (like FlexiEle's Sequential Form)
+    - **tabs** = editing an existing record with independent parts; per-tab save if truly independent, otherwise one record save (like Tab Form)
+    - otherwise **one page with titled sections** (~8–12 fields each); the page scrolls
+    - ordered-but-compare-together inputs (pricing) stay on one page
+    - field counts only trigger a soft suggestion; the person can switch shape anytime, keeping data and save rules
+  - **Form rules:**
+    - save draft vs complete (complete checks every section, step and tab)
+    - per-step validation plus cross-step checks; errors link to fields; changed earlier answers flag later steps
+    - a growing form pushes pieces below down by whole rows
+    - visible autosave status with conflict protection
+  - **Tabs: in the build now (user decision).**
+  - **Work queue pattern in the kit (LOCKED, Astra rounds 18a/b):** two panes (list left, detail right), each with its own scroll. The list takes the remaining screen height with a sticky header; long notes show in the detail pane. On narrow screens: list → detail with Back, keeping position and selection. Square cells govern placement and widths only.
+  - **"Fix a number myself": edit scope rules (LOCKED):**
+    - saved fields (status, owner, notes) → edit in place, saves data instantly (no app version), logged, validated, visible failures, undo
+    - app defaults (price per seat) → app settings; creates a version
+    - saved scenario override (one prospect's pricing) → stored as data for that customer, no version
+    - temporary override (trying numbers on a call) → discarded unless saved; overridden values marked, with "Reset to default"
+    - computed results → not editable; a click explains the calculation
+    - live DB values → read-only, showing source and last refresh (writeback is a separate explicit mode, not decided)
+  - **Draw-area gesture: BUILD NOW (user decision)**, with Astra's refinements: "Draw new position" action, generous snapping, size shown, worded hints, swap offer for a single blocker, Escape/undo, click-two-corners and keyboard alternatives, multi-select move, ~0.2 s interruptible animation respecting reduce motion. Normal drag-move and resize handles exist too.
+  - **Content-aware sizing (LOCKED, Astra review 19 + follow-up):**
+    - heights grow in FINEST grid steps (quarter of a square, the owner's own split rule); saved heights act as minimums, so text wrapping on narrower laptops auto-grows them
+    - visible dots and widths stay square; the canvas width is capped and centred (a proportional layout)
+    - all positions come from one shared unit, rounded only when drawn
+  - **Per-kind limits (LOCKED, starting values the test set tunes):**
+    - tables and lists: max min(visible screen, ~640 px), rows 40–48 px (~10–14 visible), search and filters outside the scroll; export and print include ALL matching rows
+    - notes: 4–6 lines, then "show more" / a reading view
+    - charts: fixed ~240–360 px with "enlarge"; number tiles ~96–144 px
+    - detail views: tabs for distinct parts, with status and main actions always visible
+    - sections: limit visible pieces or paginate
+    - work queue: fills the screen
+    - two tables: separate searches, no nested scrollbars
+    - avoid table → tab → step nesting (otherwise keep filters and scroll position)
+    - empty states: one line plus one useful action
+  - **Dots and fine placement (LOCKED, user + Astra review 20):**
+    - by default only the MAIN dots are shown and snapped to
+    - **"Fit here":** when the pointer pauses over a gap that only fits with finer placement (piece at its current size), a ghost of the piece appears with a "Fit here" label AND only that gap's finer snap dots, for that piece only. Drop to accept (the piece highlights, the fine dots fade); move away to cancel. Never silently changes snapping, never reveals dots elsewhere, never shrinks content, never pulls pieces into nearby gaps.
+    - ⌥/Alt held OR a persistent "Fine placement" toggle → finer dots and snapping wherever you drag
+    - keyboard placement with the same precision
+    - content height growth uses fine steps silently, with no dots
+  - **Sections (LOCKED, Astra review 21):**
+    - **Create:** select pieces, then "Make section". The section is the bounding rectangle; it asks before including an unselected piece inside it. Optional title; one level only.
+    - **Move:** the whole section moves with its arrangement kept, under the normal drop rules.
+    - **Shrink:** pieces reflow in reading order, never below their minimum size (the edge stops with a hint). The narrow layout is an ADAPTATION, and widening restores the original arrangement.
+    - **Reading order** is shown and editable.
+    - **A resize that makes the section taller** shows a preview: auto-placed pieces below shift down; a hand-placed blocker stops the resize with a hint.
+    - **Grow:** spare width goes to tables first; text keeps a readable line length.
+    - **Piece identity is stable** (answers, validation, connections, logic survive group, move and ungroup).
+    - **A section can become a step or tab,** with explicit rules for order, required fields and hidden errors.
+    - **Collapse** never disables validation; errors expand it and show a summary.
+    - **AI edits to a section** are previewed, scoped to it, and undoable.
+    - **Add/remove a piece** by dragging it in or out. Ungrouping uses the normal placement rules ("Fit here" if needed).
+    - **Empty section (LOCKED, user's idea + Astra review 24):** it shows as a dotted outline. Drags and drops (including the drop that emptied it) never remove it. It disappears on the next SEPARATE click outside it after the drag ends, or when switching step/tab. Dropping a piece back in keeps it. After removal: "Empty section removed. Undo" (restores it in place).
+  - **Alignment and spacing (LOCKED, Astra review 22):**
+    - **Align:** to a shared grid edge or centre (nearest valid dot with a preview); overlaps are blocked, never pushed.
+    - **Equal widths:** match the widest selected piece, never below a minimum; explains if it doesn't fit.
+    - **Distribute:** outer pieces fixed, gaps shared out (may differ by one step: "even-looking"); disabled without room.
+    - **Spacing presets** (tight / normal / roomy) = gutters between grid tracks, NOT empty cells (intentional empty cells stay), with a preview.
+    - **Featured:** align left, equal widths, even spacing; the rest are secondary.
+    - **"Tidy up":** an optional preview plus one-step undo; never silently rearranges hand-placed pieces.
+  - **Templates: NOT built (LOCKED, user + Astra review 23).** Replaced by:
+    - **built-in empty, loading and error states** in every data piece, each with a sensible next action
+    - **the work queue as a bundled pattern** (list + detail + actions)
+    - **a few structural checks** that flag missing essentials (a calculator without inputs or a result, a lookup without a no-match state), which go to the repair loop
+    - Add targeted fixes only if the test set shows a recurring structural failure.
+  - **Sticky and full-height (LOCKED):**
+    - sticky action, filter and summary bars (few pieces only; never covering fields)
+    - "fill remaining height" for ONE main piece per screen
+    - one scroll owner per area, with no nested scrollbars
+    - (sticky table headers and full-height queue panes were already decided)
+  - **Adding a piece at the top (LOCKED):** auto-placed pieces shift down immediately, with Undo, no preview. Previews only for full rearrangements.
+  - **Item 11 is COMPLETE.**
+  - **Still open (historical):** which versatility features (content-aware sizing, sections, alignment and spacing, templates, tabs/screens, sticky/full-height); top-insert preview vs undo only.
+- **Items 12–15 RE-CONFIRMED with grid fixes (LOCKED, Astra review 25):**
+  - **12 crash check:**
+    - validate layout, piece references and logic links before the preview
+    - the frame quietly test-opens EVERY tab, step and conditional section in an isolated test state (no submits, no live calls) and reports what couldn't be checked
+    - "ready" only after the visible pieces finish loading
+    - catch drawing, event-handler, container and async failures; repair context includes piece ID, section/tab/step, error and triggering action
+    - a failed piece keeps its footprint
+  - **13 repair loop:**
+    - repairs are made against the full saved revision and **preserve hand arrangement** unless the change requires moving things
+    - the whole revision is validated before committing
+    - an edit during a repair wins (the stale repair is rejected)
+    - a new app's failure message: "Couldn't build this. Your request is kept. [Try again] [Adjust]"
+    - timeouts never count as success
+  - **14 start questions:** ask about form shape only when it changes workflow, validation or saved progress; otherwise default (switchable).
+  - **15 context keeper:**
+    - hand layout edits are recorded directly into context
+    - the current structured app state is authoritative over chat
+    - the fallback keeps refusals and manual edits
+- **Item 16, test set (LOCKED, Astra review 26).**
+  - **Requests:** 15 realistic + all 8 tricky requests, from `~/Downloads/Harmony-TestSet-Research.md`. The 15: #1★ go-live tracker, #15★ pricing calculator, #25★ one-number dashboard, #3 portal logins, #4 fax setup checklist, #6 flagged-referrals queue, #8 needs-PA lookup, #9 staffing calculator, #10 PA board, #11 customer health, #12 QBR one-pager, #16 hours-saved calculator (prospect link), #19 questionnaire answer bank, #20 BAA tracker, #23 AI spend / cost per referral.
+  - **Expected outcomes for the tricky cases are written BEFORE running** (a question back, a safe alternative or a refusal can be correct).
+  - **Runs:** 2 per request, each fresh, then its follow-up edit, checking the edit preserved earlier requirements.
+  - **HEADLINE metrics: first-try success (zero repairs) and time to a working app.** Success after repairs is reported separately.
+  - **Also recorded:** task/data correctness, edit regressions, repair count, timeouts/crashes, visual score, AI calls and tokens, time (queue time separate), tricky-case correctness, both-runs-pass counts, median and worst-case latency.
+  - **UI judging:** Claude scores screenshots against a rubric built from the user's design philosophy (minimal, plain words, few versatile pieces, clear focus, tidy, on-brand, fits the task, no-AI-slop deductions), at fixed viewports including tabs/steps. First calibrated with the user on 5–6 apps; the user spot-checks afterwards; disagreements reported. Claude is a different model family from the builder's Gemini.
+  - **The synthetic DB must model** customers, referrals, orders and prior auths (about half the requests need company data).
+  - **Free tier:** check the real per-project limits in AI Studio. Worst case is about 276 Flash calls plus Lite calls; queue under the per-minute ceilings, back off on 429s, keep dev headroom.
+  - **Credibility:** freeze prompts, checks, rubric, versions and data seeds before running; save outputs, screenshots and failure logs; publish EVERY run, including failures and rate-limited ones.
+- **A, progress (LOCKED):** step-by-step text of the REAL stages in the bar ("Planning the screen… Building the table… Checking it opens…"), with the budget arc. No live streaming of pieces.
+- **C, prompt caching (LOCKED):** the unchanging part (rules, kit, examples) is kept byte-identical and FIRST in every request, so the provider caches it (cheaper and faster).
+- **B, prompt per model (LOCKED, Astra review 27):** one shared core (JSON contract, piece rules, quality bar) plus a small Gemini add-on containing ONLY reminders/examples that fix MEASURED Gemini failures; additions that don't help are removed.
+- **D, thinking (LOCKED, after Astra's revision in review 28):**
+  - **Starting levels:** plan = MEDIUM (it settles structure, piece choices, formulas and states so assembly never invents them); logic and custom pieces = MEDIUM; structured assembly = LOW; context keeper = off/minimal. Pin exact model versions.
+  - **Verification:** compare (1) LOW everywhere vs (2) this split on OUR test set (23 requests × 2 runs each). Pick the one with more first-try successes within 30 s; check the free-tier quota first. (Astra's 200 × 3 suggestion doesn't fit free-tier limits.)
+  - **The 30 s rule:** generating the start questions counts, the clock PAUSES while the person answers, and total time is also recorded. Progress text helps perceived waiting but doesn't count as delivery; a timeout is a miss.
+- **E, provider busy or down (LOCKED):** wait briefly and retry once or twice within the time budget. If a Claude key is set, switch to Claude; otherwise show "The AI is busy. Try again in a minute" and keep the request.
+- **F, AI-call logging (LOCKED):** record every AI call's duration, tokens and approximate cost, NEVER content or patient data. This feeds the test set, the 30 s target, cost per app and an LLM-spend view.
+- **G, call cap (LOCKED, Astra review 29):** a cap plus the time budget.
+  - **Limits:** new app ≤ 10 AI calls (plan + build + up to 3 custom pieces + 2 repairs + 1 Lite = 8, plus 2 spare for retry/fallback); change ≤ 8.
+  - **Every provider attempt counts,** including failures, retries and the Claude fallback, and fallback never resets the budgets.
+  - **Big apps build in stages:** progress is saved and the person is offered "Continue: build the next 3 pieces", reusing finished pieces.
+  - Never save unchecked work when a limit runs out. A separate project-wide rate limit protects the shared quota.
+- **H, prompt hygiene (LOCKED):**
+  - fixed platform rules in the SYSTEM role
+  - the person's text in the USER role, framed as app requirements that may never change platform rules
+  - app, site and saved-data content, Lite's brief, manual-edit comments and app error messages go in escaped, source-labelled JSON fields marked untrusted (tool-result blocks where supported); no raw closing-tag delimiters
+  - quoting never upgrades authority
+  - the sandbox, server and checks remain the real enforcement
+- **I-1, screenshot review by a second AI (LOCKED): not now.** Run the test set without it. If visual scores are low (the average falls below "good" on the rubric, or the same visual problems recur), add it as a targeted step for NEW apps only.
+- **I-2, logic checks (LOCKED, user + Astra review 30):**
+  - **Simple automatic checks** before the person sees the app: run every logic function on sample data and boundary inputs (zero, large, empty); flag exceptions, NaN, Infinity, undefined and wrong types; flag negatives or empties only where the business rules forbid them; failures go to repair.
+  - **The PLAN writes 2–3 expected examples per formula BEFORE code generation,** from the requirements (a normal case, a zero case, both sides of a threshold), as executable assertions with a rounding tolerance, kept fixed during repair.
+  - No separate AI verifier. Ambiguous rules are asked about, not guessed.
+- **HARNESS COMPLETE (2026-12-06).** Next: stack → brand set and kit look → sample database → leftovers (embeds, DB writeback, the $50 README wording) → scope sort → setup → build. (examples, output contract, tolerant reading, find-and-replace, automatic fixes, hard-rule checks, compile + generator, layout engine, crash check, repair loop, start questions, context keeper, test set, plus the "simple" and "skip" groups).
+
+### Harness pieces list (original proposal, being replaced item by item above)
+
+- **Include:**
+  - short rules prompt (~100 lines)
+  - kit manual always in the prompt
+  - data channel described as typed functions
+  - 2–3 Harmony example apps
+  - output contract
+  - tolerant reading of output
+  - find-and-replace edits
+  - automatic code fixes without AI (icons, imports)
+  - hard-rule checks
+  - server compile
+  - crash check in the preview (ready signal + caught errors)
+  - repair loop with at most 2 AI attempts, long errors trimmed
+  - small test set (10–15 requests)
+- **Simple version:**
+  - one prompt plus an extra Gemini block
+  - progress steps shown while generating
+- **Skip, mention in the README:**
+  - hidden server browser for every version
+  - vision-model screenshot review
+  - loading docs by request type
+  - automatically checking calculator logic
+  - memory files, helper agents, plan mode, summarising old turns
+
+### Harness answers (LOCKED 2026-12-06)
+
+- **Patient names typed into a prompt on a free model:** **warn before sending.** "This looks like it contains patient names; the free AI shouldn't see them. Remove them, or use made-up names?" The person can edit or send anyway.
+- **Repairs are done by the same main model** (Gemini Flash, or Claude). No separate repair model.
+- **Brief lines edited by hand** in "About this app" are **treated like any other line.** Lite can update them, and the newest request wins.
+
+- **"Fail" means** one of these, caught before a version is saved:
+  1. doesn't compile
+  2. breaks a hard rule
+  3. a find-and-replace edit doesn't match
+  4. crashes when opened in the preview
+
+  "Works but isn't what they wanted" is not a fail. Repeat-attempt rules handle that.
+- **Repair policy:** automatic code fixes first (no AI), then **at most 2 AI repairs**, by the same model, each given the exact error. Then **stop**.
+  - The person sees: "We couldn't apply this change. Your previous version is unchanged. [Try again] [Adjust request]".
+  - **[Try again]** runs a clean fresh attempt, and only when the person chooses it (Astra review 7).
+  - Hard rules are checked identically on every attempt.
+  - Measure how often "Try again" rescues a change.
+- **Time budget** (Astra and GPT-6.1-sol agreed independently): **30 s total for a new app, 15 s for an edit.**
+  - The clock starts when the person presses send and counts every stage.
+  - A repair starts only if it can finish in the time left.
+  - At the deadline, the work is cancelled and the person sees "Try again / Adjust request".
+- **Fixed in one settings file in the code, per model:** Gemini Flash 30 s / 15 s / 2 repairs; Claude tuned after testing. No admin setting, and the model doesn't decide. Listed in the README.
+- **A failure only ever affects one change.**
+  - Published apps keep running without AI.
+  - Manual edits still compile and are checked. Only the AI review is skipped while the model is down.
+  - A Claude key can be used as a fallback.
+  - The free daily limit resets at midnight Pacific.
+
+- **Check strictness (LOCKED 2026-12-06):** predictable mistakes (icon names, import paths) are fixed silently by code. Hard rules (unapproved pack, internet call) are blocked and sent to the repair loop. Style issues only warn.
+
+- **Crash check location (LOCKED 2026-12-06):** instant deterministic checks on the server (compile, rules), then the crash check in **the person's own preview**: the sealed frame reports a ready signal or a caught error. No hidden server browser; that's used only for our test set.
+
+### OPEN harness questions
+
+- None of the core questions remain. Still to confirm: the PROPOSED items, and the harness pieces list.
+
+---
+
+## UI (prototype built 2026-12-06, awaiting the user's review)
+
+- **User's brief:**
+  - A chat bar in the middle of an empty screen. On send, it shrinks from both sides into a blob, drops to the bottom and opens again, leaving space for the app and its iterations.
+  - A left dock with macOS-style magnification (like the Thomso app).
+  - Use the ring/knob element (SafeAI, 2D portfolio).
+  - Minimal but highly functional. Few elements, each doing several jobs.
+  - Generated dashboards can be rearranged by drag and drop, and generated apps follow the same minimal philosophy.
+  - Five directions with the same layout: one in ApplyFlow's style, one black, the others more agentic.
+  - The user will do the exact element design.
+- **Built:** `~/repos/harmony-builder-ui/`. README, PLAN, screenshots and a gallery are in `shots/index.html`.
+- **Element map (PROPOSED):**
+  - **bar:** input, start questions, progress plus time-budget arc, failure state, patient-name warning, last 2 exchanges as captions
+  - **ring:** versions with Live/Draft tags, scrub to preview, Restore (draft only), Publish with checks, crash state
+  - **dock:** My apps, About, Data, Code, Share (Team / Prospect link), Connections, Settings
+  - **canvas:** sealed preview, version label, Arrange mode
+  - **one toast line**
+- **Direction chosen (LOCKED 2026-12-06): 3, Smoked glass.** The user also likes 5, Schematic (we may borrow its connector lines). The five options were:
+  1. ApplyFlow
+  2. Obsidian (black)
+  3. Smoked glass
+  4. Console (hardware, dot-matrix)
+  5. Schematic (drafting grid, wires)
+- **Conversation around the bar (LOCKED 2026-12-06, after Astra review 9 and the user's corrections):**
+  - **One caption line** above the bar shows the latest exchange.
+  - **AI answers and questions open as a card** above the bar, floating over the preview. The preview never resizes automatically.
+  - **The card is capped at 240 px or 30% of the screen** and scrolls inside. It shows the last 3 exchanges.
+  - **Hovering the caption line** opens the card temporarily (peek); it closes when the pointer leaves, including onto the app. The app frame reports pointer movement to the builder.
+  - **Clicking the line** keeps it open until you click anywhere else, including inside the app. New answers open it in the same kept-open state.
+  - **Question cards** close when an option is picked. Answers can carry an action, e.g. "Fix it in my draft".
+  - **"More room" toggle** (click only) shortens the preview for a longer back-and-forth.
+  - **History button** in the bar opens the full conversation as a sheet, with version tags you can click to jump to that version.
+  - **Answers point at the app:** the preview scrolls to and highlights the part an answer is about (Astra's option E).
+  - **Questions never create versions** (fixed a prototype bug: "Why did v1 break?" had made a version).
+  - Hover is fine here: the builder is desktop-first; only the generated apps need to work on phones.
+- **Arranging a dashboard by hand creates a version** ("Rearranged by hand") that keeps the tile order.
+- **Harness note:** the design rules in the generation prompt must carry the same philosophy: minimal, plain words, few versatile parts, dashboards that can be arranged.
+
+## ADOPTED 2026-12-06: every app on a dot grid (amends Decision 1)
+**The user: "of course adopt now".** Build the core first:
+- **Core:** layout data + kit pieces, the layout engine, arrange mode with move and resize on the dot grid, custom pieces.
+- **Polish later:** shape switching, the dot-area drag gesture with the squeeze animation, finer grid splits, richer connections.
+
+**Context:** Harmony's own site shows a similar pattern in its agent builder, "Or build your own agent… described in plain English".
+- It's a linear list of blocks (Document AI, Browser AI, Voice AI, Condition, Delay) with a "Drop block here" slot.
+- It has "Live", "Test run" and "Deploy" buttons.
+- Theirs is a step sequence; ours is a 2D screen layout. Same mental model: plain English, drop blocks, test, go live.
+
+The record below is the original discussion.
+
+- **The user's idea:** a greyed-out dot grid under every app.
+  - Any app's layout can be arranged by hand, not just dashboards.
+  - Pieces can change shape (box → circle).
+  - Gesture: pick a piece, select an area with the dots, and the piece animates and squeezes into it in real time.
+  - "Even our own app's interface" could work this way.
+- **What the discussion settled (pending the user's go-ahead):**
+  - **App = layout data + pieces.** This changes Decision 1 from "one free React file".
+    - Layout: which piece, which cells, which shape.
+    - Pieces: about 10 kit kinds (table, list, detail view, number, chart, inputs, result, search/filter, checklist, text), plus timeline and card list (from FlexiEle).
+    - **Custom pieces:** free React written by Gemini inside a cell, using brand tokens and kit primitives only. An automatic check rejects raw colours and fonts. Each must adapt to its cell size (container queries) and declare its minimum size and shapes.
+    - Plus **connections** (selection feeds another piece), **screens** (several layouts), and **visibility rules**.
+  - **Code generation:** a deterministic generator written by us turns layout + pieces into React each version. The AI only writes piece logic. Moving pieces changes data only.
+  - **Grid:**
+    - Square cells.
+    - For "between the lines", every square splits evenly into 4, at most twice (12 → 24 → 48 columns).
+    - Positions are stored in the finest unit, so nothing moves when the density changes.
+    - Never resize individual cells.
+    - OPEN: does the split happen automatically while dragging, or with a control?
+  - **Rules adopted from FlexiEle's composite pages:**
+    - no push-layout: an occupied area rejects the drop with a hint
+    - undo per gesture (stack of about 50)
+    - broken layouts allowed while editing, save blocked
+    - plain-language names
+    - keyboard drag and drop
+    - connections are UX, never security
+    - a "hidden by permission" placeholder
+    - per-piece responsive rules
+  - **Gemini Flash outputs pieces in reading order with size classes** (small / medium / large / full). **Our layout engine** packs them onto the grid. Layout requests made in chat are relative ("move X beside Y"), and the engine computes the cells. Reason: models are weak at 2D coordinates.
+  - **Shapes per piece type:** circle only for compact pieces (number, ring, status, avatar, knob, single action).
+  - Borrow ideas only, never FlexiEle code (employer IP).
+- **OPEN:**
+  - Who can rearrange: Edit only, or anyone as a personal layout?
+  - Is the builder's own interface rearrangeable now or later?
+
+## Stack (LOCKED 2026-12-06, Astra review 31)
+- **Languages and frameworks:** TypeScript everywhere; Node server with **Express** (Claude's suggestion, the user said continue); React client via **Vite**. One npm package with `client/`, `server/` and `shared/`; no monorepo tooling. Run with `tsx`; `tsc --noEmit`; separate browser and server tsconfigs; ESM; pinned Node and dependencies.
+- **SQLite via `better-sqlite3`, plain parameterised SQL + numbered migration files** (Claude's suggestion).
+  - foreign keys ON, WAL, a busy timeout, short transactions
+  - autosave debounced, saves queued per app, stale revision numbers rejected
+  - layouts and settings in JSON columns validated with **Zod** (with a schema version); ownership, groups, status and revisions as ordinary columns
+  - published versions immutable
+- **One server process with two listeners** (builder on localhost, apps on 127.0.0.1) and separate routers and headers. Opaque-origin postMessage needs source and session checks.
+- **Tests:** Vitest (generation, permissions, revision conflicts), Playwright (iframe isolation attack tests plus one end-to-end flow), and a **deterministic offline model fixture**, so tests don't use Gemini quota.
+- **README honesty:** this demonstrates a HIPAA-minded architecture, not HIPAA readiness.
+- **Live round:** the 45-min call includes extending the app LIVE with a coding agent, so the code must stay easy for agents and the user to change.
+- The user: "we can build it" (the full feature list); no time-based cuts unless the user decides.
+
+## Brand set (direction LOCKED 2026-12-06; exact element design = the user's)
+- **Generated apps use HARMONY'S OWN brand** (colours, fonts, logo style from useharmony.ai).
+- **Builder and apps stay SEPARATE:** the builder = Smoked glass (the direction chosen for the builder UI); apps = Harmony brand.
+- **Apps: light first, dark later** (via tokens).
+
+## Sample company database (LOCKED 2026-12-06; research: ~/Downloads/Harmony-Sample-Database-Research.md, Codex GPT-6.1-sol web research)
+- **Purpose:** only what the test set (15 + 8) needs, made "a little more realistic". Most test tools use typed-in app data; company data is needed by #6 flagged referrals, #10 PA board, #11 customer health, #12 QBR, #23 AI spend, #25 autonomy dashboard, and the live-fax-count tricky case.
+- **11 tables:**
+  - customers (vertical: DME/HME or infusion; renewal date; owner)
+  - customer_sites (billing system: Brightree / NikoHealth / Bonafide)
+  - payers
+  - patients (FAKE)
+  - referrals (payer, member ID, items with real HCPCS/J-codes, intake state)
+  - documents (type, signature state)
+  - orders (draft → on hold → ready → scheduled → delivered → closed / cancelled)
+  - exceptions (reason, severity, owner, opened/resolved)
+  - prior_auths (status, auth number, submitted/decision, valid from/to, units, denial reason)
+  - agent_runs (automated vs human-touched, minutes)
+  - ai_usage (tokens, cost)
+- **Queries:** flagged referrals today · PA board · PA expiring soon · customer health · QBR one-pager · AI cost per referral · autonomy rate by customer and week (orders created with zero human actions ÷ orders created) · faxes received today.
+- **Realism rules:**
+  - weekday and morning peaks, quiet weekends, holiday dips
+  - per-vertical payer mix and items (DME: CPAP E0601, wheelchair K0001, oxygen E1390; infusion: J1569, J1745, J1756)
+  - complexity correlates with exceptions, human minutes and AI cost
+  - Medicare-style PA timing (~7 days, expedited 2; validity by item type; partial approvals and denials)
+  - research status mixes (~45% order created, 15% review…)
+  - customers differ (one large, a couple struggling with a renewal near, one mid-go-live)
+- **Sizes:** NORMAL = 8 customers, ~18 sites, ~5,000 referrals over 120 days. STRESS = ~25,000 referrals plus extremes (very long notes, one dominant customer, zero-referral days, exception spikes, PAs expiring today). One setting switches between them.
+- **Generator:** Faker with a fixed seed (20261206), a fixed clock (2026-12-06T12:00Z), deterministic IDs, pinned versions. No Synthea.
+- **Patients: obviously fake** ("DEMO …" names, `SYN-` IDs, `example.invalid` emails, `synthetic=true`) **plus hidden CANARY tags** (unique per record in name, member ID and notes) **for leak testing:** after runs, scan AI prompts, logs, prospect links, outbound requests from the sealed frame, exports and error messages for canaries; any hit is a proven leak with its exact path. Never real data (no BAA; the free tier may be read by humans; the repo is shared).
+
+## Leftovers (LOCKED 2026-12-06)
+- **Embeds: admin-approved embed sources only** (approved once, like sites); everything else is blocked. **Never in apps holding patient-detail fields.** Embeds bypass our proxy, so they're listed in the security notes.
+- **Live DB write-back: NOW, via admin-defined approved ACTIONS** (e.g. "mark referral reviewed").
+  - Apps can only call those named actions through the building blocks.
+  - Each is server-checked, scoped, confirmed (for sensitive ones) and logged, following the same contract as `app.send` connections.
+  - **A new action = an engineer-reviewed block.**
+  - The sample DB gets 1–2 example write actions.
+- **The $50 line in the README: BOTH readings.**
+  - It was treated as an app the builder makes (test-set #23, AI spend per customer).
+  - AND the builder's own measured cost per app and the projected monthly cost for 20 people are reported (from AI-call logging).
+
+## Scope (LOCKED 2026-12-06)
+- **The user: "whatever we decided on gets built."** Every decision in this file is in the build; nothing is cut for time.
+
+## Name (LOCKED 2026-12-06)
+- **The builder is called AMPHION** (from Greek myth: his lyre made the stones build the walls of Thebes by themselves; music arranging pieces into a building). Repo: `amphion`. Apps are just called "apps" (opella skipped).
+
+## Process
+
+- **Codex reviews** (all `codex exec`, read-only). **Each is a Codex session to include in `sessions/`:**
+  - `gpt-6-astra`: isolation, rollback, data privacy, brief fixes, patient-data insights, repair policy, time budget, versions UI
+  - `gpt-6.1-sol`: time budget
+- **Sessions to submit:**
+  - this Claude Code session (it started in the home folder and contains the personal memory index and email address; it must stay unedited)
+  - the Codex research session that wrote the handoff, plus its agent logs
+  - the 4 Astra Codex sessions
+  - all build sessions
+- **How the build is split between Claude and Codex:** the user decides. Usage limits are not a concern Claude should raise.
+- **The user expects Claude to carry the implementation** once the harness, stack and UI are decided.
+- **README must explain:**
+  - which team requests we chose and why
+  - the Requirement 2 boundary (live numbers come through fixed admin queries, never the builder's own data)
+  - assumptions: directory groups, read-only database account
+  - next steps: auto-rollback, code-to-data, team-lead approvals, prospect inputs, variations, embeds
+  - the $50 line (wording OPEN)
+
+## Still to decide overall
+
+1. The open harness questions above.
+2. The tech stack.
+3. The UI: kit and brand set.
+4. The scope sort: build now / simple version / README only.
+5. Confirm the PROPOSED items above.
