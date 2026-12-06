@@ -8,6 +8,9 @@ type Defaults = Readonly<Record<SizeClass | 'min', readonly [number, number]>>;
 // Heights are MINIMUMS set at or under typical natural content height: the renderer measures each
 // piece's natural height and grows it, so a default above the content would only add a dead bottom.
 const rows: Defaults = {
+  small: [4, 2], medium: [6, 2], large: [8, 2], full: [12, 2], min: [4, 1.5],
+};
+const table: Defaults = {
   small: [4, 3], medium: [6, 3], large: [8, 3], full: [12, 3], min: [4, 2],
 };
 const general: Defaults = {
@@ -18,7 +21,7 @@ const general: Defaults = {
 export const PIECE_DEFAULTS: Readonly<Record<PieceKind, Defaults>> = {
   number: { small: [3, 1], medium: [4, 1], large: [6, 1], full: [12, 1], min: [2, 1] },
   chart: { small: [4, 2.5], medium: [6, 2.5], large: [8, 2.5], full: [12, 2.5], min: [4, 2.5] },
-  table: rows, list: rows, timeline: rows, cardlist: rows,
+  table, list: rows, timeline: rows, cardlist: rows,
   queue: { small: [8, 5], medium: [12, 5], large: [12, 5], full: [12, 5], min: [8, 4] },
   form: general, detail: general, checklist: general, result: general,
   search: general, text: general, progress: general, custom: general,
