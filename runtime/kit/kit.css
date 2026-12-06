@@ -82,7 +82,7 @@ html[data-theme='dark'] {
   --s-done: #7fd39a; --s-waiting: #e7b85a; --s-blocked: #ff6b57; --s-info: #9aa4b5; --s-neutral: #76767e;
 }
 /* Obsidian structure: hairline-framed sections on one surface (no fills, no rings, no shadows) */
-html[data-theme='dark'] .k-piece, html[data-theme='dark'] .k-stats { background: none; box-shadow: none; border: 1px solid var(--rule); border-radius: 10px; }
+html[data-theme='dark'] .k-piece, html[data-theme='dark'] .k-stats { background: var(--page); /* page colour: hides the grid under a piece, no card look */ box-shadow: none; border: 1px solid var(--rule); border-radius: 10px; }
 html[data-theme='dark'] .k-piece.hero { box-shadow: none; border-color: #2a2a30; }
 html[data-theme='dark'] .k-stat + .k-stat { box-shadow: inset 1px 0 0 var(--rule); }
 html[data-theme='dark'] .k-stat .v, html[data-theme='dark'] .k-number .k-big, html[data-theme='dark'] .k-result .k-big { font-weight: 300; letter-spacing: -0.03em; }
@@ -110,7 +110,12 @@ html[data-theme='dark'] .k-btn.primary, html[data-theme='dark'] .k-btn[data-kind
 * { box-sizing: border-box; }
 html, body { margin: 0; background: var(--page); color: var(--text); }
 /* the grid apps live on, visible at rest as faint dots (Harmony's builder canvas; arrange mode shows the exact cell dots) */
-body { background-image: radial-gradient(circle at 1px 1px, var(--grid-dot) 1px, transparent 1.4px); background-size: 20px 20px; background-attachment: local; }
+/* The dot grid sits on the layout grid itself (spec-app SquareGrid sets --cell), not as a page pattern. The grid's
+   dots extend one gutter beyond its edges so the outer corners show too. */
+.k-grid-squares::before { content: ''; position: absolute; inset: calc(-1 * var(--gutter-half, 8px)); pointer-events: none;
+  background-image: radial-gradient(circle at center, var(--grid-dot) 0 1.15px, transparent 1.6px);
+  background-size: var(--cell, 96px) var(--cell, 96px); background-position: calc(var(--cell, 96px) / -2) calc(var(--cell, 96px) / -2); }
+.k-grid-squares > * { z-index: 1; }
 body { font: 400 14px/20px var(--font); -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; font-feature-settings: 'cv11'; }
 button, input, select, textarea { font: inherit; color: inherit; }
 .num, table td.n, .k-big { font-variant-numeric: tabular-nums; }

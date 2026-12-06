@@ -6,7 +6,7 @@ Each item: built by Claude, checked side by side against the decision/reference 
 1. [x] Version ring: smaller when open (owner: "gets too big when you hover").
 2. [x] Obsidian match — the checklist in docs/briefs/obsidian-match.md (fonts, glow, two-line caption, send button,
        dark apps = flat Obsidian surface with hairlines).
-3. [ ] The real dot grid: main dots at cell corners of the 12 square columns (greyed), under every app; finer dots only
+3. [x] The real dot grid: main dots at cell corners of the 12 square columns (greyed), under every app; finer dots only
        when needed (item 5).
 4. [ ] Arrange mode: drag move + resize handles on the dots; no push (occupied → refuse with a worded hint + swap offer
        for a single blocker); size shown while dragging; undo per gesture (~50); keyboard placement; ~0.2 s
