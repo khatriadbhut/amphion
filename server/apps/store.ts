@@ -46,6 +46,9 @@ export interface NewVersion {
   source: string;
   bundle: string;
   createdBy: string;
+  health?: 'unchecked' | 'ok';
+  meta?: unknown;
+  basedOnId?: string | null;
 }
 
 /** Creates an app with its first version, set as the draft. */
@@ -67,9 +70,9 @@ export function addVersion(db: DB, appId: string, v: NewVersion): VersionRow {
     if (!app) throw new Error('No such app');
     const n = ((db.prepare('SELECT MAX(n) FROM versions WHERE app_id = ?').pluck().get(appId) as number | null) ?? 0) + 1;
     const id = newId('ver');
-    db.prepare(`INSERT INTO versions (id, app_id, n, parent_id, kind, prompt, summary, spec, source, bundle, data_schema_version, created_by, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-      .run(id, appId, n, app.draft_version_id, v.kind, v.prompt ?? null, v.summary, JSON.stringify(v.spec), v.source, v.bundle, app.data_schema_version, v.createdBy, now());
+    db.prepare(`INSERT INTO versions (id, app_id, n, parent_id, based_on_id, kind, prompt, summary, spec, source, bundle, data_schema_version, created_by, created_at, health, meta)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .run(id, appId, n, app.draft_version_id, v.basedOnId ?? null, v.kind, v.prompt ?? null, v.summary, JSON.stringify(v.spec), v.source, v.bundle, app.data_schema_version, v.createdBy, now(), v.health ?? 'unchecked', JSON.stringify(v.meta ?? {}));
     db.prepare('UPDATE apps SET draft_version_id = ?, revision = revision + 1, updated_at = ? WHERE id = ?').run(id, now(), appId);
     return getVersion(db, id)!;
   })();

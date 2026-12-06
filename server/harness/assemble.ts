@@ -1,0 +1,87 @@
+import { AppSpecSchema, crossCheck, type AppSpec, type Piece } from '../../shared/app-spec.js';
+import { layoutForPieces } from '../../shared/layout/for-spec.js';
+import { validate, type Layout } from '../../shared/layout/index.js';
+import { QUERIES } from '../company/queries.js';
+import { generateSource, SpecError } from '../apps/generator.js';
+import { checkSpecCode } from '../apps/checks.js';
+import { compileApp } from '../apps/compile.js';
+import type { Build, Plan } from './contract.js';
+
+export function capabilitiesFor(collections: AppSpec['collections'], pieces: Piece[]): AppSpec['capabilities'] {
+  const queries = [...new Set(pieces.flatMap(p => 'source' in p && 'query' in p.source ? [p.source.query] : []))];
+  const unknown = queries.filter(q => !QUERIES.some(known => known.name === q));
+  if (unknown.length) throw new SpecError(unknown.map(q => `source.query "${q}": unknown company query; use a name from the catalogue`));
+  return { collections: collections.map(c => c.id), queries, actions: [], connections: [], files: false };
+}
+export function fromBuild(build: Build, plan: Plan, customCode: Record<string, string>): AppSpec {
+  const problems: string[] = [];
+  if (build.pieces.length !== plan.outline.length || build.pieces.some((p, i) => p.id !== plan.outline[i]?.id || p.kind !== plan.outline[i]?.kind)) {
+    problems.push('pieces: follow the plan outline exactly, with the same ids, kinds and reading order; remove extras and restore missing pieces');
+  }
+  const logic = build.logic.map(l => {
+    const formula = plan.formulas.find(f => f.id === l.id);
+    if (!formula) problems.push(`logic "${l.id}": remove unplanned logic; implement only formulas already present in the plan`);
+    const examples = (formula?.examples ?? []).flatMap((e, i) => {
+      try { return [{ ...e, ctx: JSON.parse(e.ctx), expect: JSON.parse(e.expect) }]; }
+      catch { problems.push(`plan.formulas.${l.id}.examples.${i}: ctx and expect must be valid JSON`); return []; }
+    });
+    return { ...l, examples };
+  });
+  for (const f of plan.formulas) if (!build.logic.some(l => l.id === f.id)) problems.push(`logic: implement planned formula "${f.id}"`);
+  if (problems.length) throw new SpecError(problems);
+  return AppSpecSchema.parse({ ...build, logic, custom: customCode,
+    capabilities: capabilitiesFor(build.collections, build.pieces), layout: layoutForPieces(build.pieces),
+    brief: { purpose: [plan.brief.purpose], askedFor: [plan.understood.slice(0, 200)], saidNoTo: [] } });
+}
+export interface Checked { spec?: AppSpec; source?: string; bundle?: string; problems: string[] }
+export async function checkAll(input: unknown): Promise<Checked> {
+  const parsed = AppSpecSchema.safeParse(input);
+  if (!parsed.success) return { problems: parsed.error.issues.map(i => `${i.path.join('.')}: ${i.message}`) };
+  const spec = parsed.data;
+  const problems = crossCheck(spec);
+  try {
+    const expected = capabilitiesFor(spec.collections, spec.pieces);
+    for (const k of ['collections', 'queries', 'actions', 'connections'] as const) {
+      if (JSON.stringify([...spec.capabilities[k]].sort()) !== JSON.stringify([...expected[k]].sort())) problems.push(`capabilities.${k}: must be derived from the app's own collections and piece sources; do not grant extra capabilities`);
+    }
+    if (spec.capabilities.files) problems.push('capabilities.files: file access is not available');
+  } catch (e) { problems.push(...(e as SpecError).problems); }
+  const unique = (ids: string[], where: string) => {
+    const seen = new Set<string>();
+    for (const id of ids) { if (seen.has(id)) problems.push(`${where} "${id}": duplicate id; give every entry a permanent unique id`); seen.add(id); }
+  };
+  unique(spec.collections.map(c => c.id), 'collection'); unique(spec.logic.map(l => l.id), 'logic');
+  for (const c of spec.collections) unique(c.fields.map(f => f.id), `collection "${c.id}" field`);
+  unique(spec.pieces.flatMap(p => p.kind === 'inputs' ? p.fields.map(f => f.id) : []), 'input field');
+  const logic = new Set(spec.logic.map(l => l.id));
+  for (const p of spec.pieces) {
+    for (const text of [p.status, ...('sentence' in p ? [p.sentence] : [])]) for (const match of (text ?? '').matchAll(/\{logic:([a-z][a-z0-9_]*)\}/g)) {
+      if (!logic.has(match[1])) problems.push(`piece "${p.id}": template references missing logic "${match[1]}"; restore the function or remove the placeholder`);
+    }
+    const collection = 'collection' in p ? p.collection : 'source' in p && 'collection' in p.source ? p.source.collection : undefined;
+    const fields = collection ? spec.collections.find(c => c.id === collection)?.fields.map(f => f.id)
+      : 'source' in p && 'query' in p.source ? QUERIES.find(q => q.name === ('source' in p && 'query' in p.source ? p.source.query : ''))?.columns : undefined;
+    const refs: string[] = [];
+    if (p.kind === 'table') refs.push(...p.columns.map(c => c.field));
+    if (p.kind === 'queue') refs.push(p.titleField, ...[p.subtitleField, p.dueField].filter((f): f is string => !!f), ...p.metaFields, ...p.detail.flatMap(g => g.fields));
+    if (p.kind === 'list') refs.push(...[p.titleField, p.subtitleField, p.pillField, p.timeField].filter((f): f is string => !!f));
+    if (p.kind === 'detail') refs.push(...p.groups.flatMap(g => g.fields));
+    if (p.kind === 'timeline') refs.push(...[p.timeField, p.textField, p.pillField].filter((f): f is string => !!f));
+    if ('sort' in p && p.sort) refs.push(p.sort.field);
+    for (const condition of ['where' in p ? p.where : undefined, 'highlight' in p ? p.highlight : undefined, 'overdueWhen' in p ? p.overdueWhen : undefined]) if (condition) refs.push(condition.field);
+    if (p.kind === 'queue') { for (const a of p.actions) refs.push(...Object.keys(a.set)); for (const t of p.tabs ?? []) if (t.where) refs.push(t.where.field); }
+    if (p.kind === 'list' && p.valueField) refs.push(p.valueField);
+    if (fields) for (const field of refs) if (!fields.includes(field)) problems.push(`piece "${p.id}" field "${field}": not in its source; choose an existing source field`);
+  }
+  if (spec.layout !== undefined) {
+    try {
+      problems.push(...validate(spec.layout as Layout).map(i => `layout ${i.ids.join(', ')}: ${i.message}`));
+      const layout = spec.layout as Layout;
+      if (JSON.stringify(layout.order) !== JSON.stringify(spec.pieces.map(p => p.id))) problems.push('layout.order: must match pieces in reading order');
+    } catch { problems.push('layout: supply a valid layout from the layout engine'); }
+  }
+  problems.push(...checkSpecCode(spec).map(i => `${i.where}: ${i.message}. ${i.fix}`));
+  if (problems.length) return { spec, problems };
+  try { const source = generateSource(spec); return { spec, source, bundle: await compileApp(source), problems: [] }; }
+  catch (e) { return { spec, problems: [`compile: ${e instanceof Error ? e.message : 'fix invalid source'}`] }; }
+}

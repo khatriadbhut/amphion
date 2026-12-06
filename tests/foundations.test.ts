@@ -5,10 +5,10 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import http from 'node:http';
+import { inject } from './helpers/http.js';
+import type { Express } from 'express';
 import crypto from 'node:crypto';
 import Database from 'better-sqlite3';
-import type { Server } from 'node:http';
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'amphion-test-'));
 process.env.DATA_DIR = tmp;
@@ -185,23 +185,20 @@ describe('sample company database', () => {
 });
 
 describe('two addresses', () => {
-  let builder: Server, apps: Server;
+  let builder: Express, apps: Express;
+  let serverDb: ReturnType<typeof openBuilderDb>;
   beforeAll(async () => {
-    const db = openBuilderDb(path.join(tmp, 'server.db'));
-    seedPeople(db);
-    builder = createBuilderApp(db).listen(4510, '127.0.0.1');
-    apps = createAppsApp(db).listen(4511, '127.0.0.1');
+    serverDb = openBuilderDb(path.join(tmp, 'server.db'));
+    seedPeople(serverDb);
+    builder = createBuilderApp(serverDb, {});
+    apps = createAppsApp(serverDb);
   });
-  afterAll(() => { builder.close(); apps.close(); });
+  afterAll(() => serverDb.close());
 
   const req = (port: number, host: string, method: string, p: string, body?: unknown, cookie?: string) =>
-    new Promise<{ status: number; headers: http.IncomingHttpHeaders; body: string }>((resolve, reject) => {
-      const data = body ? JSON.stringify(body) : undefined;
-      const r = http.request({ host: '127.0.0.1', port, method, path: p, headers: {
-        host, ...(method !== 'GET' ? { origin: `http://${host}` } : {}), ...(data ? { 'content-type': 'application/json', 'content-length': Buffer.byteLength(data) } : {}), ...(cookie ? { cookie } : {}),
-      } }, (res) => { let b = ''; res.on('data', (c) => (b += c)); res.on('end', () => resolve({ status: res.statusCode!, headers: res.headers, body: b })); });
-      r.on('error', reject); if (data) r.write(data); r.end();
-    });
+    inject(port === 4510 ? builder : apps, { method, path: p, body, headers: {
+      host, ...(method !== 'GET' ? { origin: `http://${host}` } : {}), ...(cookie ? { cookie } : {}),
+    } });
 
   it('only answers on its own host name', async () => {
     expect((await req(4510, 'localhost:4510', 'GET', '/api/health')).status).toBe(200);
@@ -229,10 +226,7 @@ describe('two addresses', () => {
   });
 
   it('refuses state-changing calls from other sites', async () => {
-    const r = await new Promise<number>((resolve) => {
-      const q = http.request({ host: '127.0.0.1', port: 4510, method: 'POST', path: '/api/login', headers: { host: 'localhost:4510', origin: 'http://evil.example', 'content-type': 'application/json' } }, (res) => { res.resume(); resolve(res.statusCode!); });
-      q.end(JSON.stringify({ userId: 'usr_maya' }));
-    });
+    const r = (await inject(builder, { method: 'POST', path: '/api/login', headers: { host: 'localhost:4510', origin: 'http://evil.example' }, body: { userId: 'usr_maya' } })).status;
     expect(r).toBe(403);
   });
 

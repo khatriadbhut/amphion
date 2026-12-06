@@ -1,0 +1,123 @@
+import { intentOnly } from './memory.js';
+import type { AppSpec } from '../../shared/app-spec.js';
+import { AppSpecSchema } from '../../shared/app-spec.js';
+import { getVersion } from '../apps/store.js';
+import { newId } from '../db/index.js';
+import { MeasuredAiError } from '../ai/measured-provider.js';
+import { SpecError } from '../apps/generator.js';
+import { KeeperSchema, EditSchema, CustomPieceSchema, type Keeper, type Edit } from './contract.js';
+import { keeperPrompt, editPrompt, customPiecePrompt, type Exchange } from './prompts.js';
+import { applyBrief, applyEdit } from './edits.js';
+import { type Harness, type JobContext, type Task, problemsOf } from './jobs.js';
+
+interface Message { id: string; text: string; note: string; failed: number; keeper_skipped: number }
+/** Shape includes field metadata and counts only; saved row values never enter model context. */
+export function dataShape(h: Harness, c: JobContext, spec: AppSpec) {
+  return spec.collections.map(col => ({ id: col.id, fields: col.fields.map(f => ({ id: f.id, type: f.type, options: f.options })),
+    count: h.db.prepare('SELECT COUNT(*) FROM app_data WHERE app_id = ? AND collection = ? AND is_sample = 0').pluck().get(c.row.app_id, col.id) as number }));
+}
+export async function runChange(h: Harness, c: JobContext) {
+  const version = getVersion(h.db, c.row.base_version_id!)!;
+  const original = AppSpecSchema.parse(JSON.parse(version.spec));
+  const memory = h.db.prepare('SELECT brief FROM app_memory WHERE app_id = ? AND base_version_id = ?').get(c.row.app_id, version.id) as { brief: string } | undefined;
+  if (memory) original.brief = AppSpecSchema.shape.brief.parse(JSON.parse(memory.brief));
+  c.original = original;
+  const prior = h.db.prepare("SELECT id, text, note, failed, keeper_skipped FROM messages WHERE app_id = ? AND role = 'person' AND id != ? ORDER BY rowid")
+    .all(c.row.app_id, c.messageId) as Message[];
+  const exchanges: Exchange[] = prior.map(m => ({ message: m.text, note: `${m.keeper_skipped ? '[keeper_skipped; catch up] ' : ''}${m.note}`, failed: !!m.failed }));
+  h.event(c, 'planning', 'Remembering your earlier requests…');
+  const keeperTask: Task = { stage: 'edit', purpose: 'keeper', thinking: 'minimal', prompt: keeperPrompt({ brief: original.brief, exchanges, message: c.row.request }), schema: KeeperSchema, duration: 0 };
+  c.tasks.push(keeperTask);
+  let keeper: Keeper;
+  try {
+    // Bound the keeper separately so a hung Lite call still leaves time for Flash.
+    const controller = c.controller;
+    const keeperController = new AbortController();
+    const forward = () => keeperController.abort();
+    controller.signal.addEventListener('abort', forward, { once: true });
+    const timeout = setTimeout(() => keeperController.abort(), Math.min(1500, c.budget.remainingActiveMs()));
+    c.controller = keeperController;
+    try { keeper = await h.call(c, keeperTask, undefined, false); }
+    finally { clearTimeout(timeout); controller.signal.removeEventListener('abort', forward); c.controller = controller; }
+    for (const n of [...keeper.show, ...keeper.repeats]) if (n >= exchanges.length) throw new Error('invalid exchange index');
+    AppSpecSchema.shape.brief.parse(applyBrief(original.brief, keeper.brief)); // validate before marking catch-up complete
+    h.db.prepare('UPDATE messages SET keeper_skipped = 0 WHERE app_id = ? AND id != ?').run(c.row.app_id, c.messageId);
+  } catch (e) {
+    if (e instanceof MeasuredAiError && ['credits_exhausted', 'spend_cap_exceeded'].includes(e.errorCode)) throw e;
+    keeper = { type: 'new', repeats: [], attempts: 0, brief: [], show: exchanges.slice(-2).map((_, n) => Math.max(0, exchanges.length - 2) + n), note: '' };
+    h.db.prepare('UPDATE messages SET keeper_skipped = 1 WHERE id = ?').run(c.messageId);
+  }
+  c.keeper = keeper;
+  // Preferences and rejections survive failed code attempts. Feature asks enter only a successful revision.
+  const persistent = keeper.brief.filter(b => keeper.type === 'preference' || b.list === 'saidNoTo');
+  const persistentBrief = intentOnly(h.db, applyBrief(original.brief, persistent), c.row.request);
+  if (persistent.length) h.db.prepare('INSERT INTO app_memory (app_id, base_version_id, brief) VALUES (?, ?, ?) ON CONFLICT(app_id) DO UPDATE SET base_version_id = excluded.base_version_id, brief = excluded.brief')
+    .run(c.row.app_id, version.id, JSON.stringify(persistentBrief));
+  if (keeper.ask) {
+    h.db.prepare('UPDATE messages SET note = ? WHERE id = ?').run(`Clarification requested: ${keeper.ask}`, c.messageId);
+    clearTimeout(c.deadline); c.budget.pauseForUser();
+    h.db.prepare('UPDATE jobs SET result = ? WHERE id = ?').run(JSON.stringify({ question: keeper.ask }), c.row.id);
+    c.resume = async () => {};
+    h.event(c, 'waiting_for_answers', 'Waiting for your answer…'); return;
+  }
+  if (keeper.type === 'preference' && keeper.brief.length) {
+    const spec = { ...original, brief: intentOnly(h.db, applyBrief(original.brief, keeper.brief), c.row.request) };
+    const checked = await h.checked(c, spec);
+    if (checked.problems.length) throw new SpecError(checked.problems);
+    c.pending = { id: newId('rev'), spec, source: checked.source!, bundle: checked.bundle!, rows: {}, expiresAt: Date.now() + 10_000 };
+    c.note = 'Updated preferences';
+    if (version.health === 'ok') h.save(c);
+    else { c.repairPreview = async () => { throw new SpecError(['The unchanged code failed its first preview']); }; await h.hold(c, checked); }
+    return;
+  }
+  const selected = [...new Set(keeper.show)].map(n => exchanges[n]);
+  // Always retain refusals/manual edits in the brief/current app. Skipped messages are supplied to the
+  // keeper on its next call along with every intervening exchange; Flash gets the default last two.
+  const task: Task = { stage: 'edit', purpose: 'build', thinking: 'low', prompt: editPrompt({ app: original, dataShape: dataShape(h, c, original), exchanges: selected, keeperNote: keeper.note, request: c.row.request }), schema: EditSchema, duration: 0 };
+  c.tasks.push(task);
+  h.event(c, 'building', `Building ${original.pieces[0].title ?? original.pieces[0].kind}…`);
+  let edit: Edit = await h.parsed(c, task);
+  if (edit.decline) {
+    h.db.prepare('UPDATE messages SET note = ? WHERE id = ?').run(edit.decline.reason, c.messageId);
+    h.finish(c, { decline: edit.decline }); return;
+  }
+  const custom: Record<string, string> = {};
+  const customTasks = new Map<string, Task>();
+  const assemble = () => {
+    const allowed = new Set([...original.pieces, ...edit.ops.flatMap(o => 'piece' in o ? [o.piece] : [])].filter(p => p.kind === 'custom').map(p => p.id));
+    if (new Set(edit.custom.map(p => p.id)).size !== edit.custom.length || edit.custom.some(p => !allowed.has(p.id))) throw new SpecError(['custom: name each requested custom piece exactly once, using its piece id']);
+    const spec = applyEdit(original, edit, Object.fromEntries(Object.entries(custom).filter(([id]) => allowed.has(id))));
+    spec.brief = applyBrief(original.brief, keeper.brief);
+    const ask = c.row.request.slice(0, 200);
+    if (!spec.brief.askedFor.includes(ask)) spec.brief.askedFor = [...spec.brief.askedFor.slice(-19), ask];
+    spec.brief = intentOnly(h.db, spec.brief, c.row.request);
+    return spec;
+  };
+  const writeCustom = async () => {
+    await Promise.all(edit.custom.filter(piece => !customTasks.has(piece.id)).map(async piece => {
+      h.event(c, 'writing_custom', `Writing ${piece.purpose}…`);
+      const customTask: Task = { stage: 'custom', purpose: 'custom_piece', thinking: 'medium', prompt: customPiecePrompt({ piece, app: assemble() }), schema: CustomPieceSchema, duration: 0 };
+      customTasks.set(piece.id, customTask); c.tasks.push(customTask);
+      custom[piece.id] = (await h.parsed(c, customTask)).code;
+    }));
+  };
+  const validate = async (initial: string[] = [], pieceId?: string) => {
+    let problems = initial;
+    for (;;) {
+      if (problems.length) {
+        const id = pieceId && customTasks.has(pieceId) ? pieceId : [...customTasks.keys()].find(id => problems.every(p => p.includes(`custom.${id}`) || p.includes(`custom "${id}"`) || p.includes(`custom piece "${id}"`)));
+        if (id) custom[id] = (await h.parsed(c, customTasks.get(id)!, problems)).code;
+        else edit = await h.parsed(c, task, problems);
+      }
+      try {
+        assemble(); await writeCustom();
+        const checked = await h.checked(c, assemble());
+        problems = checked.problems;
+        if (!problems.length) { c.note = edit.note; await h.hold(c, checked); return; }
+      } catch (e) { if (e instanceof MeasuredAiError) throw e; problems = problemsOf(e); }
+      pieceId = undefined;
+    }
+  };
+  c.repairPreview = validate;
+  await validate();
+}

@@ -1,3 +1,4 @@
+import { checkLogicExamples } from '../logic-checks.js';
 // SpecApp: renders an app from its app format (shared/app-spec.ts). The generated file passes the spec,
 // the logic functions (as real code) and custom pieces; this component loads data through the bridge,
 // keeps calculator inputs, runs logic safely and draws every piece with the kit.
@@ -122,6 +123,15 @@ const SPAN: Record<string, Record<string, number>> = {
 };
 const spanOf = (p: any) => (SPAN[p.kind] ?? { small: 4, medium: 6, large: 8, full: 12 })[p.size] ?? 6;
 
+/** A failed piece keeps its grid footprint and identifies itself to the pending-revision checker. */
+class PieceBoundary extends React.Component<{ id: string; children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  componentDidCatch(error: Error) { app.reportError(`piece "${this.props.id}": ${error.message}`); }
+  render() { return this.state.failed ? <div role="alert">This piece couldn't open.</div> : this.props.children; }
+}
+function PieceRender({ render }: { render: () => ReactNode }) { return <>{render()}</>; }
+
 /* ------------------------------------------------------------------ the app */
 export function SpecApp({ spec, logic, custom = {} }: { spec: Spec; logic: Record<string, LogicFn>; custom?: Record<string, React.ComponentType<any>> }) {
   // inputs of calculator pieces live at app level, so results anywhere can use them
@@ -139,6 +149,20 @@ export function SpecApp({ spec, logic, custom = {} }: { spec: Spec; logic: Recor
   queryIds.forEach((q, i) => { data[q] = qData[i]; });
 
   const ctx = { inputs, rows: Object.fromEntries(Object.entries(data).map(([k, d]) => [k, d.rows ?? []])), today: DATA_TODAY };
+  // The generic mount's early ready signal must not precede data/example validation.
+  useLayoutEffect(() => { document.getElementById('root')!.dataset.specManaged = 'true'; }, []);
+  const checked = useRef(false);
+  const settled = Object.values(data).every(d => d.rows !== null || d.error);
+  useEffect(() => {
+    if (!settled || checked.current) return;
+    checked.current = true;
+    const problems = [
+      ...Object.entries(data).filter(([, d]) => d.error).map(([id, d]) => `data "${id}": ${d.error}`),
+      ...checkLogicExamples(spec.logic ?? [], logic, ctx),
+    ];
+    if (problems.length) problems.forEach(p => app.reportError(p));
+    else requestAnimationFrame(() => requestAnimationFrame(() => app.ready()));
+  }, [settled]);
   const L = (name: string) => runLogic(logic, name, ctx);
   const fill = (k: string) => k.startsWith('logic:') ? L(k.slice(6)).value : k.startsWith('inputs.') ? inputs[k.slice(7)] : undefined;
 
@@ -221,8 +245,8 @@ export function SpecApp({ spec, logic, custom = {} }: { spec: Spec; logic: Recor
   return (
     <App title={spec.title} subtitle={spec.subtitle}>
       {layout?.placed
-        ? <SquareGrid layout={layout} render={(id) => render(spec.pieces.find((p: any) => p.id === id))} />
-        : <Grid>{spec.pieces.map((p: any) => <Cell key={p.id} span={spanOf(p)}>{render(p)}</Cell>)}</Grid>}
+        ? <SquareGrid layout={layout} render={(id) => <PieceBoundary id={id}><PieceRender render={() => render(spec.pieces.find((p: any) => p.id === id))} /></PieceBoundary>} />
+        : <Grid>{spec.pieces.map((p: any) => <Cell key={p.id} span={spanOf(p)}><PieceBoundary id={p.id}><PieceRender render={() => render(p)} /></PieceBoundary></Cell>)}</Grid>}
     </App>
   );
 }
@@ -352,7 +376,7 @@ function FormFromSpec({ p, common, collection, save }: any) {
   if (p.shape === 'steps') {
     const last = step === groups.length - 1;
     return <Piece {...common} status={footer}>
-      <Steps step={step + 1} total={groups.length} name={groups[step].title} /><ErrorSummary errors={errors} />{group(groups[step])}
+      <Steps step={step + 1} total={groups.length} name={groups[step].title} /><ErrorSummary errors={errors} />{group(groups[step])}<div hidden aria-hidden="true">{groups.filter((_: any, i: number) => i !== step).map(group)}</div>
       <div style={{ display: 'flex', gap: 8 }}>{step > 0 && <Button icon="arrowLeft" onClick={() => setStep(step - 1)}>Back</Button>}
         <Button kind="primary" busy={busy} onClick={() => { if (last) return submit(); const e = check([groups[step]]); setErrors(e); if (!e.length) setStep(step + 1); }}>{last ? p.submitLabel : 'Continue'}</Button></div>
     </Piece>;
@@ -360,7 +384,7 @@ function FormFromSpec({ p, common, collection, save }: any) {
   if (p.shape === 'tabs') {
     return <Piece {...common} flush status={footer}>
       <Tabs tabs={groups.map((g: any, i: number) => ({ id: String(i), label: g.title }))} value={String(step)} onChange={(id) => setStep(Number(id))} label={common.title ?? 'Form'} />
-      <div className="k-body"><ErrorSummary errors={errors} />{group(groups[step])}<Button kind="primary" busy={busy} onClick={submit}>{p.submitLabel}</Button></div>
+      <div className="k-body"><ErrorSummary errors={errors} />{group(groups[step])}<div hidden aria-hidden="true">{groups.filter((_: any, i: number) => i !== step).map(group)}</div><Button kind="primary" busy={busy} onClick={submit}>{p.submitLabel}</Button></div>
     </Piece>;
   }
   return <Piece {...common} status={footer}><ErrorSummary errors={errors} />{groups.map(group)}<Button kind="primary" busy={busy} onClick={submit}>{p.submitLabel}</Button></Piece>;

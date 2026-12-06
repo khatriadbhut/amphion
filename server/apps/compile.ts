@@ -44,7 +44,7 @@ import { createRoot } from 'react-dom/client';
 import { jsx } from 'react/jsx-runtime';
 const App = __M.default;
 createRoot(document.getElementById('root')).render(jsx(App, {}));
-requestAnimationFrame(() => requestAnimationFrame(() => window.app && window.app.ready()));
+requestAnimationFrame(() => requestAnimationFrame(() => !document.getElementById('root').dataset.specManaged && window.app && window.app.ready()));
 `;
   try {
     const out = await build({

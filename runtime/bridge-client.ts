@@ -19,6 +19,7 @@ type Reply = { amphion: 1; kind: 'reply'; id: string; ok: boolean; result?: unkn
 
   const pending = new Map<string, { resolve: (v: unknown) => void; reject: (e: Error) => void; timer: number }>();
   let seq = 0;
+  let failed = false;
 
   // A window's name survives navigation; start clean so nothing set before can be read (and nothing we set persists).
   try { window.name = ''; } catch { /* ignore */ }
@@ -55,6 +56,8 @@ type Reply = { amphion: 1; kind: 'reply'; id: string; ok: boolean; result?: unkn
   }
 
   function report(event: 'ready' | 'error' | 'height', detail?: string, value?: number) {
+    if (event === 'error') failed = true;
+    if (event === 'ready' && failed) return;
     send({ amphion: 1, kind: 'report', event, ...(detail !== undefined ? { detail: String(detail).slice(0, 2000) } : {}), ...(value !== undefined ? { value } : {}) });
   }
 
