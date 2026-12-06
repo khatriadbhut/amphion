@@ -1,0 +1,268 @@
+112	  const gl = field.getContext('webgl', { premultipliedAlpha: true, antialias: false });
+113	  const vs = 'attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}';
+114	  const fs = `precision highp float;
+115	    uniform sampler2D src; uniform vec2 res; uniform float pitch; uniform vec2 grid; uniform vec2 mouse; uniform float heatR;
+116	    void main(){
+117	      vec2 fc = vec2(gl_FragCoord.x, res.y - gl_FragCoord.y);
+118	      vec2 cell = floor(fc / pitch);
+119	      vec4 s = texture2D(src, (cell + .5) / grid);
+120	      float a = s.a;
+121	      vec2 m = mod(cell, 4.);
+122	      float b = m.y < 1. ? (m.x < 1. ? 0. : m.x < 2. ? 8. : m.x < 3. ? 2. : 10.) : m.y < 2. ? (m.x < 1. ? 12. : m.x < 2. ? 4. : m.x < 3. ? 14. : 6.)
+123	              : m.y < 3. ? (m.x < 1. ? 3. : m.x < 2. ? 11. : m.x < 3. ? 1. : 9.) : (m.x < 1. ? 15. : m.x < 2. ? 7. : m.x < 3. ? 13. : 5.);
+124	      if (a < (b + .5) / 16.) discard;
+125	      float side = pitch * .86;
+126	  /* ---------- WebGL: every cell of the screen is one square pixel, sized by coverage, ink or gold ---------- */
+127	  const gl = field.getContext('webgl', { premultipliedAlpha: true, antialias: false });
+128	  const vs = 'attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}';
+129	  const fs = `precision highp float;
+130	    uniform sampler2D src; uniform vec2 res; uniform float pitch; uniform vec2 grid; uniform vec2 mouse; uniform float heatR; uniform float pushR; uniform float px1;
+131	    uniform vec3 holes[8]; uniform sampler2D deckT; uniform vec4 deckBox; uniform float deckOn; uniform vec2 revO; uniform float revR;
+132	    void main(){
+133	      vec2 fc0 = vec2(gl_FragCoord.x, res.y - gl_FragCoord.y);
+134	      // white holes: around the cursor (and along its fading trail) nothing is drawn; whatever was inside is pushed out
+135	      // and packed into a band at the rim, so the pixels crowd the edge, the way the gold particle text parts
+136	      vec2 fc = fc0;
+137	      float jit0 = fract(sin(dot(floor(fc0 / pitch), vec2(127.1, 311.7))) * 43758.5453);
+138	      for (int i = 0; i < 8; i++) {
+139	        vec3 h = holes[i]; if (h.z < .5) continue;
+140	        vec2 d = fc - h.xy; float dl = length(d), band = h.z * .6;
+141	        if (dl < h.z) discard;
+142	        if (dl < h.z + band) { float r = (dl - h.z) * (h.z + band) / band + (jit0 - .5) * band * .25; fc = h.xy + d / max(dl, .001) * max(0., r); }
+143	      }
+144	      vec2 cell = floor(fc / pitch);
+145	      vec4 s = texture2D(src, (cell + .5) / grid);
+146	      float a = s.a;
+147	      vec2 cc = (cell + .5) * pitch;
+148	      if (deckOn > .5 && cc.x > deckBox.x && cc.x < deckBox.z && cc.y > deckBox.y && cc.y < deckBox.w) {
+149	        vec2 sz = deckBox.zw - deckBox.xy, uv = (cc - deckBox.xy) / sz;
+150	        vec4 t = texture2D(deckT, uv);
+151	        vec2 e = pitch / sz;
+152	        vec4 dx = texture2D(deckT, uv + vec2(e.x, 0.)) - texture2D(deckT, uv - vec2(e.x, 0.));
+153	        vec4 dy = texture2D(deckT, uv + vec2(0., e.y)) - texture2D(deckT, uv - vec2(0., e.y));
+154	        float edge = length(vec2(dot(dx, vec4(.3, .4, .1, .5)), dot(dy, vec4(.3, .4, .1, .5))));
+155	        float L = t.a > .02 ? dot(t.rgb / t.a, vec3(.2126, .7152, .0722)) : 0.;
+156	        float jit = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453);
+157	        if (t.a > .3 && distance(cc, revO) < revR - jit * 46. * px1) {
+158	          float d = edge > .16 ? 1. : clamp((min(1., L * 1.3) - .12) / .85, 0., 1.);
+159	          if (d > a) { a = d; s = vec4(.722, .525, .11, 1.) * d; }
+160	        }
+161	      }
+162	      vec2 m = mod(cell, 4.);
+163	      float b = m.y < 1. ? (m.x < 1. ? 0. : m.x < 2. ? 8. : m.x < 3. ? 2. : 10.) : m.y < 2. ? (m.x < 1. ? 12. : m.x < 2. ? 4. : m.x < 3. ? 14. : 6.)
+164	              : m.y < 3. ? (m.x < 1. ? 3. : m.x < 2. ? 11. : m.x < 3. ? 1. : 9.) : (m.x < 1. ? 15. : m.x < 2. ? 7. : m.x < 3. ? 13. : 5.);
+165	      if (a < (b + .5) / 16.) {
+166	        vec2 q = mod(fc, 22. * px1) - 11. * px1;
+167	        if (length(q) < 1.05 * px1) { gl_FragColor = vec4(.831, .831, .831, 1.); return; }
+168	        discard;
+169	      }
+170	      float side = pitch * .86;
+171	      vec2 l = fc - (cell + .5) * pitch;
+172	      if (max(abs(l.x), abs(l.y)) > side * .5) discard;
+173	      vec3 rgb = s.rgb / max(a, .001);
+174	      bool gold = rgb.r - rgb.b > .25;
+175	      float heat = 1. - smoothstep(0., heatR, distance((cell + .5) * pitch, mouse));
+176	      vec3 ink = vec3(.094), au = vec3(.722, .525, .11);
+177	      gl_FragColor = vec4(gold || heat > .55 ? au : ink, 1.);
+178	    }`;
+179	  const sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw gl.getShaderInfoLog(o); return o; };
+180	  const prog = gl.createProgram(); gl.attachShader(prog, sh(gl.VERTEX_SHADER, vs)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(prog); gl.useProgram(prog);
+181	  const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+182	  const loc = gl.getAttribLocation(prog, 'p'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+183	  const tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex);
+184	  [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER].forEach(k => gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST));
+185	  [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T].forEach(k => gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE));
+186	  const U = k => gl.getUniformLocation(prog, k);
+187	  // the scatter field: one cell per 12 css px; the cursor knocks cells outward, springs pull them home with a little overshoot
+188	  const FC = 12; let fw = 0, fh = 0, fx, fy, fvx, fvy, fbuf, lastM = null, fieldLive = false;
+189	  const dispTex = gl.createTexture(); gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, dispTex);
+190	  [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER].forEach(k => gl.texParameteri(gl.TEXTURE_2D, k, gl.LINEAR));
+191	  [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T].forEach(k => gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE));
+192	  gl.activeTexture(gl.TEXTURE0);
+193	  function fieldSize () {
+194	    fw = Math.ceil(W / FC) + 1; fh = Math.ceil(H / FC) + 1; const n2 = fw * fh;
+195	    fx = new Float32Array(n2); fy = new Float32Array(n2); fvx = new Float32Array(n2); fvy = new Float32Array(n2); fbuf = new Uint8Array(n2 * 4);
+196	  }
+197	  // the cursor's hole and a trail of holes that close behind it (radius in css px; eased, no overshoot)
+198	  const HOLE = 44, trail = []; let cursorHole = 0, lastSpawn = null;
+199	  const holeBuf = new Float32Array(24);
+200	  function holeStep () {
+201	    const now = performance.now(), on = mouse.x > -1e3 && !winOpen && !reduce;
+202	    cursorHole += ((on ? HOLE : 0) - cursorHole) * .22;
+203	    if (on && (!lastSpawn || Math.hypot(mouse.x - lastSpawn.x, mouse.y - lastSpawn.y) > 14)) {
+204	      trail.unshift({ x: mouse.x, y: mouse.y, r: cursorHole, t: now }); lastSpawn = { x: mouse.x, y: mouse.y }; if (trail.length > 7) trail.pop();
+205	    }
+206	    for (const h of trail) h.r += (0 - h.r) * (now - h.t < 60 ? 0 : .1);
+207	    while (trail.length && trail[trail.length - 1].r < .4) trail.pop();
+208	    holeBuf.fill(0);
+209	    const list = [{ x: mouse.x, y: mouse.y, r: cursorHole }, ...trail];
+210	    list.slice(0, 8).forEach((h, i) => { holeBuf[i * 3] = h.x * dpr; holeBuf[i * 3 + 1] = h.y * dpr; holeBuf[i * 3 + 2] = h.r > .5 ? h.r * dpr : 0; });
+211	    gl.uniform3fv(U('holes'), holeBuf);
+212	    return cursorHole > .5 && Math.abs(cursorHole - HOLE) > .3 || trail.length > 0;
+213	  }
+214	  function fieldStep () {
+215	    if (!fw) return false;
+216	    const R2 = 92, m = mouse, sp = lastM ? Math.min(40, Math.hypot(m.x - lastM.x, m.y - lastM.y)) : 0; lastM = { x: m.x, y: m.y };
+217	    let live = false;
+218	    if (m.x > -1e3 && !reduce && !winOpen) {
+219	      const x0 = Math.max(0, Math.floor((m.x - R2) / FC)), x1 = Math.min(fw - 1, Math.ceil((m.x + R2) / FC)), y0 = Math.max(0, Math.floor((m.y - R2) / FC)), y1 = Math.min(fh - 1, Math.ceil((m.y + R2) / FC));
+220	      for (let j = y0; j <= y1; j++) for (let i = x0; i <= x1; i++) {
+221	        const cx = i * FC + FC / 2 + fx[j * fw + i], cy = j * FC + FC / 2 + fy[j * fw + i], dx = cx - m.x, dy = cy - m.y, d = Math.hypot(dx, dy);
+222	        if (d < R2) { const f = (1 - d / R2) * (2.2 + sp * .3), k = j * fw + i; fvx[k] += dx / (d || 1) * f; fvy[k] += dy / (d || 1) * f; }
+223	      }
+224	    }
+225	    for (let k = 0; k < fx.length; k++) {
+226	      fvx[k] += -fx[k] * .09; fvy[k] += -fy[k] * .09; fvx[k] *= .84; fvy[k] *= .84; fx[k] += fvx[k]; fy[k] += fvy[k];
+227	      if (fx[k] > 60) fx[k] = 60; if (fx[k] < -60) fx[k] = -60; if (fy[k] > 60) fy[k] = 60; if (fy[k] < -60) fy[k] = -60;
+228	      if (!live && (Math.abs(fx[k]) > .2 || Math.abs(fy[k]) > .2)) live = true;
+229	      fbuf[k * 4] = Math.round(fx[k] / 128 * 255 + 127.5); fbuf[k * 4 + 1] = Math.round(fy[k] / 128 * 255 + 127.5); fbuf[k * 4 + 3] = 255;
+230	    }
+231	    gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, dispTex); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+232	    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, fw, fh, 0, gl.RGBA, gl.UNSIGNED_BYTE, fbuf); gl.activeTexture(gl.TEXTURE0);
+233	    gl.uniform2f(U('dispScale'), fw * FC * dpr, fh * FC * dpr);
+234	    return live;
+235	  }
+236	  const deckTex = gl.createTexture(); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, deckTex);
+237	  [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER].forEach(k => gl.texParameteri(gl.TEXTURE_2D, k, gl.LINEAR));
+238	  [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T].forEach(k => gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE));
+239	  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+240	  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex);
+241	  gl.uniform1i(U('src'), 0); gl.uniform1i(U('deckT'), 1);
+242	  gl.clearColor(0, 0, 0, 0); document.documentElement.classList.add('gl');
+243	
+244	  /* ---------- drawing helpers (CSS px; the source canvas is one texel per pixel cell) ---------- */
+245	  const circle = (x, y, r, fill, stroke, lw = 1) => { S.beginPath(); S.arc(x, y, Math.max(.1, r), 0, TAU); if (fill) { S.fillStyle = fill; S.fill(); } if (stroke) { S.lineWidth = lw; S.strokeStyle = stroke; S.stroke(); } };
+246	    const gr = S.createLinearGradient(o[0], o[1], (x0 + x1) / 2, (y0 + y1) / 2); gr.addColorStop(0, G(.3)); gr.addColorStop(1, G(.03));
+247	    S.beginPath(); S.moveTo(o[0], o[1]); S.lineTo(...cs[lo]); S.lineTo(...cs[hi]); S.closePath(); S.fillStyle = gr; S.fill();
+248	    const live = now - switchedAt < 1300;
+249	    if (live && !reduce) for (let j = 0; j < 140; j++) {
+250	      const u = (j * .618 + now / 650) % 1, v = (j * .377) % 1, ex = cs[lo][0] + (cs[hi][0] - cs[lo][0]) * v, ey = cs[lo][1] + (cs[hi][1] - cs[lo][1]) * v;
+251	      S.fillStyle = G(.95); S.fillRect(o[0] + (ex - o[0]) * u - 1.5, o[1] + (ey - o[1]) * u - 1.5, 3, 3);
+252	    }
+253	  }
+254	
+255	  /* ---------- frame ---------- */
+256	  let running = false;
+257	  function frame (now) {
+258	    rot += (rotT - rot) * (reduce ? 1 : .14);
+259	    const settled = Math.abs(rotT - rot) < .01;
+260	    S.setTransform(1 / pitch, 0, 0, 1 / pitch, 0, 0); S.clearRect(0, 0, W, H);
+261	    S.lineCap = 'round';
+262	    title(now);
+263	    ringLayout(Math.min(.033, (now - (frame.t || now)) / 1000)); frame.t = now;
+264	    ig.setTransform(dpr, 0, 0, dpr, 0, 0); ig.clearRect(0, 0, W, H);
+265	    const o = ring(ig);
+266	    beam(o, now);
+267	    gl.bindTexture(gl.TEXTURE_2D, tex); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+268	    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
+269	    gl.uniform2f(U('res'), field.width, field.height); gl.uniform1f(U('pitch'), pitch * dpr); gl.uniform2f(U('grid'), src.width, src.height);
+270	    gl.uniform2f(U('mouse'), mouse.x * dpr, mouse.y * dpr); gl.uniform1f(U('heatR'), 46 * dpr);
+271	    gl.viewport(0, 0, field.width, field.height); gl.clear(gl.COLOR_BUFFER_BIT); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+272	    const busy = !settled || hi.some(h => Math.abs(h.v) > .002) || now - switchedAt < 1400;
+273	    if (busy) requestAnimationFrame(frame); else running = false;
+274	  }
+275	  const kick = () => { if (!running) { running = true; requestAnimationFrame(frame); } };
+276	
+277	  function layout () {
+278	    dpr = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = innerHeight;
+279	    field.width = inkC.width = W * dpr; field.height = inkC.height = H * dpr;
+280	    src.width = Math.ceil(W / pitch); src.height = Math.ceil(H / pitch);
+281	    R = W < 760 ? 58 : 66;
+282	    C = { x: W - R - 34, y: H - R - 30 };
+283	    kick();
+284	  }
+285	  function go (r) {
+286	    rotT = r; const i = mod(Math.round(r), n);
+287	    if (i !== cur) { cur = i; switchedAt = performance.now(); }
+288	    document.getElementById('num').textContent = `${String(cur).padStart(2, '0')} / ${String(n - 1).padStart(2, '0')}`;
+289	    document.getElementById('why').textContent = P[cur][1];
+290	    document.getElementById('hint').textContent = cur ? 'Demos come next. Scroll to turn.' : 'Scroll, use the arrow keys, or click a slice.';
+291	    kick();
+292	  }
+293	
+294	  let acc = 0, last = 0, drag = null;
+295	  addEventListener('wheel', e => { e.preventDefault(); acc += Math.abs(e.deltaY) > Math.abs(e.deltaX) ? e.deltaY : e.deltaX; const t = performance.now(); if (Math.abs(acc) >= 40 && t - last > 150) { go(Math.round(rotT) + Math.sign(acc)); acc = 0; last = t; } }, { passive: false });
+296	  addEventListener('keydown', e => { if (/Arrow(Down|Right)/.test(e.key)) { e.preventDefault(); go(Math.round(rotT) + 1); } if (/Arrow(Up|Left)/.test(e.key)) { e.preventDefault(); go(Math.round(rotT) - 1); } });
+297	  const angAt = (x, y) => Math.atan2(y - C.y, x - C.x);
+298	  const sliceAt = (x, y) => { const d = Math.hypot(x - C.x, y - C.y); if (d < R * .35 || d > R * 1.25) return -1; const a = Math.atan2(y - C.y, x - C.x); let best = -1, bd = 9; mids.forEach((m, i) => { const dd = Math.abs(Math.atan2(Math.sin(a - m), Math.cos(a - m))); if (dd < bd && dd <= halves[i]) { bd = dd; best = i; } }); return best; };
+299	  field.addEventListener('pointermove', e => { mouse = { x: e.clientX, y: e.clientY }; const h = sliceAt(e.clientX, e.clientY); if (h !== hover) { hover = h; field.style.cursor = h >= 0 ? 'pointer' : ''; } kick(); });
+300	  field.addEventListener('click', e => { const h = sliceAt(e.clientX, e.clientY); if (h < 0) return; let d = mod(h - cur + n / 2, n) - n / 2; go(Math.round(rotT) + d); });
+301	  field.addEventListener('pointerleave', () => { mouse = { x: -1e4, y: -1e4 }; hover = -1; kick(); });
+302	  document.querySelectorAll('[data-p]').forEach(b => b.addEventListener('click', () => { pitch = +b.dataset.p; document.querySelectorAll('[data-p]').forEach(x => x.setAttribute('aria-pressed', x === b)); layout(); }));
+303	  document.getElementById('cardClose').addEventListener('click', () => document.getElementById('card').remove());
+304	  const clock = () => { document.getElementById('clock').textContent = 'Roorkee ' + new Date().toLocaleTimeString('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' }); };
+305	  clock(); setInterval(clock, 15000);
+306	  addEventListener('resize', layout);
+307	  const q = new URLSearchParams(location.search);
+308	  if (q.get('p')) { pitch = +q.get('p'); document.querySelectorAll('[data-p]').forEach(x => x.setAttribute('aria-pressed', +x.dataset.p === pitch)); }
+309	  document.fonts.load('800 100px Unbounded').finally(() => { layout(); const at = +(q.get('at') || 0); rot = at; go(at); });
+330	  /* ---------- the projected thing: real pixel particles that leave the ring along the beam, react to the cursor,
+331	     and turn into the live demo when clicked. Objects are sampled from a real view of the product (edges + dithered tone). ---------- */
+332	  const OBJ = {
+333	    1: { live: 'deck', demo: 'https://vinylradio.app/', hint: 'Click the deck to play it.', aspect: 420 / 640 },
+334	  };
+335	  // Adbhut's real Vinyl deck (vinyl/src/deck/deckCore.js, bundled to vendor/deck.js), drawn off-screen and read back
+336	  // every frame into the pixel shader: it leans toward the cursor and its record turns, exactly as in the app.
+337	  let deck = null, deckC = null, deckOn = 0, revR = 0, deckBox = null;
+338	  async function startDeck (box) {
+339	    deckBox = box;
+340	    const w = Math.round(box.x1 - box.x0), h = Math.round(box.y1 - box.y0);
+341	    if (!deckC) {
+342	      deckC = document.createElement('canvas'); Object.assign(deckC.style, { position: 'fixed', left: '-10000px', top: '0', width: w + 'px', height: h + 'px' });
+343	      document.body.append(deckC); deckC.width = w; deckC.height = h;
+344	      deckC.getContext('webgl2', { alpha: true, antialias: true, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
+345	      const { createDeck } = await import('./vendor/deck.js');
+346	      deck = createDeck(deckC, { width: w, height: h, dpr: 1, lite: true, playing: true, reduce }, () => {});
+347	      // a record with a printed label, so the turning reads in pixels: a dark cover with one bright quarter and the name
+348	      const art = document.createElement('canvas'); art.width = art.height = 512; const ax = art.getContext('2d');
+349	      ax.fillStyle = '#121212'; ax.fillRect(0, 0, 512, 512); ax.fillStyle = '#f2f2f2'; ax.beginPath(); ax.moveTo(256, 256); ax.arc(256, 256, 400, -Math.PI / 2, 0); ax.closePath(); ax.fill();
+350	      ax.font = '800 70px Unbounded, sans-serif'; ax.textAlign = 'center'; ax.fillText('adbhut', 256, 420);
+351	      deck?.change({ art: art.toDataURL('image/png'), album: 'Vinyl Radio', artist: 'adbhut', albumId: 'adbhut-label' });
+352	    } else { deckC.style.width = w + 'px'; deckC.style.height = h + 'px'; deck?.resizeNow(w, h); deck?.setVisible(true); }
+353	    deckOn = 1; kick();
+354	  }
+355	  function stopDeck () { deckOn = 0; deck?.setVisible(false); }
+356	  const imgs = {}, built = {}, BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+357	  const loadImg = u => imgs[u] || (imgs[u] = new Promise(r => { const im = new Image(); im.onload = () => r(im); im.onerror = () => r(null); im.src = u; }));
+358	  let parts = [], objBox = null, origin = [0, 0], winOpen = false, winA = 0, arrivedAt = 0;
+359	  async function shape (i) {
+455	  }
+456	
+457	  /* ---------- frame ---------- */
+458	  let running = false;
+459	  function frame (now) {
+460	    rot += (rotT - rot) * (reduce ? 1 : .14);
+461	    const settled = Math.abs(rotT - rot) < .01;
+462	    S.setTransform(1 / pitch, 0, 0, 1 / pitch, 0, 0); S.clearRect(0, 0, W, H);
+463	    S.lineCap = 'round';
+464	    ringLayout(Math.min(.033, (now - (frame.t || now)) / 1000)); frame.t = now;
+465	    winA += ((winOpen ? 1 : 0) - winA) * (reduce ? 1 : .12);
+466	    ig.setTransform(dpr, 0, 0, dpr, 0, 0); ig.clearRect(0, 0, W, H);
+467	    const moving = drawParts(now);
+468	    origin = ring(ig);
+469	    beam(origin, now);
+470	    gl.bindTexture(gl.TEXTURE_2D, tex); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+471	    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
+472	    if (deckOn && deckC) {
+473	      const far = Math.hypot(W, H);
+474	      revR = reduce ? far : (winOpen ? Math.max(0, revR - 60) : Math.min(far, revR + Math.max(12, (far - revR) * .06)));
+475	      gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, deckTex); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+476	      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, deckC); gl.activeTexture(gl.TEXTURE0);
+477	      gl.uniform4f(U('deckBox'), deckBox.x0 * dpr, deckBox.y0 * dpr, deckBox.x1 * dpr, deckBox.y1 * dpr);
+478	      gl.uniform2f(U('revO'), origin[0] * dpr, origin[1] * dpr); gl.uniform1f(U('revR'), revR * dpr);
+479	    }
+480	    fieldLive = holeStep();
+481	    gl.uniform1f(U('deckOn'), deckOn && deckC ? 1 : 0);
+482	    gl.uniform2f(U('res'), field.width, field.height); gl.uniform1f(U('pitch'), pitch * dpr); gl.uniform2f(U('grid'), src.width, src.height);
+483	    gl.uniform2f(U('mouse'), mouse.x * dpr, mouse.y * dpr); gl.uniform1f(U('heatR'), 46 * dpr); gl.uniform1f(U('pushR'), 70 * dpr); gl.uniform1f(U('px1'), dpr);
+484	    gl.viewport(0, 0, field.width, field.height); gl.clear(gl.COLOR_BUFFER_BIT); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+485	    const busy = !settled || hi.some(h => Math.abs(h.v) > .002) || now - switchedAt < 1400 || moving > 1.5 || Math.abs(winA - (winOpen ? 1 : 0)) > .01 || now < arrivedAt + 450 || (deckOn && !winOpen) || (deckOn && revR > 0) || fieldLive;
+486	    if (busy) requestAnimationFrame(frame); else running = false;
+487	  }
+488	  const kick = () => { if (!running) { running = true; requestAnimationFrame(frame); } };
+489	
+490	  function layout () {
+491	    dpr = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = innerHeight;
+492	    field.width = inkC.width = W * dpr; field.height = inkC.height = H * dpr;
+493	    src.width = Math.ceil(W / pitch); src.height = Math.ceil(H / pitch);
+494	    R = W < 760 ? 58 : 66; fieldSize(); for (const k in built) delete built[k]; if (parts.length) project(cur);
