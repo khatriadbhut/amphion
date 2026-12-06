@@ -9,6 +9,7 @@ import { KeeperSchema, EditSchema, CustomPieceSchema, type Keeper, type Edit } f
 import { keeperPrompt, editPrompt, customPiecePrompt, type Exchange } from './prompts.js';
 import { applyBrief, applyEdit } from './edits.js';
 import { type Harness, type JobContext, type Task, problemsOf } from './jobs.js';
+import { THINKING } from './settings.js';
 
 interface Message { id: string; text: string; note: string; failed: number; keeper_skipped: number }
 /** Shape includes field metadata and counts only; saved row values never enter model context. */
@@ -26,7 +27,7 @@ export async function runChange(h: Harness, c: JobContext) {
     .all(c.row.app_id, c.messageId) as Message[];
   const exchanges: Exchange[] = prior.map(m => ({ message: m.text, note: `${m.keeper_skipped ? '[keeper_skipped; catch up] ' : ''}${m.note}`, failed: !!m.failed }));
   h.event(c, 'planning', 'Remembering your earlier requests…');
-  const keeperTask: Task = { stage: 'edit', purpose: 'keeper', thinking: 'minimal', prompt: keeperPrompt({ brief: original.brief, exchanges, message: c.row.request }), schema: KeeperSchema, duration: 0 };
+  const keeperTask: Task = { stage: 'edit', purpose: 'keeper', thinking: THINKING.keeper, prompt: keeperPrompt({ brief: original.brief, exchanges, message: c.row.request }), schema: KeeperSchema, duration: 0 };
   c.tasks.push(keeperTask);
   let keeper: Keeper;
   try {
@@ -73,7 +74,7 @@ export async function runChange(h: Harness, c: JobContext) {
   const selected = [...new Set(keeper.show)].map(n => exchanges[n]);
   // Always retain refusals/manual edits in the brief/current app. Skipped messages are supplied to the
   // keeper on its next call along with every intervening exchange; Flash gets the default last two.
-  const task: Task = { stage: 'edit', purpose: 'build', thinking: 'low', prompt: editPrompt({ app: original, dataShape: dataShape(h, c, original), exchanges: selected, keeperNote: keeper.note, request: c.row.request }), schema: EditSchema, duration: 0 };
+  const task: Task = { stage: 'edit', purpose: 'build', thinking: THINKING.edit, prompt: editPrompt({ app: original, dataShape: dataShape(h, c, original), exchanges: selected, keeperNote: keeper.note, request: c.row.request }), schema: EditSchema, duration: 0 };
   c.tasks.push(task);
   h.event(c, 'building', `Building ${original.pieces[0].title ?? original.pieces[0].kind}…`);
   let edit: Edit = await h.parsed(c, task);
@@ -96,7 +97,7 @@ export async function runChange(h: Harness, c: JobContext) {
   const writeCustom = async () => {
     await Promise.all(edit.custom.filter(piece => !customTasks.has(piece.id)).map(async piece => {
       h.event(c, 'writing_custom', `Writing ${piece.purpose}…`);
-      const customTask: Task = { stage: 'custom', purpose: 'custom_piece', thinking: 'medium', prompt: customPiecePrompt({ piece, app: assemble() }), schema: CustomPieceSchema, duration: 0 };
+      const customTask: Task = { stage: 'custom', purpose: 'custom_piece', thinking: THINKING.custom, prompt: customPiecePrompt({ piece, app: assemble() }), schema: CustomPieceSchema, duration: 0 };
       customTasks.set(piece.id, customTask); c.tasks.push(customTask);
       custom[piece.id] = (await h.parsed(c, customTask)).code;
     }));

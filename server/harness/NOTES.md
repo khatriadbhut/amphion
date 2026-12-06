@@ -6,13 +6,14 @@ Prompts, contracts, prompt material and `server/ai/*` were left unchanged.
 ## Decisions reconciled
 
 - The historical item-5 envelope includes model-generated sample rows and brief notes. The current
-  contracts, item 6 and this brief supersede it: use the strict current schemas; generate samples and
-  own capabilities/brief on the server.
+  contracts and the owner's newer amendment supersede it: use the strict current schemas, guard the
+  build's sample rows, and own capabilities/brief on the server. Added edit collections use the generator.
 - The earlier first-brief template mentions source, audience and outcome. This brief explicitly asks
   for purpose plus the understood line, so assembly follows that smaller template. The understood
   line is capped at the brief schema's 200 characters (the plan permits 240).
 - Decision D says logic is medium while the brief puts logic inside the low-thinking BuildSchema
-  answer. Build and edit follow the brief's low setting; plan/examples and custom writers use medium.
+  answer. The integration amendment uses low for planning (measured medium takes 15–27 s), build and
+  edit; custom writers still use medium. Named settings live together in settings.ts.
 - Item 10 permits cross-imports between custom pieces, but the existing generator and custom-piece
   prompt explicitly require no imports. The harness follows that current convention.
 - The memory decision says the person's request is last, while the required existing Gemini adapter
@@ -60,8 +61,8 @@ Prompts, contracts, prompt material and `server/ai/*` were left unchanged.
 - add_logic has no examples field and edits have no planning stage: new formulas added during an edit
   cannot carry plan-authored fixed assertions. Existing assertions remain unchanged; new logic still
   gets return-type and boundary checks inside the frame.
-- Plans allow zero examples and empty outlines are disallowed even for declines. These are accepted
-  as the authored strict contracts specify; tightening either requires a contract-owner change.
+- Plans allow zero examples; a declined plan may have an empty outline under the newer authored contract.
+  A non-declined plan still requires at least one piece.
 - Arbitrary custom UI has no manifest of conditional states or asynchronous work. Kit form groups are
   checked, but exhaustive traversal of custom hidden states cannot be guaranteed. A declared test-state
   manifest and a report of unchecked states would make that requirement implementable.

@@ -11,7 +11,7 @@ import { inject } from './helpers/http.js';
 
 const usage = { inputTokens: 0, cachedInputTokens: 0, outputTokens: 0 };
 const plan = { understood: "I'll build a note.", brief: { purpose: 'A note', keepsData: false, source: 'typed_in_numbers', whoSees: 'harmony', outcome: 'Read it' }, guesses: [], questions: [], outline: [{ id: 'note', kind: 'text', size: 'full', does: 'the note' }], queries: [], formulas: [], custom: [] };
-const build = { schema: 1, title: 'Note', pieces: [{ id: 'note', kind: 'text', size: 'full', title: 'Note', markdown: 'Hello' }], collections: [], logic: [] };
+const build = { schema: 1, title: 'Note', pieces: [{ id: 'note', kind: 'text', size: 'full', title: 'Note', markdown: 'Hello' }], collections: [], logic: [], sample: [] };
 const ok = (content: unknown): FixtureStep => ({ kind: 'ok', content, usage });
 const resources: { db: ReturnType<typeof openBuilderDb>; h: Harness }[] = [];
 function setup(steps?: FixtureStep[]) {
