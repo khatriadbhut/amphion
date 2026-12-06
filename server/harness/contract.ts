@@ -26,7 +26,7 @@ export const PlanSchema = z.object({
     outcome: line(200),
   }).strict(),
   /** Short guesses the person can see (and correct) instead of being asked. */
-  guesses: z.array(line(160)).max(5),
+  guesses: z.array(line(240)).max(5), // shown to the person; the rules ask for under 15 words
   /** Only what is uncertain AND hard to change later. The UI adds "Just build it". */
   questions: z.array(z.object({
     id,

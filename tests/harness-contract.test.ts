@@ -53,6 +53,10 @@ describe('seed-row guard (item 6 amended)', () => {
       const { report } = guardSeedRows(spec, 'app_t', [{ collection: 'referrals', rows: rows({ note: text }) }]);
       expect(report[0].used).toBe('generator');
     });
+  it('does not mistake a plan name for an ID ("Medicare Advantage")', () => {
+    const { report } = guardSeedRows(spec, 'app_t', [{ collection: 'referrals', rows: rows({ note: 'Humana Medicare Advantage needs a PA for this item.' }) }]);
+    expect(report[0].used).toBe('seed');
+  });
   it('drops values that do not fit the field (select option, date)', () => {
     const { rows: out } = guardSeedRows(spec, 'app_t', [{ collection: 'referrals', rows: rows({ status: 'Maybe', received_at: 'yesterday' }) }]);
     expect(out.referrals[0].status).toBeNull();

@@ -64,7 +64,8 @@ function value(f: AppSpec['collections'][number]['fields'][number], i: number): 
 /** Patient-identifier patterns: any hit in a collection's seed text makes that collection fall back to our generator. */
 export const IDENTIFIER_PATTERNS: [string, RegExp][] = [
   ['date of birth', /\b(dob|d\.o\.b\.?|date of birth|born( on)?)\b[^.]{0,20}\d/i],
-  ['member or record id', /\b(member|mrn|medicare|medicaid|subscriber|policy)\s*(id|#|no\.?|number)?\s*[:#]?\s*[a-z0-9-]{6,}\b/i],
+  // an ID contains a digit: "Medicare Advantage" (a plan name) must not trip this (tuning run, PA cheat sheet)
+  ['member or record id', /\b(member|mrn|medicare|medicaid|subscriber|policy)\s*(id|#|no\.?|number)?\s*[:#]?\s*(?=[a-z0-9-]*\d)[a-z0-9-]{6,}\b/i],
   ['ssn', /\b\d{3}-\d{2}-\d{4}\b/],
   ['phone', /(\(\d{3}\)\s*|\b\d{3}[-. ])\d{3}[-. ]\d{4}\b/],
   ['email', /\b[\w.+-]+@[\w-]+\.[\w.]+\b/],

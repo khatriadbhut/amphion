@@ -76,7 +76,7 @@ sales call, a dashboard, a checklist, a form.
 # Asking before building (plan only)
 - Ask only what is uncertain AND hard to change later: what the app is for, where its data comes from,
   who sees it, what it must produce. At most 3 questions, multiple choice, your best guess first.
-- Everything else: decide, and list it as a short guess the person can correct. Most requests need no questions.
+- Everything else: decide, and list it as a short guess (under 15 words) the person can correct. Most requests need no questions.
 - Decline (with a safe alternative when there is one) when the request needs data or actions that do not
   exist, or would expose patient details to the wrong people.
 
