@@ -2,7 +2,9 @@
 // the logic functions (as real code) and custom pieces; this component loads data through the bridge,
 // keeps calculator inputs, runs logic safely and draws every piece with the kit.
 
-import React, { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { applyContentHeights } from '../../shared/layout/content.js';
+import type { Layout } from '../../shared/layout/types.js';
 import {
   App, Grid, Cell, Piece, Stats, NumberPiece, TablePiece, QueuePiece, ListPiece, ChartPiece, ChecklistPiece, TimelinePiece,
   Result, Fields, Field, Input, Select, TextArea, Steps, Tabs, ErrorSummary, Progress, Pill, Person, InlineBar, Button, type Tone, type PieceState,
@@ -194,18 +196,80 @@ export function SpecApp({ spec, logic, custom = {} }: { spec: Spec; logic: Recor
     return null;
   };
 
-  const placed = (spec.layout as any)?.placed as Record<string, { x: number; y: number; w: number; h: number }> | undefined;
+  const layout = spec.layout as Layout | undefined;
   return (
     <App title={spec.title} subtitle={spec.subtitle}>
-      <Grid>
-        {spec.pieces.map((p: any) => {
-          const pos = placed?.[p.id];
-          return pos
-            ? <Cell key={p.id} col={Math.floor(pos.x / 4) + 1} span={Math.max(1, Math.round(pos.w / 4))} row={Math.floor(pos.y / 4) + 1} rows={Math.max(1, Math.round(pos.h / 4))}>{render(p)}</Cell>
-            : <Cell key={p.id} span={spanOf(p)}>{render(p)}</Cell>;
-        })}
-      </Grid>
+      {layout?.placed
+        ? <SquareGrid layout={layout} render={(id) => render(spec.pieces.find((p: any) => p.id === id))} />
+        : <Grid>{spec.pieces.map((p: any) => <Cell key={p.id} span={spanOf(p)}>{render(p)}</Cell>)}</Grid>}
     </App>
+  );
+}
+
+/* ------------------------------------------------------------------ the square grid */
+// 12 columns of SQUARE cells, positions in quarter-cell units (48 across). Stored heights are minimums:
+// when content is taller, the engine grows that piece and moves auto-placed pieces below it (pinned ones never move).
+// Under 640 px the pieces stack in reading order.
+const GAP = 16;
+function SquareGrid({ layout, render }: { layout: Layout; render: (id: string) => ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(0);
+  const [need, setNeed] = useState<Record<string, number>>({});
+  const u = (width + GAP) / 48; // one quarter-cell, including its share of the gutter
+
+  // Measure every piece's NATURAL height in one pass: switch the fill off, read, switch it back on —
+  // all before paint. Recomputed from scratch on any width or content change, so pieces shrink back
+  // as well as grow (no sticky heights, no fill-feeds-measure loop).
+  const measure = useCallback(() => {
+    const el = box.current; if (!el || !u) return;
+    el.setAttribute('data-measuring', '');
+    const next: Record<string, number> = {};
+    el.querySelectorAll<HTMLElement>('[data-area]').forEach((a) => {
+      const id = a.dataset.area!; const piece = a.firstElementChild as HTMLElement | null;
+      if (piece) next[id] = Math.ceil((piece.getBoundingClientRect().height + GAP) / u - 0.01);
+    });
+    el.removeAttribute('data-measuring');
+    setNeed((n) => (Object.keys(next).length === Object.keys(n).length && Object.keys(next).every((k) => n[k] === next[k]) ? n : next));
+  }, [u]);
+
+  useLayoutEffect(() => {
+    const el = box.current; if (!el) return;
+    let frame = 0;
+    const later = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(measure); };
+    const ro = new ResizeObserver(() => { setWidth(el.clientWidth); later(); });
+    ro.observe(el);
+    // content changes (data arriving, a tab switch, a row added) don't resize a filled piece, so watch them too
+    const mo = new MutationObserver(later);
+    mo.observe(el, { childList: true, subtree: true, characterData: true });
+    setWidth(el.clientWidth);
+    return () => { ro.disconnect(); mo.disconnect(); cancelAnimationFrame(frame); };
+  }, [measure]);
+  useLayoutEffect(() => { measure(); }, [measure, layout]);
+
+  // Stored heights are minimums. Pieces that start on the same row share one height, so neighbours'
+  // bottoms line up when one grows; the engine then moves auto pieces below (pinned ones never move).
+  const effective = useMemo(() => {
+    const rows = new Map<number, string[]>();
+    for (const p of Object.values(layout.placed)) rows.set(p.y, [...(rows.get(p.y) ?? []), p.id]);
+    const grown: Record<string, number> = {};
+    for (const ids of rows.values()) {
+      const tallest = Math.max(...ids.map((id) => Math.max(need[id] ?? 0, layout.placed[id].h)));
+      for (const id of ids) if (tallest > layout.placed[id].h) grown[id] = tallest;
+    }
+    return Object.keys(grown).length ? applyContentHeights(layout, grown).layout : layout;
+  }, [layout, need]);
+
+  if (width && width < 640) {
+    return <div ref={box} style={{ display: 'grid', gap: GAP }}>{layout.order.map((id) => <div key={id} style={{ display: 'grid' }}>{render(id)}</div>)}</div>;
+  }
+  const bottom = Math.max(0, ...Object.values(effective.placed).map((p) => p.y + p.h));
+  return (
+    <div ref={box} className="k-grid-squares" style={{ position: 'relative', height: width ? bottom * u - GAP : undefined }}>
+      {width > 0 && effective.order.map((id) => {
+        const p = effective.placed[id]; if (!p) return null;
+        return <div key={id} data-area={id} style={{ position: 'absolute', left: p.x * u, top: p.y * u, width: p.w * u - GAP, height: p.h * u - GAP, display: 'flex', flexDirection: 'column', transition: 'top 160ms cubic-bezier(.2,0,.38,.9), height 160ms cubic-bezier(.2,0,.38,.9)' }}>{render(id)}</div>;
+      })}
+    </div>
   );
 }
 

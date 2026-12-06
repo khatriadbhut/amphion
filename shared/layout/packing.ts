@@ -9,7 +9,7 @@ export function layoutPieces(layout: Layout): PieceIn[] {
 
 function sizesFor(layout: Layout): Record<string, Size> {
   return Object.fromEntries(layout.order.filter(id => !getPiece(layout, id))
-    .map(id => [id, { w: ceilCell(layout.placed[id].w), h: ceilCell(layout.placed[id].h) }]));
+    .map(id => [id, { w: ceilCell(layout.placed[id].w), h: layout.placed[id].h }])); // widths on cells; heights keep quarter steps
 }
 
 function pack(pieces: PieceIn[], existing?: Layout, sizes: Record<string, Size> = {}, breakAfterFirst = false): Layout {
@@ -54,7 +54,8 @@ function pack(pieces: PieceIn[], existing?: Layout, sizes: Record<string, Size> 
     if (placed[p.id]) return;
     const size = Object.hasOwn(sizes, p.id) ? sizes[p.id] : defaultSize(p);
     if (breakAfterFirst && index > 0 && existing) {
-      const minimumY = ceilCell((getPlaced(existing, p.id)?.y ?? 0) + insertedHeight);
+      // rows start exactly where the row above ends (heights are in quarter cells, so no rounding up)
+      const minimumY = (getPlaced(existing, p.id)?.y ?? 0) + insertedHeight;
       if (y < minimumY) {
         if (rowHeight) endRow();
         y = Math.max(y, minimumY);
@@ -66,7 +67,7 @@ function pack(pieces: PieceIn[], existing?: Layout, sizes: Record<string, Size> 
       for (let nextX = x; nextX + size.w <= GRID_WIDTH; nextX += CELL) {
         const blockers = occupied.blockers({ x: nextX, y, ...size });
         if (!blockers.length) { x = nextX; found = true; break; }
-        bottoms.push(...blockers.map(b => ceilCell(b.y + b.h)));
+        bottoms.push(...blockers.map(b => b.y + b.h));
       }
       if (found) break;
       if (rowHeight) endRow();

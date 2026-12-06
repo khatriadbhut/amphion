@@ -275,3 +275,9 @@ select.k-input { appearance: none; background-image: url("data:image/svg+xml,%3C
 /* ---------- states with an icon tile ---------- */
 .k-state .k-tile { margin-bottom: 6px; }
 .k-state.error .k-tile { color: var(--s-blocked); }
+
+/* pieces fill their grid area (the area is the minimum; taller content grows it) */
+[data-area] > .k-piece, [data-area] > .k-stats { flex: 1 1 auto; }
+/* while measuring, pieces take their natural height (no fill, no transition) */
+[data-measuring] [data-area] { height: auto !important; transition: none !important; }
+[data-measuring] [data-area] > * { flex: none !important; }

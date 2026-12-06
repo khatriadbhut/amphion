@@ -17,13 +17,18 @@ export function applyContentHeights(layout: Layout, heights: Record<string, numb
     for (const original of baseline) {
       const current = trial.placed[original.id];
       if (current.pinned) continue;
+      // A piece moves down just enough to clear everything above it in its columns, keeping its
+      // SMALLEST original gap (the person's spacing to the nearest piece). Keeping every gap would also
+      // keep the slack under a shorter row neighbour, pushing pieces further than the row grew.
+      let minGap = Infinity;
+      let lowest = -Infinity;
       for (const above of baseline) {
         if (above.id === original.id || above.y + above.h > original.y || !sharesColumns(above, original)) continue;
         const previous = trial.placed[above.id];
-        // Preserve the original gap as well as clearance: everything below moves
-        // by the growth, rather than silently consuming the person's spacing.
-        current.y = Math.max(current.y, original.y + previous.y + previous.h - above.y - above.h);
+        minGap = Math.min(minGap, original.y - above.y - above.h);
+        lowest = Math.max(lowest, previous.y + previous.h);
       }
+      if (minGap !== Infinity) current.y = Math.max(current.y, lowest + minGap);
     }
     const blockers = new Set<string>();
     for (const pinned of Object.values(trial.placed).filter(p => p.pinned)) {

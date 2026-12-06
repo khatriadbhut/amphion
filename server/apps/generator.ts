@@ -3,6 +3,7 @@
 // and renders through the kit's SpecApp. Same spec in → byte-identical source out.
 
 import { AppSpecSchema, crossCheck, type AppSpec } from '../../shared/app-spec.js';
+import { layoutForPieces } from '../../shared/layout/for-spec.js';
 
 export const GENERATOR_VERSION = '1.0.0';
 
@@ -23,6 +24,8 @@ const indent = (code: string, pad = '    ') => code.split('\n').map((l) => (l.tr
 
 export function generateSource(spec: AppSpec): string {
   const { logic, custom, ...rest } = spec;
+  // positions come from the layout engine (deterministic): hand-placed pieces kept, the rest in reading order
+  rest.layout = layoutForPieces(spec.pieces, spec.layout);
   // logic bodies become real functions so the compiler and the code checks see them
   const logicSrc = logic.map((l) => `  ${l.id}: (ctx: any): any => {\n${indent(l.body)}\n  },`).join('\n');
   // custom pieces: each defines `function Piece(props)` with no imports; wrapped in its own scope

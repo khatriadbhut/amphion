@@ -8,6 +8,8 @@ import {
 const piece = (id: string, kind: PieceKind = 'number', size: PieceIn['size'] = 'small'): PieceIn => ({ id, kind, size });
 const box = (id: string, x: number, y: number, w: number, h: number, pinned = false): Placed => ({ id, x, y, w, h, pinned });
 const layoutOf = (...pieces: Placed[]): Layout => ({ order: pieces.map(p => p.id), placed: Object.fromEntries(pieces.map(p => [p.id, p])) });
+// default heights in finest units, read from the one defaults table (tests check behaviour, not tuning)
+const H = (kind: PieceKind, size: PieceIn['size'] = 'small') => Math.ceil(PIECE_DEFAULTS[kind][size][1] * 4);
 function success(result: Result): Layout {
   expect(result.ok).toBe(true);
   if (!result.ok) throw new Error(result.message);
@@ -28,9 +30,9 @@ describe('autoPlace', () => {
     const layout = autoPlace(pieces);
     expect(layout.order).toEqual(pieces.map(p => p.id));
     expect(layout.placed).toEqual({
-      n1: box('n1', 0, 0, 12, 8), n2: box('n2', 12, 0, 12, 8), n3: box('n3', 24, 0, 24, 8),
-      chart: box('chart', 0, 8, 16, 12), table: box('table', 16, 8, 16, 16),
-      checklist: box('checklist', 32, 8, 16, 12),
+      n1: box('n1', 0, 0, 12, H('number')), n2: box('n2', 12, 0, 12, H('number')), n3: box('n3', 24, 0, 24, H('number')),
+      chart: box('chart', 0, H('number'), 16, H('chart')), table: box('table', 16, H('number'), 16, H('table')),
+      checklist: box('checklist', 32, H('number'), 16, H('checklist')),
     });
     expect(validate(layout)).toEqual([]);
     expect(autoPlace([piece('chart', 'chart')]).placed.chart.w).toBe(48);
@@ -38,9 +40,10 @@ describe('autoPlace', () => {
 
   it('starts a new row when remaining width is insufficient, using the tallest row member', () => {
     const layout = autoPlace([piece('n'), piece('table', 'table'), piece('chart', 'chart', 'large')]);
-    expect(layout.placed.n).toEqual(box('n', 0, 0, 12, 8));
-    expect(layout.placed.table).toEqual(box('table', 12, 0, 36, 16));
-    expect(layout.placed.chart).toEqual(box('chart', 0, 16, 48, 16));
+    const row = Math.max(H('number'), H('table'));
+    expect(layout.placed.n).toEqual(box('n', 0, 0, 12, H('number')));
+    expect(layout.placed.table).toEqual(box('table', 12, 0, 36, H('table')));
+    expect(layout.placed.chart).toEqual(box('chart', 0, row, 48, H('chart', 'large')));
   });
 
   it('keeps exact fine-unit pinned geometry and flows around it without overlap', () => {
@@ -49,11 +52,12 @@ describe('autoPlace', () => {
     const pinned = { ...existing.placed.pin };
     const layout = autoPlace(pieces, freeze(existing));
     expect(layout.placed.pin).toEqual(pinned);
-    expect(layout.placed.a).toEqual(box('a', 0, 0, 12, 8));
-    expect(layout.placed.b).toEqual(box('b', 32, 0, 16, 8));
+    expect(layout.placed.a).toEqual(box('a', 0, 0, 12, H('number')));
+    expect(layout.placed.b).toEqual(box('b', 32, 0, 16, H('number')));
     expect(validate(layout)).toEqual([]);
     for (const p of Object.values(layout.placed).filter(p => !p.pinned)) {
-      expect([p.x, p.y, p.w, p.h].every(n => n % 4 === 0)).toBe(true);
+      // widths and columns stay on main dots; heights may use quarter cells
+      expect([p.x, p.w].every(n => n % 4 === 0)).toBe(true);
     }
   });
 
@@ -71,7 +75,7 @@ describe('autoPlace', () => {
 
   it('rounds declared minimums up for automatic placement and preserves them for resize', () => {
     const layout = autoPlace([{ ...piece('a', 'custom'), minW: 19, minH: 15 }, piece('b')]);
-    expect(layout.placed.a).toEqual(box('a', 0, 0, 20, 16));
+    expect(layout.placed.a).toEqual(box('a', 0, 0, 20, 15));
     expect(resize(layout, 'a', { w: 18, h: 16 }, { fine: true })).toMatchObject({ ok: false, reason: 'too_small' });
     expect(success(resize(layout, 'a', { w: 19, h: 15 }, { fine: true })).placed.a.w).toBe(19);
   });
@@ -90,7 +94,7 @@ describe('autoPlace', () => {
 
   it('jumps past a tall pinned obstacle', () => {
     const layout = autoPlace([piece('pin'), piece('a')], layoutOf(box('pin', 0, 0, 48, 100_001, true)));
-    expect(layout.placed.a.y).toBe(100_004);
+    expect(layout.placed.a.y).toBe(100_001); // exactly under the obstacle (quarter-cell heights, no rounding up)
     expect(validate(layout)).toEqual([]);
   });
 });
@@ -210,9 +214,9 @@ describe('insertion, tidy, and phone order', () => {
     const layout = autoPlace([piece('a'), piece('b')]);
     const { layout: next, undo } = insertAtTop(freeze(layout), piece('new'));
     expect(next.order).toEqual(['new', 'a', 'b']);
-    expect(next.placed.new).toEqual(box('new', 0, 0, 48, 8));
-    expect(next.placed.a.y).toBe(8);
-    expect(next.placed.b.y).toBe(8);
+    expect(next.placed.new).toEqual(box('new', 0, 0, 48, H('number')));
+    expect(next.placed.a.y).toBe(H('number'));
+    expect(next.placed.b.y).toBe(H('number'));
     expect(undo).toEqual(layout);
     expect(undo).not.toBe(layout);
     expect(undo.placed.a).not.toBe(layout.placed.a);
@@ -221,8 +225,8 @@ describe('insertion, tidy, and phone order', () => {
   it('insertion moves existing autos down even when their saved arrangement contains gaps', () => {
     const layout = layoutOf(box('a', 0, 40, 12, 8), box('b', 12, 40, 12, 8));
     const next = insertAtTop(layout, piece('new')).layout;
-    expect(next.placed.a.y).toBe(48);
-    expect(next.placed.b.y).toBe(48);
+    expect(next.placed.a.y).toBe(40 + H('number')); // directly under the new piece
+    expect(next.placed.b.y).toBe(40 + H('number'));
     expect(validate(next)).toEqual([]);
   });
 
@@ -427,5 +431,16 @@ describe('validate and purity', () => {
     }
     expect(acceptedMoves).toBeGreaterThan(100);
     expect(rejected).toBeGreaterThan(100);
+  });
+});
+
+describe('content growth keeps the smallest gap, not the slack under a short neighbour', () => {
+  it('moves the next row by exactly the row growth when both row members grow', () => {
+    const layout = layoutOf(box('wide', 0, 0, 32, 14), box('short', 32, 0, 16, 12), box('next', 0, 14, 48, 8));
+    const grown = applyContentHeights(layout, { wide: 18, short: 18 }).layout;
+    expect(grown.placed.next.y).toBe(18);
+    // a deliberate gap above everything is still kept
+    const spaced = layoutOf(box('a', 0, 0, 48, 8), box('b', 0, 10, 48, 8));
+    expect(applyContentHeights(spaced, { a: 12 }).layout.placed.b.y).toBe(14);
   });
 });
