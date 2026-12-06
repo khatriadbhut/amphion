@@ -154,16 +154,20 @@ export interface AiProvider {
 export class ProviderCallError extends Error {
   readonly errorCode: AiErrorCode;
   readonly usage?: AiUsage;
+  /** The provider's own explanation of a rejected request (e.g. an unsupported schema), for repair
+   *  and developers. IN MEMORY ONLY: never written to the ledger or logs (decision F). */
+  readonly diagnostic?: string;
 
   constructor(
     errorCode: AiErrorCode,
     message: string = errorCode,
-    options?: { usage?: AiUsage; cause?: unknown },
+    options?: { usage?: AiUsage; cause?: unknown; diagnostic?: string },
   ) {
     super(message, options?.cause !== undefined ? { cause: options.cause } : undefined);
     this.name = 'ProviderCallError';
     this.errorCode = errorCode;
     this.usage = options?.usage;
+    this.diagnostic = options?.diagnostic;
   }
 }
 

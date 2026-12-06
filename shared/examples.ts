@@ -55,7 +55,7 @@ export const QUEUE_EXAMPLE: HarnessExample = {
         examples: [{ ctx: { today: '2026-12-04T17:00:00Z', rows: { referrals: [{ status: 'Waiting', received_at: '2026-12-02T17:00:00Z' }] } }, expect: 2, tolerance: 0.01 }] },
     ],
     custom: {},
-    brief: { askedFor: ['oldest first', 'show why each is stuck', 'mark reviewed'], saidNoTo: [] },
+    brief: { purpose: ['Clear the referrals the intake agent flagged for a person to check.'], askedFor: ['oldest first', 'show why each is stuck', 'mark reviewed'], saidNoTo: [] },
   },
 };
 
@@ -99,7 +99,7 @@ export const CALCULATOR_EXAMPLE: HarnessExample = {
         examples: [{ ctx: { inputs: { referrals_month: 800, harmony_minutes: 4 } }, expect: 53.3333, tolerance: 0.01 }] },
     ],
     custom: {},
-    brief: { askedFor: ['hours saved', 'people freed', '4 minutes with Harmony'], saidNoTo: [] },
+    brief: { purpose: ['Show a prospect on a sales call how much intake time Harmony saves them.'], askedFor: ['hours saved', 'people freed', '4 minutes with Harmony'], saidNoTo: [] },
   },
 };
 
@@ -158,7 +158,7 @@ export const DASHBOARD_EXAMPLE: HarnessExample = {
         examples: [{ ctx: { rows: { customer_health: [{ autonomy_7d: 40 }, { autonomy_7d: 70 }, { autonomy_7d: null }] } }, expect: 1 }] },
     ],
     custom: {},
-    brief: { askedFor: ['faxes today', 'weekly share with no human steps vs 60%', 'per-customer view'], saidNoTo: [] },
+    brief: { purpose: ['See how much of the fax-to-order flow runs with no human steps, overall and per customer.'], askedFor: ['faxes today', 'weekly share with no human steps vs 60%', 'per-customer view'], saidNoTo: [] },
   },
 };
 

@@ -108,7 +108,8 @@ export const AppSpecSchema = z.object({
   logic: z.array(LogicSchema).max(40).default([]),
   custom: z.record(id, z.string().max(20_000)).default({}), // piece id → TSX, from separate calls
   layout: z.unknown().optional(),                           // the layout engine's Layout (positions, pinned flags)
-  brief: z.object({ askedFor: z.array(z.string().max(200)).max(20).default([]), saidNoTo: z.array(z.string().max(200)).max(20).default([]) }).strict().default({ askedFor: [], saidNoTo: [] }),
+  // The app brief (memory between edits): intent only, owned by the server, re-inserted on every save.
+  brief: z.object({ purpose: z.array(z.string().max(240)).max(4).default([]), askedFor: z.array(z.string().max(200)).max(20).default([]), saidNoTo: z.array(z.string().max(200)).max(20).default([]) }).strict().default({ purpose: [], askedFor: [], saidNoTo: [] }),
 }).strict();
 export type AppSpec = z.infer<typeof AppSpecSchema>;
 

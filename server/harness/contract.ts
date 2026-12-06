@@ -1,0 +1,143 @@
+// The harness's answer contracts (locked item 5 + item 6 "strict reading"). One Zod source per answer:
+//   • the STRICT schema is what our code accepts (every length, pattern and reference),
+//   • geminiSchema() derives the LIGHT schema Gemini is held to (structure, kinds, allowed values),
+//     because the full one is "too many states" for Gemini (measured 2026-12-06).
+// Free-form values (worked examples, query params) travel as JSON strings so the light schema stays closed.
+
+import { z } from 'zod';
+import { CollectionSchema, LogicSchema, PieceSchema, AppSpecSchema } from '../../shared/app-spec.js';
+
+const id = z.string().regex(/^[a-z][a-z0-9_]{0,47}$/);
+const line = (max = 200) => z.string().min(1).max(max);
+const json = z.string().max(4000); // a JSON value encoded as a string; parsed and checked by our code
+
+// ---------------------------------------------------------------- plan (Flash, first pass)
+// Settles everything the build must not invent: what the app is, the questions worth asking,
+// the reading order, which data it uses, and 2–3 worked examples per formula (decision I-2).
+export const PlanSchema = z.object({
+  /** "I'll build: …" — one plain sentence shown to the person. */
+  understood: line(240),
+  /** The things every app needs (start questions principle). The SERVER copies these into the brief. */
+  brief: z.object({
+    purpose: line(240),
+    keepsData: z.boolean(),
+    source: z.enum(['own_records', 'company_data', 'typed_in_numbers', 'mixed']),
+    whoSees: z.enum(['harmony', 'prospects']),
+    outcome: line(200),
+  }).strict(),
+  /** Short guesses the person can see (and correct) instead of being asked. */
+  guesses: z.array(line(160)).max(5),
+  /** Only what is uncertain AND hard to change later. The UI adds "Just build it". */
+  questions: z.array(z.object({
+    id,
+    question: line(160),
+    options: z.array(line(80)).min(2).max(4),
+    guess: z.number().int().min(0).max(3),
+  }).strict()).max(3),
+  /** Pieces in reading order. The build fills in settings; it may not add pieces the plan lacks. */
+  outline: z.array(z.object({
+    id,
+    kind: z.enum(['table', 'queue', 'list', 'detail', 'stats', 'number', 'chart', 'form', 'inputs', 'result', 'checklist', 'timeline', 'text', 'progress', 'custom']),
+    size: z.enum(['small', 'medium', 'large', 'full']),
+    does: line(160),
+  }).strict()).min(1).max(24),
+  hero: id.optional(),
+  /** Company queries it reads (catalogue names only). */
+  queries: z.array(id).max(6),
+  /** Form shape, only when a form is in the outline. */
+  formShape: z.enum(['page', 'steps', 'tabs']).optional(),
+  /** Every formula, in plain words, with 2–3 worked examples written BEFORE any code. */
+  formulas: z.array(z.object({
+    id,
+    inPlainWords: line(240),
+    examples: z.array(z.object({ ctx: json, expect: json, tolerance: z.number().min(0).optional() }).strict()).max(3),
+  }).strict()).max(20),
+  /** Custom pieces (no kit piece fits), each written later by its own small call. */
+  custom: z.array(z.object({ id, purpose: line(240) }).strict()).max(3),
+  /** Set instead of building when the request can't or shouldn't be built (a safe alternative if any). */
+  decline: z.object({ reason: line(240), alternative: z.string().max(240).optional() }).strict().optional(),
+}).strict();
+export type Plan = z.infer<typeof PlanSchema>;
+
+// ---------------------------------------------------------------- build (Flash)
+// The app minus what the server owns: capabilities (derived, never self-granted), layout (engine),
+// brief (server), custom code (separate calls) and logic examples (copied from the plan, fixed).
+export const BuildSchema = AppSpecSchema.omit({ custom: true, layout: true, brief: true, capabilities: true, logic: true }).extend({
+  logic: z.array(LogicSchema.omit({ examples: true })).max(40),
+}).strict();
+export type Build = z.infer<typeof BuildSchema>;
+
+// ---------------------------------------------------------------- custom piece (Flash, one per piece)
+export const CustomPieceSchema = z.object({
+  /** TSX defining `function Piece(props)`; no imports; the kit is available as K.* */
+  code: z.string().min(1).max(20_000),
+}).strict();
+
+// ---------------------------------------------------------------- edit (Flash)
+// Pieces and layout change through structured operations; logic and custom code through exact
+// find-and-replace inside one named function or piece (locked item 7). Applied atomically.
+const where = z.object({ position: z.enum(['before', 'after', 'beside', 'above', 'below', 'top']), of: id.optional() }).strict();
+export const EditOpSchema = z.discriminatedUnion('op', [
+  z.object({ op: z.literal('add_piece'), piece: PieceSchema, at: where }).strict(),
+  z.object({ op: z.literal('replace_piece'), piece: PieceSchema }).strict(),       // same id, new settings
+  z.object({ op: z.literal('remove_piece'), id }).strict(),
+  z.object({ op: z.literal('move_piece'), id, at: where }).strict(),
+  z.object({ op: z.literal('resize_piece'), id, size: z.enum(['small', 'medium', 'large', 'full']) }).strict(),
+  z.object({ op: z.literal('set_collection'), collection: CollectionSchema }).strict(), // add or replace by id; field ids are permanent
+  z.object({ op: z.literal('add_logic'), logic: LogicSchema.omit({ examples: true }) }).strict(),
+  z.object({ op: z.literal('remove_logic'), id }).strict(),
+  z.object({ op: z.literal('set_title'), title: line(80), subtitle: z.string().max(200).optional() }).strict(),
+]);
+export const EditSchema = z.object({
+  ops: z.array(EditOpSchema).max(20),
+  code: z.array(z.object({ in: z.enum(['logic', 'custom']), id, find: z.string().min(1).max(4000), replace: z.string().max(4000) }).strict()).max(12),
+  /** New custom pieces this change needs (written by their own calls). */
+  custom: z.array(z.object({ id, purpose: line(240) }).strict()).max(3),
+  /** What changed, in plain words: becomes the version note. */
+  note: line(200),
+  /** Set when the request conflicts with the brief; the context keeper fixes the brief next time. */
+  briefMismatch: z.string().max(240).optional(),
+  decline: z.object({ reason: line(240), alternative: z.string().max(240).optional() }).strict().optional(),
+}).strict();
+export type Edit = z.infer<typeof EditSchema>;
+
+// ---------------------------------------------------------------- context keeper (Flash-Lite, first on every message)
+export const KeeperSchema = z.object({
+  type: z.enum(['new', 'repeat', 'preference', 'question', 'undo']),
+  /** Indexes of earlier exchanges this message repeats, and how many similar attempts so far. */
+  repeats: z.array(z.number().int().min(0)).max(10),
+  attempts: z.number().int().min(0).max(20),
+  /** Brief changes; the SERVER applies them. Intent only: no patient or staff names. */
+  brief: z.array(z.object({
+    op: z.enum(['add', 'replace', 'remove']),
+    list: z.enum(['purpose', 'askedFor', 'saidNoTo']),
+    line: z.string().max(200).optional(),
+    old: z.string().max(200).optional(),
+  }).strict()).max(8),
+  /** Which earlier exchanges Flash should see (default: the last 2; up to ~5 on repeats). */
+  show: z.array(z.number().int().min(0)).max(6),
+  note: z.string().max(300),
+  /** On the 3rd similar attempt: one short question instead of another try. */
+  ask: z.string().max(200).optional(),
+}).strict();
+export type Keeper = z.infer<typeof KeeperSchema>;
+
+// ---------------------------------------------------------------- the light schema for Gemini
+const DROP = new Set(['$schema', 'pattern', 'maxLength', 'minLength', 'minimum', 'maximum', 'exclusiveMinimum', 'exclusiveMaximum',
+  'maxItems', 'minItems', 'default', 'propertyNames', 'format']);
+function lighten(v: unknown): unknown {
+  if (Array.isArray(v)) return v.map(lighten);
+  if (!v || typeof v !== 'object') return v;
+  const out: Record<string, unknown> = {};
+  for (const [k, x] of Object.entries(v)) {
+    if (DROP.has(k)) continue;
+    if (k === 'const') out.enum = [x];            // Gemini ignored const (invented piece kinds); a one-value enum is enforced
+    else if (k === 'oneOf') out.anyOf = lighten(x);
+    else out[k] = lighten(x);
+  }
+  return out;
+}
+/** The schema Gemini is held to, derived from the strict one. Our strict parse still runs afterwards. */
+export function geminiSchema(schema: z.ZodType): Record<string, unknown> {
+  return lighten(z.toJSONSchema(schema, { target: 'draft-2020-12', io: 'input', unrepresentable: 'any' })) as Record<string, unknown>;
+}

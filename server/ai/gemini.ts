@@ -105,7 +105,10 @@ function mapSdkError(error: unknown, signal: AbortSignal): ProviderCallError {
     return new ProviderCallError('provider_unavailable', 'Gemini authentication failed', { usage: zeroUsage() });
   }
   if (status === 400 || symbols.includes('INVALID_ARGUMENT')) {
-    return new ProviderCallError('invalid_request', 'Gemini rejected the request', { usage: zeroUsage() });
+    // Keep Google's own reason (e.g. "Thinking level MINIMAL is not supported") in memory for repair
+    // and developers; capped, and never persisted. Content is a request-config explanation, not output.
+    const diagnostic = typeof envelope.message === 'string' ? envelope.message.slice(0, 500) : undefined;
+    return new ProviderCallError('invalid_request', 'Gemini rejected the request', { usage: zeroUsage(), diagnostic });
   }
   // 402 = the project's prepaid credits are used up. Not a rate limit: retrying can never help.
   if (status === 402) {

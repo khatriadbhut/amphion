@@ -81,6 +81,7 @@ export interface MeasuredAiErrorDetails {
   overrun?: boolean;
   overrunNano?: number;
   durationMs?: number;
+  diagnostic?: string;
 }
 
 export class MeasuredAiError extends Error {
@@ -92,6 +93,8 @@ export class MeasuredAiError extends Error {
   readonly overrun: boolean;
   readonly overrunNano: number;
   readonly durationMs?: number;
+  /** Provider's explanation of a rejected request; in memory only, never persisted. */
+  readonly diagnostic?: string;
 
   constructor(errorCode: AiErrorCode, message: string, details: MeasuredAiErrorDetails = {}) {
     super(message);
@@ -104,6 +107,7 @@ export class MeasuredAiError extends Error {
     this.overrun = details.overrun ?? false;
     this.overrunNano = details.overrunNano ?? 0;
     this.durationMs = details.durationMs;
+    this.diagnostic = details.diagnostic;
   }
 }
 
@@ -485,6 +489,7 @@ export class MeasuredAiProvider {
           let errorCode: AiErrorCode = 'provider_error';
           let usage: AiUsage | null = null;
           let costNano = reservation.reservedNano;
+          const diagnostic = err instanceof ProviderCallError ? err.diagnostic : undefined;
 
           if (err instanceof ProviderCallError && isAiErrorCode(err.errorCode)) {
             errorCode = err.errorCode;
@@ -521,6 +526,7 @@ export class MeasuredAiProvider {
                 overrun: settled.overrun,
                 overrunNano: settled.overrunNano,
                 durationMs,
+                diagnostic,
               }),
             );
           } catch (ledgerErr) {
