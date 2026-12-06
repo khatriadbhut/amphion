@@ -14,6 +14,23 @@ The stones moved into place on their own.
 
 </div>
 
+<table>
+<tr>
+  <td width="68%"><img src="docs/images/referral-review.png" alt="Referral review example app"></td>
+  <td valign="top"><strong>Referral review</strong><br><br>Work through flagged referrals with record details, filters and actions.</td>
+</tr>
+<tr>
+  <td width="68%"><img src="docs/images/hours-saved.png" alt="Hours saved example app"></td>
+  <td valign="top"><strong>Hours saved</strong><br><br>Calculate monthly hours saved during a sales call.</td>
+</tr>
+<tr>
+  <td width="68%"><img src="docs/images/fax-to-order.png" alt="Fax to order example app"></td>
+  <td valign="top"><strong>Fax to order</strong><br><br>Read daily totals, weekly trends and customer results.</td>
+</tr>
+</table>
+
+These three example apps run through the generator, compiler and sealed frame using fictional seeded data.
+
 ---
 
 This checkout runs a sealed-frame lab with working example apps. A command-line
