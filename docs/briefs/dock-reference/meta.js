@@ -1,0 +1,16 @@
+export default {
+  name: 'macOS-style dock magnification',
+  category: 'Hover',
+  source: { site: 'Build UI — Magnified Dock (Sam Selikoff)', url: 'https://buildui.com/recipes/magnified-dock', award: 'Build UI recipe' },
+  what: 'A dock of eight round app icons. Slide the pointer along it and the icons under it swell up to 2.25× from their base while their neighbours slide aside, all with a slightly bouncy spring; the tray stretches at the ends. A tooltip names the hovered app; clicking makes the icon hop three times.',
+  how: 'Rebuilt from the demo bundle (buildui.com/demos/magnified-dock). mouseLeft/mouseRight = pointer distance from the dock edges. Icon: d = mouseLeft − (offsetLeft + width/2); scale = useTransform(d, [−110,0,110], [1,2.25,1]) (clamped); x = d = −∞ ? 0 : |d| > 110 ? −sign(d)·40 : −d/110·40·scale; both via useSpring {mass .1, stiffness 170, damping 12}; transform-origin bottom. Tray: absolute bg slate-700 #334155 with 1px #475569 border, radius 16, left/right = spring(map(mouseLeft|Right, [0,40] → [0,−40])). Icons 40px white with Tailwind shadow, gap 12, dock h 64 padding 0 8 12, page bg #1e293b. Click: animate(y, [0,−40,0], {repeat 2, ease [[0,0,.2,1],[.8,0,1,1]], duration .7}). Tooltip: Radix, delay 0, sideOffset 10, slate-700 bg, 14px/500, px 8 py 6, radius 4, with arrow. Springs are integrated in 1 ms steps (same ODE as Framer).',
+  observed: 'video+code',
+  why: 'Magnifying under the pointer gives a big target exactly where you are aiming without taking space at rest; the spring overshoot makes the row feel like a physical object.',
+  misuse: 'Long docks (icons fly far apart), touch screens (no hover — the demo falls back to a scrolling row under 640px), magnifying text labels.',
+  perf: 'low',
+  a11y: 'Real buttons with aria-labels; tooltip on focus too. Reduced motion: ghost demo off.',
+  codeOrigin: 'reimplementation',
+  deps: [],
+  fidelity: { compared: true, rounds: 1, method: 'The original demo page (buildui.com/demos/magnified-dock) is itself a full-window 1440×900 page, so the replica was filmed next to it with an identical pointer sweep, hover pause and click (research/captures/_cursor-agent/act-dock.mjs, 15 fps sheets in research/compare/dock-magnification-spring/interact): icon sizes, neighbour push, tray stretch and the triple hop match frame for frame.', remainingDifferences: 'Tooltip font is Inter from Google Fonts (site font not verified) and it opens/closes on plain hover rather than Radix\'s pointer logic, so it can linger one frame differently; the Radix arrow is approximated with an SVG triangle. The demo\'s mobile fallback (scrolling row under 640px) is not included.' },
+  tags: ['dock', 'magnification', 'spring', 'hover', 'macos', 'build ui'],
+};
