@@ -1,0 +1,35 @@
+{
+  "name": "amphion",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Amphion: describe a small internal tool in plain English and use it straight away.",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "tsx watch --clear-screen=false server/index.ts",
+    "start": "tsx server/index.ts",
+    "seed": "tsx server/seed/company.ts",
+    "seed:stress": "tsx server/seed/company.ts --stress",
+    "migrate": "tsx server/db/migrate.ts",
+    "sessions:snapshot": "tsx scripts/sessions-snapshot.ts",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@faker-js/faker": "10.6.0",
+    "better-sqlite3": "13.2.0",
+    "dotenv": "18.0.10",
+    "express": "4.22.3",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "9.6.0",
+    "@types/express": "4.17.25",
+    "@types/node": "26.6.11",
+    "tsx": "4.23.15",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  }
+}

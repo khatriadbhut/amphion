@@ -749,6 +749,22 @@ The record below is the original discussion.
 ## Name (LOCKED 2026-12-06)
 - **The builder is called AMPHION** (from Greek myth: his lyre made the stones build the walls of Thebes by themselves; music arranging pieces into a building). Repo: `amphion`. Apps are just called "apps" (opella skipped).
 
+## Gemini key and spend (LOCKED 2026-12-06)
+- **The key is a PAID Gemini key with $10 of credit** (the user added it to `.env`). Paid-tier content is not used to improve Google's products, per Google's pricing page.
+- **Pinned models:** `gemini-3.8-flash` (plan, build, custom pieces, repairs) and `gemini-3.5-flash-lite` (context keeper).
+  - Prices until 31 Dec 2026 (per 1M tokens): 3.8 Flash $0.75 in / $3.75 out incl. thinking / $0.075 cached; 3.5 Flash-Lite $0.30 / $2.50 / $0.03. **Prices double from 1 Jan 2027.**
+  - Use implicit caching (no storage fee).
+- **Hard spend cap: $8** (`AI_BUDGET_USD=8`; raised from $7 after Astra flagged the $6–8 total). Each call's worst-case cost is RESERVED before dispatch and reconciled afterwards; at the cap the server refuses AI calls with a clear message; spend is shown in Settings. **$2 kept for the live round.**
+- **All automated tests use the offline fixture model ($0).**
+- **Test set: the FULL plan** (23 requests × 2 runs × both thinking settings + edits, ~$5–6 estimated), so development's real calls must stay within ~$1–2.
+- **Held-out set:** 5 of the 23 requests are never used while tuning prompts; they run only in the final measurement and are reported separately.
+
+## How the coding agents are used (LOCKED 2026-12-06)
+- **Claude Code writes ALL code** in the repo; two models writing the same files is ruled out.
+- **Astra (Codex, gpt-6-astra) reviews** each step's diff before it is committed.
+- **Codex tests:** in its OWN copy (a git worktree in the scratchpad, never the real repo) it runs the app, attacks it and checks it against the brief, then reports failures. Claude Code writes the fixes and the permanent tests.
+- Every Codex run is a session for `sessions/`.
+
 ## Process
 
 - **Codex reviews** (all `codex exec`, read-only). **Each is a Codex session to include in `sessions/`:**
