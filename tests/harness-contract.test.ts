@@ -52,7 +52,7 @@ describe('harness contracts', () => {
 
 describe('seed-row guard (item 6 amended)', () => {
   const spec = parseSpec(HARNESS_EXAMPLES[0].answer);
-  const rows = (extra: Record<string, unknown> = {}) => Array.from({ length: 5 }, (_, i) => ({ patient: 'Jane Real', owner: 'Some Body', reason: 'Missing signature', customer: 'Alderbrook Home Medical', received_at: '2026-12-03T10:00:00Z', status: 'Waiting', note: `Clinic will re-send ${i}`, ...extra }));
+  const rows = (extra: Record<string, unknown> = {}) => Array.from({ length: 5 }, (_, i) => ({ patient: 'Jane Real', owner: 'Some Body', reason: 'Missing signature', customer: `Alderbrook Clinic ${i}`, received_at: '2026-12-03T10:00:00Z', status: 'Waiting', note: `Clinic will re-send ${i}`, ...extra }));
   it('uses coherent seed rows but always overwrites patient and person fields', () => {
     const { rows: out, report } = guardSeedRows(spec, 'app_t', [{ collection: 'referrals', rows: rows() }]);
     expect(report[0].used).toBe('seed');
@@ -66,6 +66,26 @@ describe('seed-row guard (item 6 amended)', () => {
   it('does not mistake a plan name for an ID ("Medicare Advantage")', () => {
     const { report } = guardSeedRows(spec, 'app_t', [{ collection: 'referrals', rows: rows({ note: 'Humana Medicare Advantage needs a PA for this item.' }) }]);
     expect(report[0].used).toBe('seed');
+  });
+  it('drops duplicate rows even when patient names, people or key order differ', () => {
+    const originals = rows().slice(0, 3);
+    const duplicate = Object.fromEntries(Object.entries({ ...originals[0], patient: 'Other Patient', owner: 'Other Person' }).reverse());
+    const { rows: out, report } = guardSeedRows(spec, 'app_t', [{ collection: 'referrals', rows: [...originals, duplicate] }]);
+    expect(report[0].used).toBe('seed');
+    expect(out.referrals).toHaveLength(3);
+    expect(new Set(out.referrals.map(r => r.note)).size).toBe(3);
+  });
+  it('falls back when removing duplicates leaves fewer than three rows', () => {
+    const duplicate = rows()[0];
+    const { rows: out, report } = guardSeedRows(spec, 'app_t', [{ collection: 'referrals', rows: [duplicate, { ...duplicate, owner: 'Other Person' }, duplicate] }]);
+    expect(report[0]).toMatchObject({ used: 'generator', reason: 'too few unique seed rows' });
+    expect(out.referrals.length).toBeGreaterThanOrEqual(3);
+  });
+  it('does not let discarded duplicate rows bypass identifier checks', () => {
+    const originals = rows().slice(0, 3);
+    const { report } = guardSeedRows(spec, 'app_t', [{ collection: 'referrals', rows: [...originals, { ...originals[0], note: 'DOB 03/04/1961' }] }]);
+    expect(report[0].used).toBe('generator');
+    expect(report[0].reason).toContain('date of birth');
   });
   it('drops values that do not fit the field (select option, date)', () => {
     const { rows: out } = guardSeedRows(spec, 'app_t', [{ collection: 'referrals', rows: rows({ status: 'Maybe', received_at: 'yesterday' }) }]);

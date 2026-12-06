@@ -79,15 +79,18 @@
 
 <div class="hintline" id="hintline">Enter to start · you can change anything afterwards</div>
 
-<div class="ring" id="ring" hidden>
-  <button class="knob" id="knob" aria-label="Versions"><span id="knobNum"></span><i id="knobDot"></i></button>
-  <div class="dial" id="dial" inert role="group" aria-label="Version history">
-    <svg id="ringSvg" viewBox="0 0 260 260"></svg>
-    <div class="disc" id="disc"></div><button id="ringClose" class="x ring-close" aria-label="Close versions">×</button><div id="versionList" class="version-list"></div>
+<div class="ring" id="ring" hidden data-settled="true" data-loading="idle">
+  <div class="ring-wheel">
+    <span id="ringName" class="ring-name"></span>
+    <svg id="ringSvg" viewBox="0 0 260 260" role="group" aria-label="Version slices"></svg>
+    <button class="ring-hub" id="knob" aria-label="Versions" aria-expanded="false" aria-controls="dial"><span id="knobNum"></span><small id="ringCounter"></small></button>
+  </div>
+  <div class="ring-card" id="dial" inert role="group" aria-label="Version history">
+    <div class="ring-card-head"><span>Version history</span><button id="ringClose" class="x" aria-label="Close versions">×</button></div>
+    <div id="disc"></div>
+    <details><summary id="versionCount">All versions</summary><div id="versionList" class="version-list"></div></details>
   </div>
 </div>
-
-
 
 <div id="forcePublish" class="confirm" role="dialog" aria-modal="true" aria-label="Confirm force publish" hidden><p id="forceText"></p><button id="forceNo" class="ghost">Cancel</button> <button id="forceYes" class="primary">Publish anyway</button></div>
 <div id="login" class="login" hidden><form id="loginForm"><h1>Amphion builder</h1><label for="loginPeople">Sign in as</label><select id="loginPeople"></select><button class="primary">Sign in</button></form></div>

@@ -1,5 +1,6 @@
 import { mountSealedFrame, saveFile } from '../bridge/host.js';
 import { mountPendingPreview, type PendingPreview } from '../lab/pending.js';
+import { VersionRing } from './version-ring.js';
 import type { Layout } from '../../shared/layout/types.js';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -14,11 +15,12 @@ async function api<T = any>(url: string, method = 'GET', body?: unknown): Promis
 }
 const action = (fn: () => Promise<unknown>) => { void fn().catch(e => toast(e.message)); };
 interface Version { id: string; n: number; summary: string; prompt: string; who: string; when: string; kind: string; health: string; based_on: number | null; tags: string[] }
-interface Message { id?: string; role: string; text: string; version_id?: string; versionN?: number; failed?: number }
+interface Message { id?: string; job_id?: string; role: string; text: string; version_id?: string; versionN?: number; failed?: number }
 interface App { id: string; title: string; draftVersionId: string; publishedVersionId: string | null; revision: number; canEdit: boolean; recovery?: { id: string; n: number }; brief: Record<'purpose' | 'askedFor' | 'saidNoTo', string[]>; dataShape: { id: string; label: string; count: number; fields: { id: string; label: string; type: string; patientDetail?: boolean }[] }[]; queries: string[]; pieces: { id: string; title: string }[]; layout?: Layout }
 interface Job { jobId: string; appId?: string; kind: string; state: string; request: string; error?: string; warning?: string; questions?: { id: string; question: string; options: string[]; guess: number }[] | string; result?: { appId?: string; versionId?: string; understood?: string; pieceIds?: string[]; answer?: string; unchanged?: boolean; decline?: { reason: string }; dismissed?: boolean; answered?: boolean }; events: { stage: string; text: string }[]; preview?: PendingPreview; budget: { activeLimitMs: number; remainingActiveMs: number; pausedForUser: boolean } }
-const S: { app?: App; versions: Version[]; messages: Message[]; viewing?: string; frame?: ReturnType<typeof mountSealedFrame>; frameKey?: string; mountSeq: number; job?: string; busy: boolean; request: string; panel?: string; jobState?: string; awaiting: boolean; ready: boolean; arranging?: boolean; arrangement?: Layout; focusPiece?: string; crashNotified?: string } = { versions: [], messages: [], busy: false, request: '', mountSeq: 0, awaiting: false, ready: false };
+const S: { app?: App; versions: Version[]; messages: Message[]; viewing?: string; frame?: ReturnType<typeof mountSealedFrame>; frameKey?: string; mountSeq: number; job?: string; busy: boolean; request: string; panel?: string; jobState?: string; awaiting: boolean; ready: boolean; arranging?: boolean; arrangement?: Layout; focusPiece?: string; crashNotified?: string; publishing?: string; publishError?: string } = { versions: [], messages: [], busy: false, request: '', mountSeq: 0, awaiting: false, ready: false };
 const bar = $('bar'), input = $<HTMLInputElement>('prompt'), thread = $('thread'), status = $('status'), ring = $('ring'), preview = $('preview');
+const versionRing = new VersionRing(ring, $('ringSvg') as unknown as SVGSVGElement, id => action(() => openVersion(id)), id => { ++S.mountSeq; renderVersionCard(id); });
 let toastTimer: ReturnType<typeof setTimeout>;
 function toast(line: string) { $('toast').textContent = line; $('toast').className = 'toast show'; clearTimeout(toastTimer); toastTimer = setTimeout(() => $('toast').classList.remove('show'), 6500); }
 function setStatus(line: string) { status.textContent = line; bar.classList.toggle('has-status', !!line); }
@@ -55,7 +57,7 @@ function budget(job?: Job) {
 function closeFrame() { const old = S.frame; S.frame = undefined; S.frameKey = undefined; if (old) { old.iframe.remove(); old.host.kill('closed'); } preview.replaceChildren(); }
 function dark(src: string) { const url = new URL(src); url.searchParams.set('theme', 'dark'); return url.href; }
 async function openVersion(id: string, published = false) {
-  if (!S.app || S.busy || S.arranging) return;
+  if (!S.app || S.busy || S.arranging || S.publishing) return;
   if (S.arranging) { toast('Finish arranging your draft first.'); return; }
   const seq = ++S.mountSeq, appId = S.app.id;
   S.viewing = id; renderRing(); renderApp();
@@ -90,10 +92,10 @@ async function refresh() {
   renderApp(); renderRing(); renderMessages();
 }
 async function openApp(id: string) {
-  if (S.busy || S.arranging) { toast('Finish this build or arrangement before switching apps.'); return; }
-  const app = await api<App>(`/api/apps/${id}`); S.app = app;
+  if (S.busy || S.arranging || S.publishing) { toast('Finish this build or arrangement before switching apps.'); return; }
+  const app = await api<App>(`/api/apps/${id}`); ++S.mountSeq; S.app = app; S.publishError = undefined; closeVersions();
   history.replaceState(null, '', `/?app=${encodeURIComponent(id)}`); // first: a reload mid-open keeps your place
-  S.messages = []; S.versions = []; S.viewing = app.draftVersionId ?? app.publishedVersionId!;
+  S.messages = []; S.versions = []; S.viewing = app.draftVersionId ?? app.publishedVersionId!; renderRing();
   S.ready = true; phase('ready'); setStatus(''); input.value = ''; input.placeholder = 'Ask for a change';
   if (app.canEdit) await refresh(); else { renderApp(); thread.hidden = true; ring.hidden = true; input.disabled = true; }
   await openVersion(S.viewing!, !app.canEdit);
@@ -115,13 +117,13 @@ function renderApp() {
     if(a.recovery){const back=document.createElement('button');back.textContent='Go back';back.onclick=()=>action(()=>publishVersion(a.recovery!.id));el.append(back);}
     const ask=document.createElement('button');ask.textContent='Ask about it';ask.onclick=()=>{input.value=`Why did v${live.n} crash? Fix it in my draft.`;el.classList.remove('show');input.focus();};el.append(ask);
   }
-  input.disabled = !a.canEdit; $('send').toggleAttribute('disabled', !a.canEdit || S.busy);
+  input.disabled = !a.canEdit; $('send').toggleAttribute('disabled', !a.canEdit || S.busy || !!S.publishing);
   $('histBtn').hidden = !a.canEdit;
 }
 function messageHtml(m: Message) {
-  return `<div class="msg ${m.role === 'person' ? 'you' : 'ai'}">${esc(m.text)} ${m.versionN ? `<button type="button" class="vlink" data-v="${esc(m.version_id)}">v${m.versionN}</button>` : ''}${m.failed ? '<span class="meta bad"> Not applied</span>' : ''}</div>`;
+  return `<div class="msg ${m.role === 'person' ? 'you' : 'ai'}">${esc(m.text)} ${m.versionN && m.role !== 'person' ? `<button type="button" class="vlink" data-v="${esc(m.version_id)}">v${m.versionN}</button>` : ''}${m.failed ? '<span class="meta bad"> Not applied</span>' : ''}</div>`;
 }
-function wireMessages(root: HTMLElement) { buttons(root, '[data-v]', b => { b.onclick = () => { $('history').hidden = true; ring.classList.add('open'); action(() => openVersion(b.dataset.v!)); }; }); }
+function wireMessages(root: HTMLElement) { buttons(root, '[data-v]', b => { b.onclick = () => { $('history').hidden = true; versionRing.open(); versionRing.turn(b.dataset.v!); }; }); }
 function renderMessages() {
   thread.hidden = S.messages.length === 0;
   const last = S.messages.at(-1); $('chatLine').textContent = last?.text ?? '';
@@ -132,51 +134,55 @@ function renderMessages() {
   for (const id of ['chatBody', 'historyBody']) { wireMessages($(id)); $(id).scrollTop = $(id).scrollHeight; }
   placeFloating();
 }
-const C = 130, R = 92;
-function arc(a: number, b: number) { return `M${C + R * Math.sin(a)} ${C - R * Math.cos(a)} A${R} ${R} 0 ${b - a > Math.PI ? 1 : 0} 1 ${C + R * Math.sin(b)} ${C - R * Math.cos(b)}`; }
 function renderRing() {
-  ring.hidden = !S.versions.length; if (ring.hidden) return;
-  const count = Math.max(6, S.versions.length), span = 2 * Math.PI / count;
-  let svg = `<circle class="guide" cx="130" cy="130" r="118"/>`;
-  S.versions.forEach((v, i) => { const a = i * span + .055, b = (i + 1) * span - .055, mid = (a + b) / 2;
-    svg += `<path class="seg ${v.tags.includes('Live') ? 'live' : ''} ${v.tags.includes('Draft') ? 'draft' : ''} ${S.viewing === v.id ? 'sel' : ''} ${v.health === 'crashed' ? 'bad' : ''}" d="${arc(a,b)}"/><path class="hit" data-v="${v.id}" d="${arc(a,b)}"/><text class="lbl ${S.viewing === v.id ? 'on' : ''}" x="${C + 113 * Math.sin(mid)}" y="${C - 113 * Math.cos(mid) + 3.5}">v${v.n}</text>`;
-  });
-  for (let i = S.versions.length; i < count; i++) svg += `<path class="seg empty" d="${arc(i*span+.055,(i+1)*span-.055)}"/>`;
-  $('ringSvg').innerHTML = svg;
-  const v = S.versions.find(x => x.id === S.viewing) ?? S.versions[0];
-  $('knobNum').textContent = `v${v.n}`; $('knobDot').className = v.health === 'crashed' ? 'bad' : v.tags.includes('Live') ? 'live' : 'draft';
-  $('knob').setAttribute('aria-expanded', String(ring.classList.contains('open')));
-  $('dial').inert = !ring.classList.contains('open');
+  ring.hidden = !S.app?.canEdit || !S.versions.length;
+  versionRing.update(S.versions, S.viewing ?? '', S.busy || !!S.arranging || !!S.publishing, !!S.publishing);
+  if (!ring.hidden) renderVersionCard(S.viewing ?? S.versions[0].id);
+}
+function renderVersionCard(id: string) {
+  const v = S.versions.find(x => x.id === id); if (!v) return;
+  $('knobNum').textContent = `v${v.n}`;
+  $('ringCounter').textContent = `${String(v.n).padStart(2, '0')} / ${String(S.versions.length).padStart(2, '0')}`;
+  $('ringName').textContent = `Version ${v.n}`;
+  $('knob').setAttribute('aria-label', `Versions · v${v.n}. Use arrow keys to turn.`);
+  const blocked = S.busy || !!S.arranging || !!S.publishing;
   const isDraft = v.id === S.app?.draftVersionId;
-  $('disc').innerHTML = `<div class="tags">${v.tags.map(t => `<b class="t ${t.toLowerCase()}">${t}</b>`).join('')}</div><div class="dn ${v.health === 'crashed' ? 'bad' : ''}">v${v.n}</div><div class="dl">${esc(v.summary)}</div>${isDraft ? v.tags.includes('Live') ? '<span class="ok">The team sees this</span>' : '<button class="act" data-publish>Publish</button>' : '<button class="act" data-restore>Restore</button>'}`;
-  buttons($('disc'), '[data-restore]', b => { b.disabled = S.busy || !!S.arranging; b.onclick = () => action(restore); });
-  buttons($('disc'), '[data-publish]', b => { b.disabled = S.busy || !!S.arranging; b.onclick = () => action(() => publishVersion(v.id)); });
-  $('versionList').innerHTML = S.versions.map(x => `<button class="version-row ${x.id === S.viewing ? 'on' : ''}" data-v="${x.id}" aria-pressed="${x.id === S.viewing}"><b>v${x.n}</b> ${x.tags.map(t=>`<span class="t ${t.toLowerCase()}">${t}</span>`).join('')}<span>${esc(x.summary)}</span><small>${esc(x.who)} · ${esc(new Date(x.when).toLocaleString())} · ${esc(x.kind)}${x.based_on ? ` · based on v${x.based_on}` : ''}${x.health === 'crashed' ? ' · Crashed' : ''}</small><small>${esc(x.prompt)}</small></button>`).join('');
-  buttons($('versionList'), '[data-v]', b => { b.disabled = S.busy || !!S.arranging; b.onclick = () => action(() => openVersion(b.dataset.v!)); });
+  $('disc').innerHTML = `<div class="tags">${v.tags.map(t => `<b class="t ${t.toLowerCase()}">${t}</b>`).join('')}${v.health === 'crashed' ? '<b class="t bad">Crashed</b>' : ''}</div><p class="version-summary" title="${esc(v.summary)}">${esc(v.summary)}</p><p class="ring-help" ${S.publishing ? 'hidden' : ''}>Scroll to turn · arrow keys work too</p>${S.publishing ? '<span class="publish-state" role="status">Publishing…</span>' : isDraft ? v.tags.includes('Live') ? '<span class="ok">The team sees this</span>' : '<button class="act" data-publish>Publish</button>' : '<button class="act" data-restore>Restore</button>'}<p id="publishError" class="publish-error" role="alert" ${S.publishError ? '' : 'hidden'}>${esc(S.publishError)}</p>`;
+  buttons($('disc'), '[data-restore]', b => { b.disabled = blocked || id !== S.viewing; b.onclick = () => action(restore); });
+  buttons($('disc'), '[data-publish]', b => { b.disabled = blocked || id !== S.viewing; b.onclick = () => action(() => publishVersion(v.id)); });
+  $('versionCount').textContent = `All ${S.versions.length} versions`;
+  $('versionList').innerHTML = S.versions.map(x => `<button class="version-row ${x.id === id ? 'on' : ''}" data-v="${x.id}" aria-pressed="${x.id === id}"><b>v${x.n}</b> ${x.tags.map(t=>`<span class="t ${t.toLowerCase()}">${t}</span>`).join('')}<span>${esc(x.summary)}</span><small>${esc(x.who)} · ${esc(new Date(x.when).toLocaleString())} · ${esc(x.kind)}${x.based_on ? ` · based on v${x.based_on}` : ''}${x.health === 'crashed' ? ' · Crashed' : ''}</small></button>`).join('');
+  buttons($('versionList'), '[data-v]', b => { b.disabled = blocked; b.onclick = () => versionRing.turn(b.dataset.v!); });
 }
 async function restore() {
-  if (!S.app || S.busy || S.arranging) return;
+  if (!S.app || S.busy || S.arranging || S.publishing) return;
   const reply = await api(`/api/apps/${S.app.id}/restore`, 'POST', { versionId: S.viewing });
   await refresh(); await openVersion(reply.draftVersionId); toast(reply.line);
 }
 async function publishVersion(id: string, force = false) {
-  if (!S.app || S.busy || S.arranging) return;
-  try { const reply = await api(`/api/apps/${S.app.id}/publish`, 'POST', { versionId: id, force }); $('forcePublish').hidden = true; await refresh(); toast(reply.line); }
-  catch (e) {
+  if (!S.app || S.busy || S.arranging || S.publishing) return;
+  S.publishing = id; S.publishError = undefined; versionRing.open(); renderRing(); renderApp();
+  try {
+    const reply = await api(`/api/apps/${S.app.id}/publish`, 'POST', { versionId: id, force });
+    $('forcePublish').hidden = true; await refresh(); toast(reply.line);
+  } catch (e) {
+    S.publishError = (e as Error).message;
     if (e instanceof ApiError && e.reply.canForce) {
       $('forcePublish').hidden = false; $('forceText').textContent = e.message;
       $('forceYes').onclick = () => action(() => publishVersion(id, true)); $('forceNo').onclick = () => { $('forcePublish').hidden = true; }; $('forceNo').focus();
-    } else throw e;
+    }
+  } finally {
+    S.publishing = undefined; renderRing(); renderApp();
   }
 }
 async function submit(text: string) {
-  if (S.busy || !text.trim()) return;
+  if (S.busy || S.publishing || !text.trim()) return;
   if (S.arranging) { toast('Finish arranging your draft first.'); return; }
-  S.request = text.trim(); S.busy = true; bar.classList.remove('failed'); setStatus('Reading your request…');
+  clearTimeout(peek); closeVersions(); chat('collapsed'); S.request = text.trim(); S.busy = true; renderRing(); bar.classList.remove('failed'); setStatus('Reading your request…');
   try {
     const reply = await api(S.app ? `/api/apps/${S.app.id}/change` : '/api/build', 'POST', S.app ? { message: S.request } : { request: S.request });
     await followJob(reply.jobId);
-  } catch (e) { S.busy = false; setStatus(''); toast((e as Error).message); }
+  } catch (e) { S.busy = false; renderRing(); setStatus(''); toast((e as Error).message); }
 }
 async function followJob(id: string) {
   S.busy = true; S.job = id; S.jobState = undefined; S.awaiting = false; sessionStorage.setItem('builderJob', id);
@@ -184,7 +190,7 @@ async function followJob(id: string) {
   while (S.job === id) {
     let job: Job;
     try { job = await api<Job>(`/api/jobs/${id}`); }
-    catch (e) { S.busy = false; toast((e as Error).message); setStatus('Connection interrupted. Your request is kept.'); return; }
+    catch (e) { S.busy = false; renderRing(); toast((e as Error).message); setStatus('Connection interrupted. Your request is kept.'); return; }
     if (S.job !== id) return;
     budget(job);
     setStatus(job.events.at(-1)?.text ?? 'Reading your request…');
@@ -208,21 +214,23 @@ async function followJob(id: string) {
   }
 }
 async function finishJob(job: Job) {
-  S.busy = false; S.job = undefined; S.jobState = undefined; sessionStorage.removeItem('builderJob'); budget();
+  clearTimeout(peek); S.busy = false; S.job = undefined; S.jobState = undefined; sessionStorage.removeItem('builderJob'); budget();
   $('send').removeAttribute('disabled'); $('ask').hidden = true; $('warn').hidden = true;
   if (job.state === 'done') {
     setStatus('');
     if (job.result?.appId) {
-      S.focusPiece = job.result.pieceIds?.[0]; await openApp(job.result.appId); chat('open');
+      S.focusPiece = job.result.pieceIds?.[0]; await openApp(job.result.appId); chat('collapsed');
     } else {
       if (S.app) { await refresh(); if (S.app.draftVersionId) await openVersion(S.app.draftVersionId); }
       const line = job.result?.answer ?? job.result?.decline?.reason ?? (job.result?.dismissed ? 'Question dismissed. Tell me what to change next.' : 'Tell me what to change next.');
-      if (!job.result?.answer || !S.app) S.messages.push({ role: 'person', text: job.request }, { role: 'amphion', text: line }); renderMessages(); chat('open'); phase(S.app ? 'ready' : 'empty');
+      if (!job.result?.answer || !S.app) S.messages.push({ role: 'person', text: job.request }, { role: 'amphion', text: line }); renderMessages(); chat(job.result?.answer ? 'open' : 'collapsed'); phase(S.app ? 'ready' : 'empty');
     }
   } else {
     phase(S.app ? 'ready' : 'empty');
     if (S.app) { await refresh(); await openVersion(S.app.draftVersionId); } else closeFrame();
     const line = job.error?.replace(/\s*\[.*$/s, '') ?? 'The build was cancelled. Your request is kept.';
+    if (!S.messages.some(m => m.role === 'person' && m.job_id === job.jobId)) S.messages.push({ role: 'person', text: job.request, job_id: job.jobId });
+    S.messages.push({ role: 'amphion', text: line }); renderMessages(); chat('open');
     bar.classList.add('failed', 'has-status');
     status.innerHTML = `<span class="failure-text" title="${esc(line)}">${esc(line)}</span><button type="button" data-retry>Try again</button><button type="button" data-adjust>Adjust</button>`;
     buttons(status, '[data-retry]', b => { b.onclick = () => action(async () => { bar.classList.remove('failed'); S.busy = true; const reply = await api(`/api/jobs/${job.jobId}/retry`, 'POST', {}); await followJob(reply.jobId); }); });
@@ -263,7 +271,7 @@ async function panel(name: string) {
     if (S.panel !== name) return;
     box.innerHTML = `<div class="list">${apps.map(x => `<button class="item" data-app="${x.id}"><span class="led ${x.state.toLowerCase()}"></span><span><b>${esc(x.title)}</b><small>${x.state} · ${esc(new Date(x.updated).toLocaleDateString())}</small></span></button>`).join('') || '<p class="hint">Your apps will appear here.</p>'}</div><button class="wide" data-new>New app</button>`;
     buttons(box, '[data-app]', b => { b.onclick = () => action(() => openApp(b.dataset.app!)); });
-    buttons(box, '[data-new]', b => { b.onclick = () => { if (S.busy || S.arranging) return toast('Finish this build or arrangement first.'); ++S.mountSeq; closeFrame(); S.app = undefined; S.messages = []; S.versions = []; S.viewing = undefined; renderApp(); renderRing(); renderMessages(); input.disabled = false; input.value = ''; input.placeholder = 'Describe a tool your team needs'; history.replaceState(null, '', '/'); closePanel(); chat('collapsed'); phase('empty'); input.focus(); }; });
+    buttons(box, '[data-new]', b => { b.onclick = () => { if (S.busy || S.arranging || S.publishing) return toast('Finish this build or arrangement first.'); ++S.mountSeq; closeFrame(); S.app = undefined; S.messages = []; S.versions = []; S.viewing = undefined; renderApp(); renderRing(); renderMessages(); input.disabled = false; input.value = ''; input.placeholder = 'Describe a tool your team needs'; history.replaceState(null, '', '/'); closePanel(); chat('collapsed'); phase('empty'); input.focus(); }; });
   } else if (name === 'settings') {
     const me = await api('/api/me'); box.innerHTML = `<p>Signed in as ${esc(me.name)}</p><p class="hint">Obsidian preview. Apps opened by the team use their own theme.</p><button class="wide" data-logout>Sign out</button>`;
     buttons(box, '[data-logout]', b => { b.onclick = () => action(async () => { if (S.job) await api(`/api/jobs/${S.job}/cancel`, 'POST', {}); await api('/api/logout', 'POST', {}); sessionStorage.removeItem('builderJob'); location.assign('/'); }); });
@@ -288,19 +296,12 @@ async function panel(name: string) {
 
 bar.addEventListener('submit', e => { e.preventDefault(); void submit(input.value); });
 $('sheetClose').onclick = closePanel;
-$('knob').onclick = () => { ring.classList.add('open'); renderRing(); $('versionList').querySelector<HTMLButtonElement>('button')?.focus(); };
-function closeVersions() { ring.classList.remove('open'); $('dial').inert = true; $('knob').setAttribute('aria-expanded', 'false'); if (S.app && S.viewing !== S.app.draftVersionId) action(() => openVersion(S.app!.draftVersionId)); }
-$('ringClose').onclick = () => { closeVersions(); $('knob').focus(); };
-let dragging = false;
-const angleVersion = (e: PointerEvent) => { const r = $('ringSvg').getBoundingClientRect(); let angle = Math.atan2(e.clientX - r.left - r.width/2, -(e.clientY - r.top - r.height/2)); if (angle < 0) angle += Math.PI*2; const v = S.versions[Math.floor(angle/(Math.PI*2/Math.max(S.versions.length,6)))]; if (v && v.id !== S.viewing && !S.busy) action(() => openVersion(v.id)); };
-$('ringSvg').addEventListener('pointerdown', e => { dragging = true; $('ringSvg').setPointerCapture(e.pointerId); angleVersion(e); });
-$('ringSvg').addEventListener('pointermove', e => { if (dragging) angleVersion(e); });
-for (const event of ['pointerup','pointercancel']) $('ringSvg').addEventListener(event, () => { dragging = false; });
-$('dial').addEventListener('wheel', e => { e.preventDefault(); const i = S.versions.findIndex(v=>v.id===S.viewing), v = S.versions[i + (e.deltaY > 0 ? 1 : -1)]; if (v && !S.busy) action(()=>openVersion(v.id)); }, {passive:false});
-$('ring').addEventListener('keydown', e => { if (['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key)) { e.preventDefault(); const i = S.versions.findIndex(v=>v.id===S.viewing), v=S.versions[i+(['ArrowRight','ArrowDown'].includes(e.key)?1:-1)]; if(v&&!S.busy) action(()=>openVersion(v.id)); } });
+// Hover and keyboard focus open the ring. The hub never toggles it on click.
+function closeVersions() { versionRing.close(); }
+$('ringClose').onclick = () => { closeVersions(); input.focus(); };
 let peek: ReturnType<typeof setTimeout>;
 const inChat = (target: EventTarget | null) => target instanceof Node && (thread.contains(target) || bar.contains(target));
-for (const el of [bar,$('chatLine')]) el.addEventListener('mouseenter', () => { clearTimeout(peek); peek = setTimeout(() => { if (!thread.hidden && thread.dataset.state === 'collapsed') chat('peek'); },350); });
+for (const el of [bar,$('chatLine')]) el.addEventListener('mouseenter', () => { clearTimeout(peek); peek = setTimeout(() => { if (!S.busy && !thread.hidden && thread.dataset.state === 'collapsed') chat('peek'); },350); });
 $('chatLine').onclick = () => chat('open'); $('chatMin').onclick = () => chat('collapsed');
 document.addEventListener('mousemove', e => { if (!inChat(e.target)) { clearTimeout(peek); if(thread.dataset.state==='peek')chat('collapsed'); } });
 preview.addEventListener('mouseenter',()=>{clearTimeout(peek);if(thread.dataset.state==='peek')chat('collapsed');});
@@ -316,9 +317,9 @@ buttons(dock,'button',b=>{b.onclick=()=>action(()=>panel(b.dataset.panel!));});
 window.addEventListener('resize',placeBar);
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){closePanel();closeVersions();$('history').hidden=true;$('forcePublish').hidden=true;chat('collapsed');if(S.arranging){S.frame?.host.command('arrange');S.arranging=false;S.arrangement=undefined;$('arrangeBtn').textContent='Arrange';$('arrangeBtn').setAttribute('aria-pressed','false');if(S.app)action(()=>openVersion(S.app!.draftVersionId));}input.focus();}});
 $('arrangeBtn').onclick=()=>action(async()=>{
-  if (!S.app?.layout || S.busy) return;
+  if (!S.app?.layout || S.busy || S.publishing) return;
   if (!S.arranging) {
-    S.arranging=true; S.arrangement=structuredClone(S.app.layout);
+    closeVersions(); S.arranging=true; renderRing(); S.arrangement=structuredClone(S.app.layout);
     $('arrangeBtn').setAttribute('aria-pressed','true'); $('arrangeBtn').textContent='Save arrangement';
     S.frame?.host.command('arrange',{layout:S.arrangement});
     toast('Drag a piece by its handle, or focus a handle and use the arrow keys.');

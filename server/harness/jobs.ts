@@ -252,7 +252,7 @@ export class Harness {
     const p = c.pending!;
     this.db.transaction(() => {
       const first = { kind: c.row.kind === 'create' ? 'generate' as const : 'edit' as const, prompt: c.row.request,
-        summary: c.note ?? c.plan?.understood ?? 'Updated preferences', spec: p.spec, source: p.source, bundle: p.bundle,
+        summary: c.row.kind === 'create' ? `Built ${p.spec.title}.` : c.note ?? 'Updated preferences', spec: p.spec, source: p.source, bundle: p.bundle,
         createdBy: c.row.created_by, health: 'ok' as const, meta: this.metadata(c) };
       let version;
       if (c.row.kind === 'create') {
