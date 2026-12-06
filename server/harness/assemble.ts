@@ -14,6 +14,7 @@ export function capabilitiesFor(collections: AppSpec['collections'], pieces: Pie
   return { collections: collections.map(c => c.id), queries, actions: [], connections: [], files: false };
 }
 export function fromBuild(build: Build, plan: Plan, customCode: Record<string, string>): AppSpec {
+  const { sample: _sample, ...app } = build;
   const problems: string[] = [];
   if (build.pieces.length !== plan.outline.length || build.pieces.some((p, i) => p.id !== plan.outline[i]?.id || p.kind !== plan.outline[i]?.kind)) {
     problems.push('pieces: follow the plan outline exactly, with the same ids, kinds and reading order; remove extras and restore missing pieces');
@@ -29,7 +30,7 @@ export function fromBuild(build: Build, plan: Plan, customCode: Record<string, s
   });
   for (const f of plan.formulas) if (!build.logic.some(l => l.id === f.id)) problems.push(`logic: implement planned formula "${f.id}"`);
   if (problems.length) throw new SpecError(problems);
-  return AppSpecSchema.parse({ ...build, logic, custom: customCode,
+  return AppSpecSchema.parse({ ...app, logic, custom: customCode,
     capabilities: capabilitiesFor(build.collections, build.pieces), layout: layoutForPieces(build.pieces),
     brief: { purpose: [plan.brief.purpose], askedFor: [plan.understood.slice(0, 200)], saidNoTo: [] } });
 }
@@ -60,7 +61,7 @@ export async function checkAll(input: unknown): Promise<Checked> {
     }
     const collection = 'collection' in p ? p.collection : 'source' in p && 'collection' in p.source ? p.source.collection : undefined;
     const fields = collection ? spec.collections.find(c => c.id === collection)?.fields.map(f => f.id)
-      : 'source' in p && 'query' in p.source ? QUERIES.find(q => q.name === ('source' in p && 'query' in p.source ? p.source.query : ''))?.columns : undefined;
+      : 'source' in p && 'query' in p.source ? QUERIES.find(q => q.name === ('source' in p && 'query' in p.source ? p.source.query : ''))?.columns.map(c => c.name) : undefined;
     const refs: string[] = [];
     if (p.kind === 'table') refs.push(...p.columns.map(c => c.field));
     if (p.kind === 'queue') refs.push(p.titleField, ...[p.subtitleField, p.dueField].filter((f): f is string => !!f), ...p.metaFields, ...p.detail.flatMap(g => g.fields));

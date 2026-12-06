@@ -44,6 +44,7 @@ export function mountHarness(app: Express, h: Harness) {
     res.json({ jobId: row.id, appId: row.app_id, kind: row.kind, state: row.state, request: row.request, error: row.error,
       events: h.db.prepare('SELECT seq, stage, text, at FROM job_events WHERE job_id = ? ORDER BY seq').all(row.id),
       budget: c?.budget.snapshot() ?? JSON.parse(row.budget), result,
+      meta: c ? h.metadata(c) : JSON.parse(row.meta),
       questions: row.state === 'waiting_for_answers' ? result?.questions ?? result?.question : undefined,
       warning: row.state === 'needs_confirmation' ? PATIENT_WARNING : undefined,
       preview: openJobPreview(h.db, row, req.person!.id, req.sessionId!) });

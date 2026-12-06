@@ -4,6 +4,7 @@ import { planPrompt, buildPrompt, customPiecePrompt } from './prompts.js';
 import { fromBuild } from './assemble.js';
 import { SpecError } from '../apps/generator.js';
 import { type Harness, type JobContext, type Task, problemsOf } from './jobs.js';
+import { THINKING } from './settings.js';
 
 function checkPlan(plan: Plan) {
   const problems: string[] = [];
@@ -21,7 +22,7 @@ function checkPlan(plan: Plan) {
 }
 export async function runCreate(h: Harness, c: JobContext) {
   h.event(c, 'planning', 'Planning the screen…');
-  const task: Task = { stage: 'plan', purpose: 'plan', thinking: 'medium', prompt: planPrompt({ request: c.row.request }), schema: PlanSchema, duration: 0 };
+  const task: Task = { stage: 'plan', purpose: 'plan', thinking: THINKING.plan, prompt: planPrompt({ request: c.row.request }), schema: PlanSchema, duration: 0 };
   c.tasks.push(task);
   let plan: Plan = await h.parsed(c, task);
   for (;;) {
@@ -42,7 +43,7 @@ export async function runCreate(h: Harness, c: JobContext) {
 async function buildCreate(h: Harness, c: JobContext) {
   const plan = c.plan!;
   h.event(c, 'building', `Building ${plan.outline[0].does}…`);
-  const buildTask: Task = { stage: 'build', purpose: 'build', thinking: 'low', prompt: buildPrompt({ request: c.row.request, plan, answers: c.answers }), schema: BuildSchema, duration: 0 };
+  const buildTask: Task = { stage: 'build', purpose: 'build', thinking: THINKING.build, prompt: buildPrompt({ request: c.row.request, plan, answers: c.answers }), schema: BuildSchema, duration: 0 };
   c.tasks.push(buildTask);
   let build: Build = await h.parsed(c, buildTask);
   const custom: Record<string, string> = {};
@@ -59,7 +60,7 @@ async function buildCreate(h: Harness, c: JobContext) {
   }
   await Promise.all(plan.custom.map(async piece => {
     h.event(c, 'writing_custom', `Writing ${piece.purpose}…`);
-    const task: Task = { stage: 'custom', purpose: 'custom_piece', thinking: 'medium', prompt: customPiecePrompt({ piece, app: assemble() }), schema: CustomPieceSchema, duration: 0 };
+    const task: Task = { stage: 'custom', purpose: 'custom_piece', thinking: THINKING.custom, prompt: customPiecePrompt({ piece, app: assemble() }), schema: CustomPieceSchema, duration: 0 };
     customTasks.set(piece.id, task); c.tasks.push(task);
     custom[piece.id] = (await h.parsed(c, task)).code;
   }));
@@ -75,7 +76,7 @@ async function buildCreate(h: Harness, c: JobContext) {
       try {
         const checked = await h.checked(c, assemble());
         problems = checked.problems;
-        if (!problems.length) { await h.hold(c, checked); return; }
+        if (!problems.length) { await h.hold(c, checked, build.sample); return; }
       } catch (e) { problems = problemsOf(e); }
       pieceId = undefined;
     }

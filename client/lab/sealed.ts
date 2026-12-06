@@ -1,5 +1,6 @@
 // The sealed-frame lab page (builder side). Temporary until the real builder interface (step 5).
 import { mountSealedFrame, saveFile, type BridgeHost } from '../bridge/host.js';
+import { mountPendingPreview, type PendingPreview } from './pending.js';
 
 const $ = (id: string) => document.getElementById(id)!;
 const post = (url: string, body: unknown) => fetch(url, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
@@ -21,6 +22,27 @@ async function main() {
   }
   const person = await me.json();
   $('who').textContent = `Signed in as ${person.name}`;
+  const params = new URLSearchParams(location.search);
+  if (params.has('job')) {
+    const jobId = params.get('job')!;
+    const res = await fetch(`/api/jobs/${encodeURIComponent(jobId)}`, { credentials: 'same-origin' });
+    const job: { preview?: PendingPreview; error?: string } = await res.json();
+    if (!res.ok || !job.preview || (params.has('revision') && job.preview.revisionId !== params.get('revision'))) {
+      $('state').textContent = job.error ?? 'This preview is no longer current.';
+      return;
+    }
+    $('state').textContent = 'Checking it opens…';
+    current = mountPendingPreview($('stage'), jobId, job.preview, async body => {
+      const reply = await post(`/api/jobs/${encodeURIComponent(jobId)}/preview`, body);
+      if (!reply.ok) throw new Error((await reply.json()).error ?? 'Could not report preview');
+      $('state').textContent = body.ok ? 'Preview ready' : `Preview error: ${body.error}`;
+      document.body.dataset.previewReport = body.ok ? 'ready' : 'error';
+    }, error => {
+      document.body.dataset.previewError = String(error);
+      $('state').textContent = String(error);
+    });
+    return;
+  }
   const apps: { id: string; title: string }[] = await (await fetch('/api/lab/apps', { credentials: 'same-origin' })).json();
   for (const a of apps) {
     const b = document.createElement('button');
@@ -29,7 +51,6 @@ async function main() {
     b.onclick = () => open(a.id, a.title);
     $('apps').append(b, ' ');
   }
-  const params = new URLSearchParams(location.search);
   const pick = apps.find((a) => a.title === params.get('app')) ?? apps[0];
   if (pick) await open(pick.id, pick.title);
   // ?also=<title> opens a second app beside it (to prove apps can't reach each other)

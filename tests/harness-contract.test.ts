@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BuildSchema, CustomPieceSchema, EditSchema, KeeperSchema, PlanSchema, geminiSchema } from '../server/harness/contract.js';
 import { HARNESS_EXAMPLES } from '../shared/examples.js';
-import { buildFor } from '../server/harness/text/examples-block.js';
+import { buildFor, planFor } from '../server/harness/text/examples-block.js';
 import { guardSeedRows } from '../server/apps/sample-data.js';
 import { parseSpec } from '../server/apps/generator.js';
 
@@ -13,6 +13,16 @@ function keys(v: unknown, acc = new Set<string>()): Set<string> {
 }
 
 describe('harness contracts', () => {
+  it('requires titles and JSON-string samples, and allows an empty outline only for a decline', () => {
+    const build = buildFor(HARNESS_EXAMPLES[0]);
+    const { sample, ...withoutSample } = build;
+    expect(BuildSchema.safeParse(withoutSample).success).toBe(false);
+    expect(BuildSchema.safeParse({ ...build, pieces: build.pieces.map(({ title, ...piece }) => piece) }).success).toBe(false);
+    expect(BuildSchema.safeParse({ ...build, sample: [{ collection: 'referrals', rows: [{}] }] }).success).toBe(false);
+    const plan = { ...planFor(HARNESS_EXAMPLES[0]), outline: [] };
+    expect(PlanSchema.safeParse(plan).success).toBe(false);
+    expect(PlanSchema.safeParse({ ...plan, decline: { reason: 'Cannot do that' } }).success).toBe(true);
+  });
   it.each([['plan', PlanSchema], ['build', BuildSchema], ['custom', CustomPieceSchema], ['edit', EditSchema], ['keeper', KeeperSchema]] as const)(
     'the light %s schema keeps structure and drops what Gemini cannot serve', (_name, schema) => {
       const light = geminiSchema(schema);

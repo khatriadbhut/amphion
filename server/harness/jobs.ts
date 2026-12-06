@@ -7,13 +7,13 @@ import { MeasuredAiProvider, MeasuredAiError } from '../ai/measured-provider.js'
 import type { AiPurpose, ThinkingLevel } from '../ai/types.js';
 import { type AppSpec } from '../../shared/app-spec.js';
 import { getApp, getVersion, createApp, addVersion } from '../apps/store.js';
-import { sampleRows } from '../apps/sample-data.js';
+import { guardSeedRows, sampleRows, type SeedReport } from '../apps/sample-data.js';
 import { GENERATOR_VERSION, SpecError } from '../apps/generator.js';
 import { applyAliases, type AliasFix } from './aliases.js';
 import { checkAll, type Checked } from './assemble.js';
 import { ModelLimiter, delay } from './limiter.js';
 import { hasPatientDetails, PATIENT_WARNING } from './patient.js';
-import { geminiSchema, type Plan, type Keeper } from './contract.js';
+import { geminiSchema, type Plan, type Keeper, type Build } from './contract.js';
 import { repairPrompt, type PromptParts, type Answer } from './prompts.js';
 import { runCreate } from './create.js';
 import { runChange } from './change.js';
@@ -27,19 +27,19 @@ export interface JobRow {
   id: string; app_id: string | null; kind: 'create' | 'change'; state: string; request: string;
   answers: string | null; pending_revision: string | null; error: string | null; budget: string;
   created_at: string; updated_at: string; created_by: string; result: string | null;
-  base_version_id: string | null; base_revision: number | null;
+  base_version_id: string | null; base_revision: number | null; meta: string;
 }
 export interface Pending { id: string; spec: AppSpec; source: string; bundle: string; rows: ReturnType<typeof sampleRows>; expiresAt: number }
 export interface Task {
   stage: 'plan' | 'build' | 'custom' | 'edit'; purpose: AiPurpose; thinking: ThinkingLevel;
-  prompt: PromptParts; schema: z.ZodType; previous?: unknown; duration: number;
+  prompt: PromptParts; schema: z.ZodType; previous?: unknown; duration: number; totalMs?: number;
 }
 export interface JobContext {
   row: JobRow; budget: RequestBudget; controller: AbortController; fixes: AliasFix[];
   tasks: Task[]; plan?: Plan; answers?: Answer[]; pending?: Pending;
   deadline?: ReturnType<typeof setTimeout>; previewTimer?: ReturnType<typeof setTimeout>;
   resume?: () => Promise<void>; repairPreview?: (problems: string[], pieceId?: string) => Promise<void>;
-  original?: AppSpec; keeper?: Keeper; messageId?: string; note?: string; disposed?: boolean;
+  original?: AppSpec; keeper?: Keeper; messageId?: string; note?: string; disposed?: boolean; seedReport?: SeedReport[];
 }
 export interface HarnessOptions {
   provider?: MeasuredAiProvider; limiter?: ModelLimiter;
@@ -95,10 +95,16 @@ export class Harness {
     c.deadline.unref();
   }
   alive(c: JobContext) { return !c.disposed && !TERMINAL.has(c.row.state) && !c.controller.signal.aborted && c.budget.hasRemainingActiveMs(); }
+  metadata(c: JobContext) {
+    return { generator: GENERATOR_VERSION, compiler: compilerVersion, budget: c.budget.snapshot(),
+      repairs: c.budget.snapshot().repairsUsed,
+      calls: this.db.prepare('SELECT id, purpose, provider, model, status, input_tokens, cached_tokens, output_tokens, ms, cost_usd, error FROM ai_calls WHERE request_id = ? ORDER BY rowid').all(c.row.id),
+      aliasFixes: c.fixes, timings: c.tasks.map(t => ({ stage: t.stage, ms: t.totalMs ?? 0 })), seedReport: c.seedReport ?? [] };
+  }
   event(c: JobContext, stage: string, text: string) {
     c.row.state = stage;
     this.db.transaction(() => {
-      this.db.prepare('UPDATE jobs SET state = ?, budget = ?, updated_at = ? WHERE id = ?').run(stage, JSON.stringify(c.budget.snapshot()), now(), c.row.id);
+      this.db.prepare('UPDATE jobs SET state = ?, budget = ?, meta = ?, updated_at = ? WHERE id = ?').run(stage, JSON.stringify(c.budget.snapshot()), JSON.stringify(this.metadata(c)), now(), c.row.id);
       this.db.prepare('INSERT INTO job_events (job_id, seq, stage, text, at) SELECT ?, COALESCE(MAX(seq), 0) + 1, ?, ?, ? FROM job_events WHERE job_id = ?')
         .run(c.row.id, stage, text, now(), c.row.id);
     })();
@@ -176,6 +182,7 @@ export class Harness {
           model, thinking: task.thinking, maxInputTokens: 100_000, maxOutputTokens: 12_000,
           payload: { ...prompt, responseSchema: geminiSchema(task.schema) } }, { budget: c.budget, signal: c.controller.signal });
         task.duration = result.durationMs;
+        task.totalMs = (task.totalMs ?? 0) + result.durationMs;
         if (!this.alive(c)) throw new Error('expired');
         task.previous = result.content;
         const aliased = applyAliases(typeof result.content === 'string' ? JSON.parse(result.content) : result.content);
@@ -184,6 +191,7 @@ export class Harness {
       } catch (e) {
         if (e instanceof MeasuredAiError) {
           task.duration = e.durationMs ?? task.duration;
+          task.totalMs = (task.totalMs ?? 0) + (e.durationMs ?? 0);
           if (retryBusy && ['rate_limited', 'provider_unavailable'].includes(e.errorCode) && attempt < 2) {
             const ms = (this.options.backoffMs ?? 500) * (attempt + 1);
             if (c.budget.remainingActiveMs() > ms + Math.max(1, task.duration) && c.budget.hasAttemptCapacity(repair ? 'repair' : task.purpose)) { await delay(ms, c.controller.signal); continue; }
@@ -191,7 +199,7 @@ export class Harness {
           throw e;
         }
         throw e;
-      } finally { this.db.prepare('UPDATE jobs SET budget = ? WHERE id = ?').run(JSON.stringify(c.budget.snapshot()), c.row.id); }
+      } finally { this.db.prepare('UPDATE jobs SET budget = ?, meta = ? WHERE id = ?').run(JSON.stringify(c.budget.snapshot()), JSON.stringify(this.metadata(c)), c.row.id); }
     }
   }
   async parsed(c: JobContext, task: Task, repair?: string[]): Promise<any> {
@@ -201,11 +209,16 @@ export class Harness {
       return this.parsed(c, task, problemsOf(e));
     }
   }
-  async hold(c: JobContext, checked: Checked) {
+  async hold(c: JobContext, checked: Checked, sample: Build['sample'] = []) {
     if (!this.alive(c)) throw new Error('expired');
     if (checked.problems.length || !checked.spec || !checked.source || !checked.bundle) throw new SpecError(checked.problems);
+    // Rows are guarded before the sealed preview sees them. Repaired builds replace the seeds too.
+    const guarded = c.row.kind === 'create' ? guardSeedRows(checked.spec, c.row.app_id ?? c.row.id, sample.map(s => ({
+      collection: s.collection, rows: s.rows.flatMap(row => { try { return [JSON.parse(row)]; } catch { return []; } }),
+    }))) : undefined;
+    c.seedReport = guarded?.report ?? [];
     const pending: Pending = { id: newId('rev'), spec: checked.spec, source: checked.source, bundle: checked.bundle,
-      rows: sampleRows(checked.spec, c.row.app_id ?? c.row.id), expiresAt: Date.now() + (this.options.previewTimeoutMs ?? 10_000) };
+      rows: guarded?.rows ?? sampleRows(checked.spec, c.row.app_id ?? c.row.id), expiresAt: Date.now() + (this.options.previewTimeoutMs ?? 10_000) };
     if (c.row.app_id) for (const col of checked.spec.collections) {
       const existing = this.db.prepare('SELECT row FROM app_data WHERE app_id = ? AND collection = ? AND is_sample = 1 ORDER BY created_at, id').all(c.row.app_id, col.id) as { row: string }[];
       if (existing.length) pending.rows[col.id] = existing.map(r => JSON.parse(r.row));
@@ -240,7 +253,7 @@ export class Harness {
     this.db.transaction(() => {
       const first = { kind: c.row.kind === 'create' ? 'generate' as const : 'edit' as const, prompt: c.row.request,
         summary: c.note ?? c.plan?.understood ?? 'Updated preferences', spec: p.spec, source: p.source, bundle: p.bundle,
-        createdBy: c.row.created_by, health: 'ok' as const, meta: { generator: GENERATOR_VERSION, compiler: compilerVersion, budget: c.budget.snapshot(), repairs: c.budget.snapshot().repairsUsed, calls: this.db.prepare('SELECT id, purpose, provider, model, status, input_tokens, cached_tokens, output_tokens, ms, cost_usd, error FROM ai_calls WHERE request_id = ? ORDER BY rowid').all(c.row.id), aliasFixes: c.fixes, timings: c.tasks.map(t => ({ stage: t.stage, ms: t.duration })) } };
+        createdBy: c.row.created_by, health: 'ok' as const, meta: this.metadata(c) };
       let version;
       if (c.row.kind === 'create') {
         const created = createApp(this.db, { title: p.spec.title, ownerId: c.row.created_by, first });
