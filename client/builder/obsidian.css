@@ -27,3 +27,4 @@ body[data-phase=working] .bar::before{content:"";position:absolute;left:0;right:
 .dock button em{background:#ececee;color:#09090a}
 
 /* Geist + Geist Mono are served locally (the reference's fonts; no substitutes) */
+#arrangeBtn[aria-pressed=true]{background:#ececee;color:#09090a;border-color:#ececee} /* while arranging it reads "Done": the primary face, not an amber marker */

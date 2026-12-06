@@ -256,9 +256,18 @@ export function SpecApp({ spec, logic, custom = {} }: { spec: Spec; logic: Recor
 // when content is taller, the engine grows that piece and moves auto-placed pieces below it (pinned ones never move).
 // Under 640 px the pieces stack in reading order.
 const GAP = 16;
-function SquareGrid({ layout, render }: { layout: Layout; render: (id: string) => ReactNode }) {
+function SquareGrid({ layout: saved, render }: { layout: Layout; render: (id: string) => ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
+  // While arranging, the builder's arrange layer (runtime/builder-controls) drives positions through this event, so
+  // React stays the one owner of layout and the usual transitions animate every move. null = back to the saved one.
+  const [override, setOverride] = useState<Layout | null>(null);
+  useEffect(() => {
+    const on = (e: Event) => setOverride(((e as CustomEvent).detail as Layout | null) ?? null);
+    window.addEventListener('amphion:layout', on);
+    return () => window.removeEventListener('amphion:layout', on);
+  }, []);
+  const layout = override ?? saved;
   const [need, setNeed] = useState<Record<string, number>>({});
   const u = (width + GAP) / 48; // one quarter-cell, including its share of the gutter
 
@@ -312,10 +321,11 @@ function SquareGrid({ layout, render }: { layout: Layout; render: (id: string) =
     <div ref={box} className="k-grid-squares" style={{ position: 'relative', height: width ? bottom * u - GAP : undefined,
       // the dot grid (decided): one dot at every CELL CORNER of the 12 square columns, in the middle of the gutter,
       // so every piece edge lines up with the dots. Pitch = one cell = 4 finest units.
-      ...(width ? { '--cell': `${4 * u}px`, '--gutter-half': `${GAP / 2}px` } as React.CSSProperties : {}) }}>
+      ...(width ? { '--cell': `${4 * u}px`, '--gutter-half': `${GAP / 2}px` } as React.CSSProperties : {}) }}
+      data-unit={u || undefined} data-gap={GAP}>
       {width > 0 && effective.order.map((id) => {
         const p = effective.placed[id]; if (!p) return null;
-        return <div key={id} data-area={id} style={{ position: 'absolute', left: p.x * u, top: p.y * u, width: p.w * u - GAP, height: p.h * u - GAP, display: 'flex', flexDirection: 'column', transition: 'top 160ms cubic-bezier(.2,0,.38,.9), height 160ms cubic-bezier(.2,0,.38,.9)' }}>{render(id)}</div>;
+        return <div key={id} data-area={id} style={{ position: 'absolute', left: p.x * u, top: p.y * u, width: p.w * u - GAP, height: p.h * u - GAP, display: 'flex', flexDirection: 'column', transition: 'top 200ms cubic-bezier(.2,0,.38,.9), left 200ms cubic-bezier(.2,0,.38,.9), width 200ms cubic-bezier(.2,0,.38,.9), height 200ms cubic-bezier(.2,0,.38,.9)' }}>{render(id)}</div>;
       })}
     </div>
   );

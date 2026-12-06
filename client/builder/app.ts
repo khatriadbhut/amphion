@@ -325,9 +325,9 @@ $('arrangeBtn').onclick=()=>action(async()=>{
   if (!S.app?.layout || S.busy || S.publishing) return;
   if (!S.arranging) {
     closeVersions(); S.arranging=true; renderRing(); S.arrangement=structuredClone(S.app.layout);
-    $('arrangeBtn').setAttribute('aria-pressed','true'); $('arrangeBtn').textContent='Save arrangement';
+    $('arrangeBtn').setAttribute('aria-pressed','true'); $('arrangeBtn').textContent='Done';
     S.frame?.host.command('arrange',{layout:S.arrangement});
-    toast('Drag a piece by its handle, or focus a handle and use the arrow keys.');
+
   } else {
     await api(`/api/apps/${S.app.id}/layout`,'PUT',{layout:S.arrangement,revision:S.app.revision});
     S.frame?.host.command('arrange'); S.arranging=false; S.arrangement=undefined;

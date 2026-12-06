@@ -8,7 +8,7 @@ Each item: built by Claude, checked side by side against the decision/reference 
        dark apps = flat Obsidian surface with hairlines).
 3. [x] The real dot grid: main dots at cell corners of the 12 square columns (greyed), under every app; finer dots only
        when needed (item 5).
-4. [ ] Arrange mode: drag move + resize handles on the dots; no push (occupied → refuse with a worded hint + swap offer
+4. [x] Arrange mode: drag move + resize handles on the dots; no push (occupied → refuse with a worded hint + swap offer
        for a single blocker); size shown while dragging; undo per gesture (~50); keyboard placement; ~0.2 s
        interruptible animation (reduced motion respected); multi-select move; save = version "Rearranged by hand";
        broken layouts allowed while editing, save blocked.

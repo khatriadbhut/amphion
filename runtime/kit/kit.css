@@ -360,3 +360,26 @@ select.k-input { appearance: none; background-image: var(--select-chevron); back
 /* while measuring, pieces take their natural height (no fill, no transition) */
 [data-measuring] [data-area] { height: auto !important; transition: none !important; }
 [data-measuring] [data-area] > * { flex: none !important; }
+
+/* ---------- arranging (runtime/builder-controls.ts) ---------- */
+[data-arranging] { --grid-dot: color-mix(in srgb, var(--ink) 30%, transparent); }   /* the dots come forward */
+[data-arranging] > [data-area] { pointer-events: none; }                              /* the app is still while you arrange */
+.k-arrange { position: absolute; inset: 0; z-index: 5; }
+.k-arrange-hint { position: absolute; left: 0; top: -30px; margin: 0; font: 11.5px/18px var(--mono); color: var(--muted); letter-spacing: .01em; }
+.k-arrange-box { position: absolute; border-radius: 10px; cursor: grab; outline: none; transition: box-shadow 120ms var(--ease), background 120ms var(--ease); touch-action: none; }
+.k-arrange-box:hover, .k-arrange-box.on, .k-arrange-box:focus-visible { box-shadow: inset 0 0 0 1px var(--accent); background: color-mix(in srgb, var(--accent) 4%, transparent); }
+.k-arrange-box.dragging { cursor: grabbing; z-index: 2; box-shadow: inset 0 0 0 1px var(--accent), 0 18px 40px -18px rgba(0,0,0,.45); background: color-mix(in srgb, var(--page) 70%, transparent); }
+.k-arrange-name { position: absolute; left: 10px; top: -10px; padding: 1px 7px; border-radius: 4px; font: 11px/16px var(--mono); color: var(--on-ink); background: var(--accent); opacity: 0; transition: opacity 120ms; pointer-events: none; white-space: nowrap; }
+.k-arrange-box:hover .k-arrange-name, .k-arrange-box.on .k-arrange-name, .k-arrange-box.dragging .k-arrange-name { opacity: 1; }
+.k-arrange-box i { position: absolute; }
+.k-arrange-box i[data-edge='e'] { top: 14px; bottom: 14px; right: -5px; width: 10px; cursor: ew-resize; }
+.k-arrange-box i[data-edge='s'] { left: 14px; right: 14px; bottom: -5px; height: 10px; cursor: ns-resize; }
+.k-arrange-box i[data-edge='se'] { right: -6px; bottom: -6px; width: 14px; height: 14px; cursor: nwse-resize; border-radius: 3px; background: var(--accent); opacity: 0; transition: opacity 120ms; }
+.k-arrange-box:hover i[data-edge='se'], .k-arrange-box.on i[data-edge='se'] { opacity: 1; }
+.k-arrange-land { position: absolute; border-radius: 10px; border: 1.5px dashed var(--accent); pointer-events: none; z-index: 1; }
+.k-arrange-land.bad { border-color: var(--s-blocked); }
+.k-arrange-land span { position: absolute; left: 8px; bottom: 8px; font: 11px/16px var(--mono); color: var(--accent); background: var(--page); padding: 1px 6px; border-radius: 4px; }
+.k-arrange-land.bad span { color: var(--s-blocked); }
+.k-arrange-swap { position: absolute; z-index: 3; transform: translateY(-120%); height: 28px; padding: 0 10px; border: 0; border-radius: 7px; background: var(--ink); color: var(--on-ink); font: 510 12.5px/1 var(--font); cursor: pointer; }
+.k-pointed { outline: 1.5px solid var(--accent); outline-offset: 3px; border-radius: 10px; transition: outline-color 300ms; }
+@media (prefers-reduced-motion: reduce) { .k-grid-squares > [data-area] { transition: none !important; } }

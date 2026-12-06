@@ -141,13 +141,32 @@ test('an app question stays in the thread without creating a version',async({pag
 test('keyboard arranging saves a real pinned layout version',async({page})=>{
   await signIn(page);const id=await build(page);
   await page.getByRole('button',{name:'Arrange',exact:true}).click();
-  const handle=page.frameLocator('#preview iframe').getByRole('button',{name:'Move note',exact:true});
-  await expect(handle).toBeVisible();await handle.press('ArrowDown');
-  await page.getByRole('button',{name:'Save arrangement',exact:true}).click();
+  const handle=page.frameLocator('#preview iframe').getByRole('button',{name:/use the arrow keys to move/});
+  await expect(handle.first()).toBeVisible();
+  const before=JSON.parse(db().prepare("SELECT spec FROM versions WHERE app_id = ? ORDER BY n DESC LIMIT 1").pluck().get(id) as string).layout?.placed?.note;
+  await handle.first().focus();await handle.first().press('ArrowDown');           // one whole cell = 4 finest units
+  await page.getByRole('button',{name:'Done',exact:true}).click();
   await expect(page.locator('#knobNum')).toHaveText('v2');
   const vs=await versions(page,id);expect(vs[0].kind).toBe('layout');
   const data=db();const spec=JSON.parse(data.prepare('SELECT spec FROM versions WHERE id = ?').pluck().get(vs[0].id) as string);data.close();
-  expect(spec.layout.placed.note.pinned).toBe(true);expect(spec.layout.placed.note.y).toBe(1);
+  expect(spec.layout.placed.note.pinned).toBe(true);expect(spec.layout.placed.note.y).toBe((before?.y ?? 0)+4);
+});
+
+test('dragging a piece snaps to the dots, shows the size, and Esc discards',async({page})=>{
+  await signIn(page);const id=await build(page);
+  await page.getByRole('button',{name:'Arrange',exact:true}).click();
+  const f=page.frameLocator('#preview iframe');const box=f.getByRole('button',{name:/use the arrow keys to move/}).first();
+  await expect(box).toBeVisible();const b=(await box.boundingBox())!;
+  // grab the piece itself and drag it down by ~1.3 cells: it must land on a whole cell
+  await page.mouse.move(b.x+b.width/2,b.y+b.height/2);await page.mouse.down();
+  const cell=await f.locator('.k-grid-squares').evaluate(e=>Number((e as HTMLElement).dataset.unit)*4);
+  await page.mouse.move(b.x+b.width/2,b.y+b.height/2+cell*1.3,{steps:6});
+  await expect(f.locator('.k-arrange-land span')).toHaveText(/× /);                 // the size is shown while dragging
+  await page.mouse.up();
+  await expect(f.locator('.k-arrange-hint')).toHaveText(/^Moved /);
+  await page.keyboard.press('Escape');                                                // Esc = discard, no version
+  await expect(page.locator('#knobNum')).toHaveText('v1');
+  expect(await versions(page,id)).toHaveLength(1);
 });
 
 // Use saved, healthy fixture versions so the ring tests exercise the real frame API
