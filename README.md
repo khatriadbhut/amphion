@@ -7,9 +7,6 @@
 The idea: describe a tool, try it in an isolated preview, then refine it by chat.
 Each working change becomes a version to browse and restore.
 
-Named after Amphion, who built the walls of Thebes by playing music.
-The stones moved into place on their own.
-
 [Run locally](#run-locally) · [How it works](#how-it-works) · [Security](#security) · [Decisions](docs/DECISIONS.md)
 
 </div>
