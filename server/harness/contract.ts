@@ -88,13 +88,24 @@ export const CustomPieceSchema = z.object({
 // Pieces and layout change through structured operations; logic and custom code through exact
 // find-and-replace inside one named function or piece (locked item 7). Applied atomically.
 const where = z.object({ position: z.enum(['before', 'after', 'beside', 'above', 'below', 'top']), of: id.optional() }).strict();
+// A whole piece or collection travels as a JSON STRING inside an edit: nesting the full piece union in every op was
+// measured "too many states" for Gemini (2026-12-07). The strict layer parses the string and validates it fully.
+function jsonOf<T extends z.ZodType>(schema: T, what: string) {
+  return z.string().min(2).max(20_000).transform((text, ctx): z.infer<T> => {
+    let value: unknown;
+    try { value = JSON.parse(text); } catch { ctx.addIssue({ code: 'custom', message: `${what} is not valid JSON` }); return z.NEVER; }
+    const r = schema.safeParse(value);
+    if (!r.success) { for (const i of r.error.issues.slice(0, 6)) ctx.addIssue({ code: 'custom', message: `${what}.${i.path.join('.')}: ${i.message}` }); return z.NEVER; }
+    return r.data;
+  });
+}
 export const EditOpSchema = z.discriminatedUnion('op', [
-  z.object({ op: z.literal('add_piece'), piece: PieceSchema, at: where }).strict(),
-  z.object({ op: z.literal('replace_piece'), piece: PieceSchema }).strict(),       // same id, new settings
+  z.object({ op: z.literal('add_piece'), piece: jsonOf(BuildPieceSchema, 'piece'), at: where }).strict(),
+  z.object({ op: z.literal('replace_piece'), piece: jsonOf(BuildPieceSchema, 'piece') }).strict(),   // same id, new settings
   z.object({ op: z.literal('remove_piece'), id }).strict(),
   z.object({ op: z.literal('move_piece'), id, at: where }).strict(),
   z.object({ op: z.literal('resize_piece'), id, size: z.enum(['small', 'medium', 'large', 'full']) }).strict(),
-  z.object({ op: z.literal('set_collection'), collection: CollectionSchema }).strict(), // add or replace by id; field ids are permanent
+  z.object({ op: z.literal('set_collection'), collection: jsonOf(CollectionSchema, 'collection') }).strict(), // add or replace by id; field ids are permanent
   z.object({ op: z.literal('add_logic'), logic: LogicSchema.omit({ examples: true }) }).strict(),
   z.object({ op: z.literal('remove_logic'), id }).strict(),
   z.object({ op: z.literal('set_title'), title: line(80), subtitle: z.string().max(200).optional() }).strict(),

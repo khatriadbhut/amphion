@@ -28,6 +28,8 @@ const plan = () => PlanSchema.parse({ understood: "I'll build a note.", brief: {
 const build = () => BuildSchema.parse({ schema: 1, title: 'Note', pieces: [{ id: 'note', kind: 'text', size: 'full', title: 'Note', markdown: 'Hello' }], collections: [], logic: [], sample: [] });
 const spec = () => fromBuild(build(), plan(), {});
 const edit = (ops: Edit['ops'] = []): Edit => ({ ops, code: [], custom: [], note: 'Changed the title' });
+// what Gemini actually sends: pieces and collections inside ops are JSON strings (contract, 2026-12-07)
+const editAnswer = (ops: any[] = []) => ({ ...edit(), ops: ops.map((o) => ({ ...o, ...(o.piece ? { piece: JSON.stringify(o.piece) } : {}), ...(o.collection ? { collection: JSON.stringify(o.collection) } : {}) })) });
 const keeper = (extra: Partial<Keeper> = {}): Keeper => ({ type: 'new', repeats: [], attempts: 0, brief: [], show: [], note: '', ...extra });
 const resources: { db: DB; h: Harness }[] = [];
 function setup(steps: FixtureStep[], options: HarnessOptions = {}, resolver?: FixtureProviderOptions['resolver']) {
@@ -242,7 +244,7 @@ describe('guarded build seeds', () => {
   });
   it('generates new edit collections while preserving existing seed rows', async () => {
     const b = seededBuild();
-    const { h, db } = setup([ok(plan()), ok(b), ok(keeper()), ok(edit([{ op: 'set_collection', collection: { id: 'notes', label: 'Notes', sampleRows: 4, fields: [{ id: 'note', label: 'Note', type: 'text' }] } }]))]);
+    const { h, db } = setup([ok(plan()), ok(b), ok(keeper()), ok(editAnswer([{ op: 'set_collection', collection: { id: 'notes', label: 'Notes', sampleRows: 4, fields: [{ id: 'note', label: 'Note', type: 'text' }] } }]))]);
     const j = h.start('create', 'A tracker', 'usr_maya'); await until(h, j.id, 'checking');
     const existing = h.context(j.id).pending!.rows.tasks;
     ready(h, j.id);
@@ -282,7 +284,7 @@ describe('atomic changes and keeper', () => {
   it('never moves hand-placed pieces when adding at the top, replacing, or moving', () => {
     const s = spec(); s.pieces[0].size = 'small'; s.layout = layoutForPieces(s.pieces);
     const l = s.layout as ReturnType<typeof layoutForPieces>; l.placed.note = { ...l.placed.note, x: 0, y: 100, pinned: true };
-    const changed = applyEdit(s, edit([{ op: 'add_piece', piece: { id: 'new_note', kind: 'text', size: 'small', markdown: 'Hi' }, at: { position: 'top' } }]));
+    const changed = applyEdit(s, edit([{ op: 'add_piece', piece: { id: 'new_note', kind: 'text', size: 'small', title: 'Note', markdown: 'Hi' }, at: { position: 'top' } }]));
     expect((changed.layout as typeof l).placed.note).toEqual(l.placed.note);
     expect(() => applyEdit(s, edit([{ op: 'move_piece', id: 'note', at: { position: 'top' } }]))).toThrow(/hand-placed/);
   });
