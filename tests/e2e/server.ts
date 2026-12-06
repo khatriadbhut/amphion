@@ -1,0 +1,25 @@
+// Offline browser-test server. This entry point is never used by npm start.
+import { createBuilderApp, createAppsApp } from '../../server/app.js';
+import { openBuilderDb } from '../../server/db/index.js';
+import { seedPeople } from '../../server/auth/people.js';
+import { config } from '../../server/config.js';
+import { FixtureAiProvider } from '../../server/ai/fixture.js';
+import { MeasuredAiProvider } from '../../server/ai/measured-provider.js';
+import { SpendLedger } from '../../server/ai/ledger.js';
+
+const db = openBuilderDb(); seedPeople(db);
+const usage = { inputTokens: 0, cachedInputTokens: 0, outputTokens: 0 };
+const fixture = new FixtureAiProvider({ resolver: (_i, call) => {
+  const job = db.prepare('SELECT request, kind FROM jobs WHERE id = ?').get(call.requestId) as { request: string; kind: string };
+  const questions = /questions/i.test(job.request) ? [{ id: 'audience', question: 'Who will see this?', options: ['Harmony', 'Prospects'], guess: 0 }] : [];
+  const content = call.purpose === 'plan'
+    ? { understood: 'A note for the team', brief: { purpose: 'A note for the team', keepsData: false, source: 'typed_in_numbers', whoSees: 'harmony', outcome: 'Read the note' }, guesses: [], questions, outline: [{ id: 'note', kind: 'text', size: 'full', does: 'a note' }], queries: [], formulas: [], custom: [] }
+    : call.purpose === 'keeper' ? { type: /^(why|what|how)\b/i.test(job.request) ? 'question' : 'new', repeats: [], attempts: 0, brief: /^(why|what|how)\b/i.test(job.request) ? [] : [{ op: 'add', list: 'askedFor', line: 'Show the updated note' }], show: [], note: '' }
+    : job.kind === 'create' ? { schema: 1, title: 'Team note', pieces: [{ id: 'note', kind: 'text', size: 'full', title: 'Note', markdown: 'Ready for the team.' }], collections: [], logic: [], sample: [] }
+    : { ops: [{ op: 'replace_piece', piece: JSON.stringify({ id: 'note', kind: 'text', size: 'full', title: 'Note', markdown: 'The updated note.' }) }], code: [], custom: [], note: /^(why|what|how)\b/i.test(job.request) ? 'This app shows the team note.' : 'Updated the note' };
+  if (/fail build/i.test(job.request) && (db.prepare('SELECT COUNT(*) FROM jobs WHERE request = ?').pluck().get(job.request) as number) === 1) return { kind: 'error_known_usage', errorCode: 'invalid_request', usage };
+  return { kind: 'ok', content, usage, delayMs: 35 };
+} });
+const provider = new MeasuredAiProvider({ provider: fixture, ledger: new SpendLedger(db), requireOfflineProvider: true });
+createBuilderApp(db, { provider }).listen(config.builder.port, config.builder.host);
+createAppsApp(db).listen(config.apps.port, config.apps.host);

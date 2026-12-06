@@ -1,3 +1,4 @@
+import { mountAppRoutes } from './apps/routes.js';
 import { GoogleGenAI } from '@google/genai';
 import { GeminiProvider } from './ai/gemini.js';
 import { MeasuredAiProvider } from './ai/measured-provider.js';
@@ -15,7 +16,7 @@ import { builderOrigin, companyDbPath, config } from './config.js';
 import { PEOPLE } from './auth/people.js';
 import { endSession, requirePerson, sessionMiddleware, startSession } from './auth/sessions.js';
 import { bridgeHandler } from './apps/bridge.js';
-import { FrameError, killFrame, openFrame } from './apps/frames.js';
+import { FrameError, frameForCall, killFrame, openFrame } from './apps/frames.js';
 import { mountAppsHost } from './apps/host.js';
 import { ensureLabApps, mountProbe, probeHits } from './apps/lab.js';
 import { canEdit, canUse, type AppRow } from './apps/access.js';
@@ -58,6 +59,11 @@ function company(mode: 'draft' | 'published'): DB | undefined {
 }
 
 let labJs: string | undefined;
+let builderJs: string | undefined;
+function builderBundle(): string {
+  if (!builderJs || DEV) builderJs = buildSync({ entryPoints: [path.join(config.root, 'client/builder/app.ts')], bundle: true, format: 'iife', target: 'es2020', write: false }).outputFiles[0].text;
+  return builderJs;
+}
 function labBundle(): string {
   if (!labJs || DEV) {
     labJs = buildSync({ entryPoints: [path.join(config.root, 'client', 'lab', 'sealed.ts')], bundle: true, format: 'iife', target: 'es2020', write: false }).outputFiles[0].text;
@@ -90,6 +96,7 @@ export function createBuilderApp(db: DB, harnessOptions?: HarnessOptions): Expre
   }), ...harnessOptions, provider });
   app.locals.harness = harness;
   mountHarness(app, harness);
+  mountAppRoutes(app, db);
 
   app.get('/api/health', (_req, res) => res.json({ ok: true }));
 
@@ -108,11 +115,15 @@ export function createBuilderApp(db: DB, harnessOptions?: HarnessOptions): Expre
     try {
       const mode = req.body?.mode === 'published' ? 'published' : 'draft';
       const versionId = typeof req.body?.versionId === 'string' ? req.body.versionId : undefined;
-      res.json(openFrame(db, req.person!, req.sessionId!, req.params.id, { mode, versionId }));
+      res.json(openFrame(db, req.person!, req.sessionId!, req.params.id, { mode, versionId, readOnly: req.body?.readOnly === true }));
     } catch (e) {
       if (e instanceof FrameError) return res.status(e.status).json({ error: e.message });
       throw e;
     }
+  });
+  app.post('/api/frames/:id/error', requirePerson, (req, res) => {
+    try { const ctx = frameForCall(db, req.person!, req.sessionId!, req.params.id); db.prepare("UPDATE versions SET health = 'crashed' WHERE id = ?").run(ctx.version.id); res.json({ ok: true }); }
+    catch (e) { if (e instanceof FrameError) return res.status(e.status).json({ error: e.message }); throw e; }
   });
   app.delete('/api/frames/:id', requirePerson, (req, res) => { killFrame(db, req.person!, req.params.id); res.json({ ok: true }); });
   const ownerOf = (appId: string) => db.prepare('SELECT owner_id FROM apps WHERE id = ?').pluck().get(appId) as string;
@@ -130,7 +141,11 @@ export function createBuilderApp(db: DB, harnessOptions?: HarnessOptions): Expre
   app.get('/lab/sealed', (_req, res) => res.type('html').send(LAB_PAGE));
   app.get('/lab/sealed.js', (_req, res) => res.type('js').send(labBundle()));
 
-  app.get('/', (_req, res) => res.redirect('/lab/sealed'));
+  app.get('/builder/app.js', (_req, res) => res.type('js').send(builderBundle()));
+  app.get('/builder/:file(base.css|obsidian.css)', (req, res) => res.type('css').send(fs.readFileSync(path.join(config.root, 'client/builder', req.params.file), 'utf8')));
+  app.get('/builder/fonts/inter.woff2', (_req, res) => res.type('font/woff2').send(fs.readFileSync(path.join(config.root, 'node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2'))));
+  app.get('/builder/fonts/mono.woff2', (_req, res) => res.type('font/woff2').send(fs.readFileSync(path.join(config.root, 'node_modules/@fontsource-variable/geist-mono/files/geist-mono-latin-wght-normal.woff2'))));
+  app.get('/', (_req, res) => res.type('html').send(fs.readFileSync(path.join(config.root, 'client/builder/index.html'), 'utf8')));
   return app;
 }
 

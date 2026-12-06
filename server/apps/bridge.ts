@@ -100,6 +100,7 @@ type Caps = ReturnType<typeof capabilitiesOf>;
 
 function dispatch(deps: BridgeDeps, person: Person, frame: FrameRow, caps: Caps, op: Op, args: any): unknown {
   const { db } = deps;
+  if ((frame.read_only || (frame.mode === 'draft' && db.prepare('SELECT draft_version_id FROM apps WHERE id = ?').pluck().get(frame.app_id) !== frame.version_id)) && ['save', 'remove', 'action', 'send', 'files'].includes(op)) throw new BridgeError('forbidden', 'Old versions are read-only. Restore this version to edit it.', 403);
   const sample = frame.mode === 'draft' ? 1 : 0; // drafts work on sample rows, never on real ones
   const needCollection = (c: string) => {
     if (!caps.collections.includes(c)) throw new BridgeError('not_declared', `This app version doesn't use a "${c}" collection.`, 403);

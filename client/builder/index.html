@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Amphion builder</title>
+
+
+<link rel="stylesheet" href="/builder/base.css">
+<link rel="stylesheet" href="/builder/obsidian.css">
+</head>
+<body data-phase="empty">
+<div class="bgfx" aria-hidden="true"><i></i><i></i></div>
+<svg class="wires" id="wires" aria-hidden="true"></svg>
+<div class="changed" id="changed" hidden><span id="changedNote"></span></div>
+
+<header class="top">
+  <div class="mark"><span class="mark-tile"><svg viewBox="0 0 24 24"><path d="M5 19L19 5M9 5h10v10"/></svg></span><span class="mark-word">harmony<b>.</b> builder</span></div>
+  <div class="appline" id="appline" hidden>
+    <span class="led" id="appLed"></span><span id="appTitle">Go-live tracker</span><span class="appstate" id="appState">Draft</span>
+  </div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <div class="who"><span class="avatar" id="avatar"></span></div>
+</header>
+
+<nav class="dock" id="dock" aria-label="Builder tools">
+  <button data-panel="apps" aria-label="My apps"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.6"/></svg><em>My apps</em></button>
+  <button data-panel="about" aria-label="About this app" data-needs-app><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.6v.1"/></svg><em>About this app</em></button>
+  <button data-panel="data" aria-label="Data" data-needs-app><svg viewBox="0 0 24 24"><ellipse cx="12" cy="6.5" rx="7" ry="2.8"/><path d="M5 6.5v11c0 1.5 3.1 2.8 7 2.8s7-1.3 7-2.8v-11M5 12c0 1.5 3.1 2.8 7 2.8s7-1.3 7-2.8"/></svg><em>Data</em></button>
+  <button data-panel="code" aria-label="Code" data-needs-app><svg viewBox="0 0 24 24"><path d="M9 7l-5 5 5 5M15 7l5 5-5 5"/></svg><em>Code</em></button>
+  <button data-panel="share" aria-label="Share" data-needs-app><svg viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg><em>Share</em></button>
+  <span class="dock-gap"></span>
+  <button data-panel="connect" aria-label="Connections"><svg viewBox="0 0 24 24"><path d="M9 3v5M15 3v5M7 8h10v3a5 5 0 0 1-10 0V8zM12 16v5"/></svg><em>Connections</em></button>
+  <button data-panel="settings" aria-label="Settings"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg><em>Settings</em></button>
+</nav>
+
+<aside class="sheet" id="sheet" role="dialog" aria-labelledby="sheetTitle" inert>
+  <div class="sheet-head"><h2 id="sheetTitle"></h2><button class="x" id="sheetClose" aria-label="Close">×</button></div>
+  <div class="sheet-body" id="sheetBody"></div>
+</aside>
+
+<main class="canvas" id="canvas" aria-label="Your app">
+  <div class="frame">
+    <div class="frame-head">
+      <span class="viewing" id="viewing" hidden></span>
+      <span class="grow"></span>
+      <button class="chip" id="arrangeBtn" hidden aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M12 3l-2.5 2.5M12 3l2.5 2.5M12 21l-2.5-2.5M12 21l2.5-2.5M3 12l2.5-2.5M3 12l2.5 2.5M21 12l-2.5-2.5M21 12l-2.5 2.5"/></svg>Arrange</button>
+    </div>
+    <div id="preview"></div>
+    
+    <div class="building" id="building"><span></span><span></span><span></span></div>
+  </div>
+</main>
+
+<div class="thread chat" id="thread" data-state="collapsed" aria-live="polite" hidden>
+  <div class="chat-card" id="chatCard">
+    <div class="chat-tools"><button type="button" class="chat-btn" id="chatExpand">More room</button><button type="button" class="x" id="chatMin" aria-label="Minimise">–</button></div>
+    <div class="chat-body" id="chatBody"></div>
+  </div>
+  <button type="button" class="chat-line" id="chatLine"></button>
+</div>
+<div class="history" id="history" role="dialog" aria-label="Conversation history" hidden>
+  <div class="sheet-head"><h2>Conversation</h2><button class="x" id="historyClose" aria-label="Close">×</button></div>
+  <div class="history-body" id="historyBody"></div>
+</div>
+<div class="ask" id="ask" hidden></div>
+<div class="warn" id="warn" hidden></div>
+
+<form class="bar" id="bar" autocomplete="off">
+  <span class="bar-glyph" aria-hidden="true"></span>
+  <input id="prompt" placeholder="Describe a tool your team needs" aria-label="Describe what to build or change">
+  <span class="status" id="status" aria-live="polite"></span>
+  <button type="button" class="histbtn" id="histBtn" aria-label="Conversation history" title="Conversation"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.3-5.6M4 4v4h4M12 8v4l3 2"/></svg></button>
+  <button class="send" id="send" aria-label="Send">
+    <svg class="budget" viewBox="0 0 44 44"><circle cx="22" cy="22" r="20"/></svg>
+    <svg class="arrow" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg>
+  </button>
+</form>
+
+<div class="hintline" id="hintline">Enter to start · you can change anything afterwards</div>
+
+<div class="ring" id="ring" hidden>
+  <button class="knob" id="knob" aria-label="Versions"><span id="knobNum">v1</span><i id="knobDot"></i></button>
+  <div class="dial" id="dial" inert role="group" aria-label="Version history">
+    <svg id="ringSvg" viewBox="0 0 260 260"></svg>
+    <div class="disc" id="disc"></div><button id="ringClose" class="x ring-close" aria-label="Close versions">×</button><div id="versionList" class="version-list"></div>
+  </div>
+</div>
+
+
+
+<div id="forcePublish" class="confirm" role="dialog" aria-modal="true" aria-label="Confirm force publish" hidden><p id="forceText"></p><button id="forceNo" class="ghost">Cancel</button> <button id="forceYes" class="primary">Publish anyway</button></div>
+<div id="login" class="login" hidden><form id="loginForm"><h1>Amphion builder</h1><label for="loginPeople">Sign in as</label><select id="loginPeople"></select><button class="primary">Sign in</button></form></div>
+<script src="/builder/app.js"></script>
+</body>
+</html>

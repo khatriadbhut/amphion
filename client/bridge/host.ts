@@ -12,6 +12,9 @@
 export interface HostOptions {
   frameId: string;
   onReady?: () => void;
+  onPointer?: (kind: 'move' | 'down') => void;
+  onArranged?: (layout: unknown) => void;
+  onArrangeError?: (message: string) => void;
   onError?: (message: string) => void;
   onHeight?: (px: number) => void;
   onDead?: (reason: string) => void;
@@ -63,6 +66,10 @@ export class BridgeHost {
     this.opts.onDead?.(reason);
   }
 
+  command(action: 'highlight' | 'arrange', payload: { id?: string; layout?: unknown } = {}) {
+    if (!this.dead) this.port?.postMessage({ amphion: 1, kind: 'command', action, ...payload });
+  }
+
   private log(accepted: boolean, reason: string, op?: string) { this.opts.onLog?.({ accepted, reason, op }); }
 
   /** Window messages: only ever one useful one — the first hello from our own sandboxed frame. */
@@ -106,6 +113,9 @@ export class BridgeHost {
       this.reports.push(t);
       if (m.event === 'ready') this.opts.onReady?.();
       else if (m.event === 'error') this.opts.onError?.(String(m.detail ?? 'Error').slice(0, 2000));
+      else if (m.event === 'pointer' && ['move', 'down'].includes(m.value)) this.opts.onPointer?.(m.value);
+      else if (m.event === 'arranged' && m.value && JSON.stringify(m.value).length < 20_000) this.opts.onArranged?.(m.value);
+      else if (m.event === 'arrange_error' && typeof m.value === 'string') this.opts.onArrangeError?.(m.value.slice(0, 200));
       else if (m.event === 'height' && typeof m.value === 'number' && m.value > 0 && m.value < 100_000) this.opts.onHeight?.(m.value);
       return this.log(true, 'report');
     }

@@ -26,6 +26,9 @@ export async function inject(app: Express, options: { method?: string; path: str
   });
   app(req, res);
   if (data !== undefined) req.push(data);
+  // The HTTP parser marks a fully received request complete before ending its stream.
+  // Without this, IncomingMessage destroys our synthetic socket before async routes reply.
+  req.complete = true;
   req.push(null);
   return result;
 }

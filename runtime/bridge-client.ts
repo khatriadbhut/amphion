@@ -6,6 +6,8 @@
 // on talks over that private port and ignores window messages. If the frame ever navigates, the new page
 // cannot get the port — so it has no bridge at all, not even while it is still loading.
 
+import { builderControls } from './builder-controls.js';
+
 type Reply = { amphion: 1; kind: 'reply'; id: string; ok: boolean; result?: unknown; error?: { code: string; message: string } };
 
 (() => {
@@ -29,7 +31,12 @@ type Reply = { amphion: 1; kind: 'reply'; id: string; ok: boolean; result?: unkn
     try { Object.defineProperty(window, k, { value: undefined, configurable: false, writable: false }); } catch { /* already gone */ }
   }
 
+  const controls = builderControls(send);
+  let pointerAt = 0;
+  window.addEventListener('pointermove', () => { if (Date.now() - pointerAt > 120) { pointerAt = Date.now(); send({ amphion: 1, kind: 'report', event: 'pointer', value: 'move' }); } });
+  window.addEventListener('pointerdown', () => send({ amphion: 1, kind: 'report', event: 'pointer', value: 'down' }));
   port.onmessage = (ev: MessageEvent) => {
+    if (ev.data?.amphion === 1 && ev.data.kind === 'command') { controls(ev.data); return; }
     const msg = ev.data as Reply;
     if (!msg || msg.amphion !== 1 || msg.kind !== 'reply') return;
     const p = pending.get(msg.id);
