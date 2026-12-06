@@ -34,13 +34,14 @@ export const PlanSchema = z.object({
     options: z.array(line(80)).min(2).max(4),
     guess: z.number().int().min(0).max(3),
   }).strict()).max(3),
-  /** Pieces in reading order. The build fills in settings; it may not add pieces the plan lacks. */
+  /** Pieces in reading order. The build fills in settings; it may not add pieces the plan lacks.
+   *  Empty only when `decline` is set (a refusal needs no pretend app; Codex review note). */
   outline: z.array(z.object({
     id,
     kind: z.enum(['table', 'queue', 'list', 'detail', 'stats', 'number', 'chart', 'form', 'inputs', 'result', 'checklist', 'timeline', 'text', 'progress', 'custom']),
     size: z.enum(['small', 'medium', 'large', 'full']),
     does: line(160),
-  }).strict()).min(1).max(24),
+  }).strict()).max(24),
   hero: id.optional(),
   /** Company queries it reads (catalogue names only). */
   queries: z.array(id).max(6),
@@ -56,7 +57,7 @@ export const PlanSchema = z.object({
   custom: z.array(z.object({ id, purpose: line(240) }).strict()).max(3),
   /** Set instead of building when the request can't or shouldn't be built (a safe alternative if any). */
   decline: z.object({ reason: line(240), alternative: z.string().max(240).optional() }).strict().optional(),
-}).strict();
+}).strict().refine((p) => p.decline || p.outline.length > 0, { message: 'outline: list at least one piece (or set decline)', path: ['outline'] });
 export type Plan = z.infer<typeof PlanSchema>;
 
 // ---------------------------------------------------------------- build (Flash)
