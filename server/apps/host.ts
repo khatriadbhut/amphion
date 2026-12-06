@@ -9,6 +9,7 @@ import type { DB } from '../db/index.js';
 import { appsOrigin, builderOrigin, config } from '../config.js';
 import { frameByToken } from './frames.js';
 import { getVersion } from './store.js';
+import { kitRuntime } from './compile.js';
 
 /**
  * Sandbox flags — keep in sync with the builder's <iframe sandbox>.
@@ -63,7 +64,9 @@ const shell = (token: string) => `<!doctype html>
 </head>
 <body>
 <div id="root"></div>
+<link rel="stylesheet" href="/runtime/kit.css">
 <script src="/runtime/bridge.js"></script>
+<script src="/runtime/kit.js"></script>
 <script src="/bundle/${token}.js"></script>
 </body>
 </html>`;
@@ -96,7 +99,15 @@ export function mountAppsHost(app: Express, db: DB) {
   });
 
   // Shared assets (fonts, icons) for app pages — the only images/fonts a frame may load from this host.
-  app.use('/assets', (req, res, next) => { sealed(res); next(); }, express.static(path.join(config.root, 'runtime', 'assets'), { fallthrough: false, index: false }));
+  app.use('/assets', (req, res, next) => {
+    sealed(res);
+    // Fonts are fetched in CORS mode and a sealed frame's origin is "null"; these are public OFL font files.
+    if (req.path.startsWith('/fonts/')) res.setHeader('Access-Control-Allow-Origin', '*');
+    next();
+  }, express.static(path.join(config.root, 'runtime', 'assets'), { fallthrough: false, index: false }));
+
+  app.get('/runtime/kit.js', (_req, res) => { sealed(res); res.type('js').send(kitRuntime().js); });
+  app.get('/runtime/kit.css', (_req, res) => { sealed(res); res.type('css').send(kitRuntime().css); });
 
   app.get('/runtime/bridge.js', (_req, res) => {
     sealed(res);

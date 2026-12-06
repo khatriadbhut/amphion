@@ -102,8 +102,8 @@ export function createBuilderApp(db: DB): Express {
   app.post('/api/bridge', requirePerson, bridgeHandler({ db, company, ownerOf }));
 
   // The sealed-frame lab (step 2): shows the sandbox and the attack results.
-  app.get('/api/lab/apps', requirePerson, (req, res) => {
-    const ids = ensureLabApps(db);
+  app.get('/api/lab/apps', requirePerson, async (req, res) => {
+    const ids = await ensureLabApps(db);
     const rows = Object.values(ids).map((id) => db.prepare('SELECT * FROM apps WHERE id = ?').get(id) as AppRow);
     res.json(rows.filter((a) => canUse(req.person!, a)).map((a) => ({ id: a.id, title: a.title, canEdit: canEdit(req.person!, a) })));
   });

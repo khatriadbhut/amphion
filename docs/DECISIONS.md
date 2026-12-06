@@ -852,3 +852,98 @@ Every decision made while building, with who and why. Astra findings are checked
 - **Codex's sandbox can't launch Chromium or open some local ports** (macOS permission `bootstrap_check_in … 1100`). Rather than give Codex full-disk access with no sandbox, **Codex writes the tests and Claude runs them unchanged**, then judges each result. Safer, and only slightly slower.
 - **Prompt wording:** describe Codex's job as an independent test suite for our own app. "Red team" wording trips OpenAI's cyber-safety filter.
 - **Codex's 66-check suite stays outside the repo** (Claude). It was written against the old window-message protocol and expects the accepted limit to be blocked, so it would always show red. Its results are recorded above, and its files live in the Codex session/scratchpad.
+
+### Step 3 start (2026-12-06)
+- **The user's design philosophy is written down** in `docs/DESIGN.md` (the living UI standard for the builder, the kit and generated apps) and in Claude's memory. The user: "keep the UI standards up to date with the briefs we made". So when a brief in this file changes, `docs/DESIGN.md` changes in the same step, and the generation prompt's design rules are taken from it.
+- **Inter in generated apps is kept** (Claude). The no-slop rule bans *defaulting* to Inter; here Inter is Harmony's actual brand font, and "use the product's own design language" outranks it.
+- **Status colours** (done, waiting, blocked, info) are proposed within Harmony's restraint; the exact values are the user's call at the kit checkpoint.
+- **References for the kit (the user, 2026-12-06):** Harmony itself (useharmony.ai and its product shots), ~20 open-source design-system repos, and open design libraries online. Nothing from Claude's own defaults. The adbhut-portfolio lab is excluded ("mostly 3D work, not relevant here").
+- **Harmony's product UI measured, not guessed** (Claude): `docs/research/harmony-ui.md`. Finding: the product shots use slightly cooler ink and muted greys (`#1b1c1f` / `#62666d`) than the warm marketing pages, Inter's variable weight **510** for titles, regular-weight big numbers, 46 px rows, 1 px inset rings instead of borders, outlined tag pills with a small coloured dot, and a dot-grid builder canvas. Generated apps take warm page and panels from the brand and the product's cooler ink on white pieces.
+- **Harmony's "Type · Subject" middle dot is kept** (Claude). The no-slop rule bans *"A · B · C" meta strings*; Harmony uses one middle dot between a type and its subject ("Referral · Dr. Patel Pulmonology"), which is their product language (design rule 6). Never more than one dot per line.
+- **Fonts are self-hosted from `/assets`:** Inter (variable) and Geist Mono (variable), both OFL-1.1, via `@fontsource-variable` (Claude). The sealed frame can't load outside fonts (CSP).
+- **One in-frame runtime bundle** (React, ReactDOM, the kit, the charts, a curated icon set) loads once per frame; each app version compiles against it as globals (Claude). Small per-version bundles, one audited runtime.
+- **Design research plan (the user, 2026-12-06):**
+  - Codex covers ~20 design-system docs, plus 20–30 relevant GitHub repos (topped up if short).
+  - **Claude does the final design research itself** ("I trust you better for design"): at least the top 15 product-design reference sites, plus other relevant sources. That includes US healthcare usability guidance (NIST EHR usability, the CMS design system) and interface-craft writing (Vercel's interface guidelines, Rauno Freiberg, Emil Kowalski).
+  - Claude then writes the cited kit spec (`docs/research/kit-patterns.md`) before the specimen page.
+- **Design research direction, revised (the user, 2026-12-06):** don't focus on healthcare-specific usability guidance ("bad design systems sometimes"). Instead study:
+  - **agentic apps and modern AI tools** (e.g. Claude, ChatGPT, v0, Lovable, Bolt, Cursor, Linear, Granola, Attio, Raycast, Perplexity, Notion AI, Retool AI)
+  - **product design libraries in general** (pattern and screen galleries, component and block libraries)
+  - **other 2D design libraries** (type, layout and graphic-design references)
+
+  Don't get stuck on any one source.
+- **Dribbble is a reference too** (the user). Used with judgement: only shots that pass the no-slop and plain-words rules; it's a source of ideas, never copied.
+- **Kit spec written from the research** (Claude): `docs/research/kit-patterns.md`, with every choice sourced. Claude's calls where sources disagreed:
+  - **Desktop inputs 36 and buttons 32; 44 on touch screens.** Overrules the government systems' 48 px desktop inputs (too heavy for staff at desks); matches Harmony's ~32 px controls and Primer's coarse-pointer minimum.
+  - **Rows 44 by default, 36 compact** (Harmony 46; Codex's comfortable/compact pair). Rows grow to wrap; key fields are never truncated.
+  - **Pieces use radius 12 and an inset ring, with no drop shadow.** Harmony's radius 20 and long shadow belong to its big marketing card and are too soft for a dense grid.
+  - **Input edges use `rgba(0,0,0,.24)`,** overruling Harmony's .08 ring for inputs only, so controls stay identifiable (WCAG non-text contrast).
+  - **Big numbers are regular weight and change instantly** (no count-up animation).
+  - **Card lists are never the default** (uniform card grids are a slop tell); tables, lists and queues come first.
+  - **Signature detail: every data piece ends with a plain status sentence,** borrowed from Harmony's product ("Triage agent routed 6 items to 3 queues · just now").
+  - **The work queue follows the Dribbble "Approvals" pattern:** tabs with counts, reason pills, due time in words, keyboard keys in the footer.
+- **Options the user picks at the kit checkpoint** (exact element design is theirs): the status colour set (earthy vs Harmony-bright), the piece surface (each piece on its own white surface vs pieces on one shared sheet split by hairlines), and density (44 vs 36 rows).
+
+### Step 4a built by Codex + Antigravity while Claude was rate-limited (2026-12-06), reviewed by Claude
+- **How it was built (the user):** Codex acted as architect and reviewer; Antigravity (Gemini 4 Neon High) implemented, in the isolated worktree `~/repos/amphion-step4a` (branch `codex/step4a`). Their own notes are in `docs/STEP4A.md` and `docs/STEP4A-DECISIONS.md`.
+- **Working setup from now on (the user, 2026-12-06):** Codex GPT Sol and Antigravity Neon may write code to get work done fast, but **every architectural and design decision is Claude's**, logged here, and **Claude reviews all of their work before it is merged**. Astra may be consulted; Claude decides what to keep. This amends "Claude writes all code"; the no-clash rule still holds, because each agent works in its own worktree and Claude merges.
+- **Claude's review of step 4a:** type check clean; 39 tests pass; the offline evaluation runs at $0. **Kept as built.** Verdicts:
+  - **Spend ledger:** integer nano-dollars, transactions that also serialise races, worst-case reservation with no caching assumed, the $8 cap, no refund of stuck reservations, and content-free rows. Matches decisions F and G and the "reserve worst case" rule.
+  - **Request budget:** 30 s / 10 attempts / ≤ 2 repairs for a new app; 15 s / 8 / ≤ 2 for a change; the clock pauses while the person answers. Matches the locked numbers.
+  - **Thinking profiles "low-everywhere" vs "split":** match decision D's two-setting comparison.
+  - **Held-out five** (portal logins, staffing calculator, QBR one-pager, BAA tracker, the 80-field form): accepted. It spreads across lookup, calculator, dashboard, workflow and long form, while all three brief examples stay in tuning.
+  - **The patient-in-prompt case uses a "DEMO" name with a DOB:** accepted. The warning must trigger on the pattern (name + DOB + clinical context), and real-looking names are never used for test subjects.
+- **Changes and rules added by Claude:**
+  - **Step 4b rule, failed calls:** when the provider answers before generating anything (HTTP 400/401/403/429, or a 5xx before any tokens), the adapter reports **zero usage**, so the call costs $0. Only unknown outcomes (timeouts, mid-stream aborts, malformed replies) charge the full reservation. Otherwise every rate-limit retry would wrongly eat into the $8 cap. The mechanism already exists (`ProviderCallError` with usage); this is the rule adapters must follow.
+  - **Who grades checks:** generic checks (renders, no crash, saves through the bridge, labels patient fields, no model call before a warning) are automated in the real driver. Task-specific checks (e.g. "organizes three-week tasks") are graded by Claude against screenshots and page text, using the check names as the rubric, and recorded per run.
+  - **Claude models** (the optional switch) are added in step 4b, with prices checked at that time; step 4a lists only the Gemini models and the offline fixture.
+  - **Sessions:** the hand-in must also include the Antigravity conversations (`~/.gemini/antigravity-cli/conversations/`, SQLite files) via Antigravity's own export, with keys removed only. Added to the hand-in checklist.
+- **Builder and grid research** (`docs/research/builders-and-grids.md`: Appsmith, Budibase, ToolJet, Refine, bolt.diy, OpenUI, react-grid-layout, gridstack), judged by Claude:
+  - **Kept ours over theirs:**
+    - square cells with quarter-square height snapping (locked), rather than 10 px row snapping (Appsmith, ToolJet)
+    - restore moves the draft pointer (locked), rather than creating a duplicate version (OpenUI, ToolJet)
+  - **Confirms locked choices:**
+    - no push, with gaps kept on manual placement (react-grid-layout `noCompactor` + `preventCollision`; gridstack's `float` still pushes, so it's unsuitable)
+    - keyboard Move/Resize controls, which the libraries don't supply
+    - reading order kept separate from coordinates, with phones stacking in reading order
+    - Appsmith's fixed / content / content-with-minimum height modes, which equal our "content-aware sizing, saved heights as minimums"
+  - **Adopted ideas:**
+    - **a small thumbnail image per version** in the versions ring (an image, so the one-live-app-per-page rule holds)
+    - **progress steps with explicit states:** waiting, running, done, failed, stopped (bolt.diy)
+    - **pointing at part of the preview to ask about it** (OpenUI annotations; matches "answers point at the app")
+  - **Avoided:**
+    - OpenUI's permissive iframe
+    - irreversible phone-layout switches (ToolJet); our phone order can always be reset
+- **Fonts under `/assets/fonts` are served with `Access-Control-Allow-Origin: *`** (Claude). Browsers fetch fonts in CORS mode, and a sealed frame's origin is "null", so without it the fonts were blocked. Safe: they are public OFL font files, and no other path gets the header.
+- **Attack testing: Antigravity Neon writes the attack tests that Codex's safety filter refuses** (the user, 2026-12-06). Same rules as Codex: a key-free copy, it never edits the real repo, and Claude runs the results and judges each one against our design and decisions.
+
+### Kit checkpoint (2026-12-06)
+- **The user's verdict on the specimen:** "really plain but it works … can be improved, a better UI style". Claude proposed 9 upgrades; **the user: "Apply all 9"**:
+  1. numbers as one stats strip (Harmony's 60% / 4 min / 3 weeks block)
+  2. one hero piece per app with Harmony's long soft shadow
+  3. a larger, regular-weight app title
+  4. icon tiles in piece headers
+  5. a faint dot grid on the page background
+  6. a glyph-led status sentence
+  7. richer rows (owner initials, inline bars, reason icons)
+  8. a softer chart (light fill, labelled end point, fewer ticks)
+  9. icon tiles in empty, loading and error states
+- **Switch picks: the user saw little difference, so Claude chose:**
+  - **Harmony-bright status dots:** Harmony's product uses bright dots, they're easier to tell apart at 6 px, and the words stay ink.
+  - **Each piece on its own surface** (needed for the hero piece).
+  - **44 px rows.**
+
+  The other options stay in the CSS as named alternatives (`data-status="earthy"`, `data-surface="sheet"`, `data-density="compact"`).
+
+### Parallel work started (2026-12-06), specs by Claude
+- **Layout engine → Codex Sol** (worktree `~/repos/amphion-layout`, branch `codex/layout-engine`). Spec: `/tmp/.../briefs/layout.md` (copied into the branch as `docs/briefs/layout-engine.md`). Pure functions with tests; the locked item-11 rules only.
+- **Gemini adapter (step 4b, first part) → Antigravity Neon** (worktree `~/repos/amphion-gemini`, branch `agy/gemini-adapter`). Spec in `docs/briefs/gemini-adapter.md`.
+- **Gemini call format (Claude, from locked decisions H and C):**
+  - **system instruction** = our fixed platform rules
+  - **first user part** = the stable prefix (kit manual + examples), byte-identical between calls so implicit caching applies
+  - **then the person's text** as a labelled JSON field (`{"source":"person","request":…}`)
+  - **then any app, site or saved-data content** in a separate JSON field marked `"untrusted": true`
+  - the answer is forced into shape with a JSON schema
+- **Neither agent edits the main checkout.** Claude reviews and merges.
+- **`@google/genai@3.7.0` installed** (Claude) for the Gemini adapter; Antigravity correctly stopped because the brief said to read the installed SDK's type files, not memory.
+- **Antigravity runs with a narrow command allow-list** (only the test runner, type checker and read-only ls/cat/grep) instead of `--dangerously-skip-permissions` (Claude): its headless mode can't ask for permission, and skipping all permissions would let it run any command on the user's Mac.

@@ -50,7 +50,9 @@ async function open(appId: string, title: string) {
   const r = await post(`/api/apps/${appId}/frames`, { mode: 'draft' });
   if (!r.ok) { $('state').textContent = (await r.json()).error; return; }
   const frame = await r.json();
+  const params = new URLSearchParams(location.search);
   current = mountSealedFrame($('stage'), frame, {
+    onHeight: (px) => { if (params.get('full')) current!.iframe.style.height = `${px}px`; },
     onReady: () => { $('state').textContent = `${title}: running (version ${frame.versionN})`; document.body.dataset.ready = '1'; },
     onError: (m) => { log(`app error: ${m}`); },
     onDead: (reason) => { $('state').innerHTML = `<span class="dead">${reason}</span>`; document.body.dataset.dead = reason; log(`bridge shut: ${reason}`); },
@@ -58,6 +60,7 @@ async function open(appId: string, title: string) {
     onDownload: (file) => { saveFile(file); log(`saved file ${file.name}`); },
     onLog: (e) => { if (!e.accepted || e.op === 'save') log(`${e.accepted ? 'accepted' : 'REJECTED'} ${e.reason}${e.op ? ' ' + e.op : ''}`); },
   });
+  if (params.get('w')) { current.iframe.style.width = `${Number(params.get('w'))}px`; current.iframe.style.display = 'block'; current.iframe.style.margin = '0 auto'; }
   document.body.dataset.ready = '';
   document.body.dataset.dead = '';
 }

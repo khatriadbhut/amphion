@@ -10,25 +10,28 @@ import type { Express } from 'express';
 import type { DB } from '../db/index.js';
 import { config } from '../config.js';
 import { createApp } from './store.js';
+import { compileApp } from './compile.js';
 
 const ALL_TEAMS = ['implementation', 'intake-ops', 'customer-success', 'sales', 'compliance', 'engineering', 'founders'];
 
 const LAB_APPS = [
+  { title: 'Kit specimen', file: 'specimen.tsx', caps: { queries: ['flagged_referrals_today', 'customer_health', 'autonomy_rate_by_customer_week', 'faxes_received_today'] } },
   { title: 'Sealed frame demo', file: 'demo-app.js', caps: { collections: ['notes'], queries: ['customer_health'] } },
   { title: 'Attack lab', file: 'attack-app.js', caps: { collections: ['notes'], queries: ['customer_health'] } },
   { title: 'Navigator', file: 'navigator-app.js', caps: {} },
 ];
 
-export function ensureLabApps(db: DB): Record<string, string> {
+export async function ensureLabApps(db: DB): Promise<Record<string, string>> {
   const ids: Record<string, string> = {};
   for (const a of LAB_APPS) {
-    const code = fs.readFileSync(path.join(config.root, 'runtime', 'lab', a.file), 'utf8');
-    const existing = db.prepare(`SELECT a.id, v.bundle FROM apps a JOIN versions v ON v.id = a.draft_version_id WHERE a.title = ? AND a.owner_id = 'usr_nora'`).get(a.title) as { id: string; bundle: string } | undefined;
-    if (existing && existing.bundle === code) { ids[a.title] = existing.id; continue; }
+    const source = fs.readFileSync(path.join(config.root, 'runtime', 'lab', a.file), 'utf8');
+    const existing = db.prepare(`SELECT a.id, v.source FROM apps a JOIN versions v ON v.id = a.draft_version_id WHERE a.title = ? AND a.owner_id = 'usr_nora' AND a.archived = 0`).get(a.title) as { id: string; source: string } | undefined;
+    if (existing && existing.source === source) { ids[a.title] = existing.id; continue; }
+    const code = a.file.endsWith('.tsx') ? await compileApp(source) : source; // .tsx goes through the real compile step
     if (existing) db.prepare(`UPDATE apps SET archived = 1, title = title || ' (old)' WHERE id = ?`).run(existing.id);
     const { app } = createApp(db, {
       title: a.title, ownerId: 'usr_nora', access: { use: ALL_TEAMS, edit: ALL_TEAMS },
-      first: { kind: 'manual', summary: 'Hand-written lab app', spec: { capabilities: a.caps }, source: code, bundle: code, createdBy: 'usr_nora' },
+      first: { kind: 'manual', summary: 'Hand-written lab app', spec: { capabilities: a.caps }, source, bundle: code, createdBy: 'usr_nora' },
     });
     ids[a.title] = app.id;
   }
