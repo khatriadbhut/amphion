@@ -320,30 +320,24 @@ test('emptying a section keeps a dotted outline until a separate click outside, 
   await expect(f.locator('.k-arrange-sec.empty')).toBeVisible();
 });
 
-test('dock magnifies with transforms only, grows into its panel without covering the app, and hides tooltips while open',async({page})=>{
+test('island: top-centre tools grow into a panel over the app without moving it; one highlight lands on the tool; Esc closes',async({page})=>{
   await signIn(page);await build(page);
   await page.emulateMedia({ reducedMotion: 'no-preference' });
-  const shell=page.locator('#dockShell'), canvas=page.locator('#canvas'), appsBtn=page.locator('#dock button[data-panel="apps"]');
-  const beforeSize=await appsBtn.evaluate(e=>({w:(e as HTMLElement).offsetWidth,h:(e as HTMLElement).offsetHeight}));
-  const ab=(await appsBtn.boundingBox())!;
-  await page.mouse.move(ab.x+ab.width/2,ab.y+ab.height/2);
-  await page.waitForTimeout(220);
-  const magnified=await appsBtn.evaluate(e=>({w:(e as HTMLElement).offsetWidth,h:(e as HTMLElement).offsetHeight,tf:getComputedStyle(e).transform}));
-  expect(magnified.w).toBe(beforeSize.w);expect(magnified.h).toBe(beforeSize.h);       // zero layout shift under pointer
-  expect(magnified.tf).not.toBe('none');                                                // spring transform applied
-  // Click My apps: dock shell grows into the panel and the app slides right (zero overlap)
+  const island=page.locator('#island'), canvas=page.locator('#canvas'), appsBtn=page.locator('#dock button[data-panel="apps"]'), shape=page.locator('#islandShape');
+  const vp=page.viewportSize()!, iBox=(await island.boundingBox())!;
+  expect(Math.abs(iBox.x+iBox.width/2-vp.width/2)).toBeLessThan(4);                  // centred
+  expect(iBox.y).toBeLessThan(20);                                                    // in the top bar
+  const layoutOf=()=>canvas.evaluate(e=>({x:(e as HTMLElement).offsetLeft,w:(e as HTMLElement).offsetWidth}));  // layout, not the eased-back scale
+  const before=await layoutOf(), restClip=await shape.evaluate(e=>getComputedStyle(e).clipPath);
   await appsBtn.click();
-  await expect(shell).toHaveClass(/open/);
-  await page.waitForTimeout(340);
-  const sBox=(await shell.boundingBox())!, cBox=(await canvas.boundingBox())!;
-  expect(sBox.width).toBeGreaterThan(300);
-  expect(sBox.x+sBox.width).toBeLessThan(cBox.x);                                       // never covers the app
-  // Tooltips stay hidden while the panel is open
-  await appsBtn.hover();
-  expect(await appsBtn.locator('em').evaluate(e=>getComputedStyle(e).opacity)).toBe('0');
-  // Escape shrinks the dock back to its compact rail
+  await expect(page.locator('#sheet')).toHaveClass(/open/);
+  await page.waitForTimeout(1100);                                                    // let the Final spring settle
+  expect(await layoutOf()).toEqual(before);                                          // the app never moves (it only eases back, Final's 98.5%)
+  expect(await shape.evaluate(e=>getComputedStyle(e).clipPath)).not.toBe(restClip);  // the island grew
+  const ind=(await page.locator('.island-ind').boundingBox())!, ab=(await appsBtn.boundingBox())!;
+  expect(Math.abs(ind.x+ind.width/2-(ab.x+ab.width/2))).toBeLessThan(3);             // the highlight sits on the tool
   await page.keyboard.press('Escape');
-  await expect(shell).not.toHaveClass(/open/);
+  await expect(page.locator('#sheet')).not.toHaveClass(/open/);
 });
 
 test('full-screen preview (F / expand button, Esc returns), / focuses bar, and crowded ring Live jump + search',async({page})=>{
@@ -396,7 +390,7 @@ test('Code and Data open as a split view with draggable divider and bidirectiona
   // Open Code from the dock: split pane opens beside the live app, dock sheet stays closed
   await page.locator('#dock button[data-panel="code"]').click();
   await expect(page.locator('body')).toHaveClass(/split-open/);
-  await expect(page.locator('#dockShell')).not.toHaveClass(/open/);
+  await expect(page.locator('#sheet')).not.toHaveClass(/open/);
   await expect(page.locator('#splitPane')).toBeVisible();
   await expect(page.locator('#splitBody .code-line').first()).toBeVisible();
   await expect(page.locator('#splitPieces .piece-pill').first()).toBeVisible();
