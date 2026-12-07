@@ -125,7 +125,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }
 
 /* ---------- app shell ---------- */
-.k-app { max-width: 1960px; margin: 0 auto; padding: 14px 20px 36px; }
+.k-app { max-width: 2600px; margin: 0 auto; padding: 14px 20px 36px; }
 .k-apphead { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin: 4px 0 18px; flex-wrap: wrap; }
 .k-apptitle { font: 400 26px/32px var(--font); color: var(--ink); margin: 0; letter-spacing: -0.022em; }
 .k-appsub { margin: 4px 0 0; color: var(--muted); font-size: 13px; line-height: 19px; max-width: 62ch; }
