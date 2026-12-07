@@ -18,7 +18,7 @@ Each item: built by Claude, checked side by side against the decision/reference 
        click-two-corners and keyboard alternatives; generous snapping; size shown.
 7. [x] Sections (make, move, shrink/grow, collapse, empty-section rules), align / equal widths / distribute, spacing
        presets, Tidy up (preview + one-step undo), adding at the top with Undo, sticky bars, fill remaining height.
-8. [ ] Dock: a thin always-visible rail; smooth magnification (design-library dock-magnification-spring); small panels
+8. [x] Dock: a thin always-visible rail; smooth magnification (design-library dock-magnification-spring); small panels
        grow out of the dock as a compact column.
 9. [ ] Full-screen layout: the app nearly full screen (no frame margins), slim bar, Draft/Live chip, ring chip; `/`
        focuses the bar; `F` / expand icon = everything hidden to use the app as staff will, Esc returns.

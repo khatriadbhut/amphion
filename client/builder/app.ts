@@ -1,6 +1,7 @@
 import { mountSealedFrame, saveFile } from '../bridge/host.js';
 import { mountPendingPreview, type PendingPreview } from '../lab/pending.js';
 import { VersionRing } from './version-ring.js';
+import { VerticalDock } from './dock.js';
 import type { Layout } from '../../shared/layout/types.js';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -282,11 +283,27 @@ function showQuestions(job: Job) {
   placeFloating();
 }
 const titles: Record<string,string> = { apps: 'My apps', about: 'About this app', data: 'Data', code: 'Code', share: 'Share', connect: 'Connections', settings: 'Settings' };
-function closePanel() { S.panel = undefined; $('sheet').classList.remove('open'); $('sheet').inert = true; buttons($('dock'), 'button', b => b.classList.remove('on')); }
+const dock = $('dock');
+const verticalDock = new VerticalDock(dock, $('dockBg'));
+function closePanel() {
+  S.panel = undefined;
+  $('dockShell').classList.remove('open');
+  document.body.classList.remove('dock-open');
+  $('sheet').classList.remove('open');
+  $('sheet').inert = true;
+  verticalDock.setOpen(false);
+  buttons(dock, 'button', b => b.classList.remove('on'));
+}
 async function panel(name: string) {
   if (S.panel === name) { closePanel(); return; }
-  S.panel = name; $('sheetTitle').textContent = titles[name]; $('sheet').classList.add('open'); $('sheet').inert = false;
-  buttons($('dock'), 'button', b => b.classList.toggle('on', b.dataset.panel === name));
+  S.panel = name;
+  $('sheetTitle').textContent = titles[name];
+  $('dockShell').classList.add('open');
+  document.body.classList.add('dock-open');
+  $('sheet').classList.add('open');
+  $('sheet').inert = false;
+  verticalDock.setOpen(true);
+  buttons(dock, 'button', b => b.classList.toggle('on', b.dataset.panel === name));
   const box = $('sheetBody'), a = S.app;
   box.textContent = 'Loading…';
   if (name === 'apps') {
@@ -333,9 +350,6 @@ window.addEventListener('blur',()=>{setTimeout(()=>{if(document.activeElement===
 $('chatExpand').onclick=()=>{const on=document.body.classList.toggle('chat-expanded');$('chatExpand').textContent=on?'Less room':'More room';};
 $('histBtn').onclick=()=>{$('history').hidden=!$('history').hidden;renderMessages();if(!$('history').hidden)$('historyClose').focus();};
 $('historyClose').onclick=()=>{$('history').hidden=true;$('histBtn').focus();};
-const dock=$('dock');
-dock.addEventListener('mousemove', e=>{if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;buttons(dock,'button',b=>{const r=b.getBoundingClientRect(),d=Math.abs(e.clientY-r.top-r.height/2);b.style.setProperty('--s',(1+.62*Math.max(0,1-d/118)).toFixed(3));});});
-dock.addEventListener('mouseleave',()=>buttons(dock,'button',b=>b.style.setProperty('--s','1')));
 buttons(dock,'button',b=>{b.onclick=()=>action(()=>panel(b.dataset.panel!));});
 window.addEventListener('resize',placeBar);
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){closePanel();closeVersions();$('history').hidden=true;$('forcePublish').hidden=true;chat('collapsed');if(S.arranging){S.frame?.host.command('arrange');S.arranging=false;S.arrangement=undefined;S.arrangeState=undefined;renderArrangeTools();$('arrangeBtn').textContent='Arrange';$('arrangeBtn').setAttribute('aria-pressed','false');if(S.app)action(()=>openVersion(S.app!.draftVersionId));}input.focus();}});

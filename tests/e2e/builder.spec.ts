@@ -320,6 +320,32 @@ test('emptying a section keeps a dotted outline until a separate click outside, 
   await expect(f.locator('.k-arrange-sec.empty')).toBeVisible();
 });
 
+test('dock magnifies with transforms only, grows into its panel without covering the app, and hides tooltips while open',async({page})=>{
+  await signIn(page);await build(page);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  const shell=page.locator('#dockShell'), canvas=page.locator('#canvas'), appsBtn=page.locator('#dock button[data-panel="apps"]');
+  const beforeSize=await appsBtn.evaluate(e=>({w:(e as HTMLElement).offsetWidth,h:(e as HTMLElement).offsetHeight}));
+  const ab=(await appsBtn.boundingBox())!;
+  await page.mouse.move(ab.x+ab.width/2,ab.y+ab.height/2);
+  await page.waitForTimeout(220);
+  const magnified=await appsBtn.evaluate(e=>({w:(e as HTMLElement).offsetWidth,h:(e as HTMLElement).offsetHeight,tf:getComputedStyle(e).transform}));
+  expect(magnified.w).toBe(beforeSize.w);expect(magnified.h).toBe(beforeSize.h);       // zero layout shift under pointer
+  expect(magnified.tf).not.toBe('none');                                                // spring transform applied
+  // Click My apps: dock shell grows into the panel and the app slides right (zero overlap)
+  await appsBtn.click();
+  await expect(shell).toHaveClass(/open/);
+  await page.waitForTimeout(340);
+  const sBox=(await shell.boundingBox())!, cBox=(await canvas.boundingBox())!;
+  expect(sBox.width).toBeGreaterThan(300);
+  expect(sBox.x+sBox.width).toBeLessThan(cBox.x);                                       // never covers the app
+  // Tooltips stay hidden while the panel is open
+  await appsBtn.hover();
+  expect(await appsBtn.locator('em').evaluate(e=>getComputedStyle(e).opacity)).toBe('0');
+  // Escape shrinks the dock back to its compact rail
+  await page.keyboard.press('Escape');
+  await expect(shell).not.toHaveClass(/open/);
+});
+
 // Use saved, healthy fixture versions so the ring tests exercise the real frame API
 // without spending time building the same note a dozen times.
 async function seedVersions(page: Page, id: string, count: number) {

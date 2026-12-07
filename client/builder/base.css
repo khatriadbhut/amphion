@@ -45,26 +45,36 @@ svg{display:block}
 .toast button{border:0;border-radius:8px;padding:5px 10px;background:color-mix(in srgb,var(--bg) 16%,transparent);color:var(--bg);font-size:12.5px;white-space:nowrap}
 .toast.alert{background:var(--bad);color:#fff}.toast.alert button{background:#ffffff26;color:#fff}
 
-/* dock with magnification */
-.dock{position:fixed;left:20px;top:50%;transform:translateY(-50%);z-index:40;display:flex;flex-direction:column;align-items:center;gap:6px;padding:9px;
-  background:var(--dock-bg);border:1px solid var(--line);border-radius:var(--dock-r);box-shadow:var(--shadow)}
-.dock button{--s:1;position:relative;display:grid;place-items:center;width:calc(var(--icon) * var(--s));height:calc(var(--icon) * var(--s));
-  border:0;border-radius:calc(11px * var(--s));background:transparent;color:var(--muted);transition:width .14s var(--ease),height .14s var(--ease),background .15s,color .15s}
-.dock button svg{width:calc(19px * var(--s));height:calc(19px * var(--s));fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;transition:width .14s var(--ease),height .14s var(--ease)}
+/* dock + growing panel (one Obsidian surface; spring magnification via transforms only) */
+.dock-shell{position:fixed;left:20px;top:50%;transform:translateY(-50%);width:58px;height:348px;z-index:40;display:flex;align-items:stretch;
+  transition:width .28s cubic-bezier(.22,1,.36,1),height .28s cubic-bezier(.22,1,.36,1),top .28s cubic-bezier(.22,1,.36,1),transform .28s cubic-bezier(.22,1,.36,1)}
+.dock-shell.open{top:70px;transform:translateY(0);height:calc(100vh - 238px);width:356px}
+.dock-bg{position:absolute;inset:0;z-index:-1;background:var(--dock-bg,var(--panel));border:1px solid var(--line);border-radius:var(--dock-r);box-shadow:var(--shadow);pointer-events:none}
+.dock-shell.open .dock-bg{background:var(--panel)}
+.dock{position:relative;width:58px;flex:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:9px;
+  transition:border-color .2s}
+.dock-shell.open .dock{justify-content:flex-start;border-right:1px solid var(--line);padding-top:12px}
+.dock button{position:relative;display:grid;place-items:center;width:var(--icon);height:var(--icon);flex:none;
+  border:0;border-radius:10px;background:transparent;color:var(--muted);transform-origin:0% 50%;will-change:transform;
+  transition:background .15s,color .15s}
+.dock button svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
 .dock button:hover,.dock button.on{color:var(--ink);background:var(--panel-2)}
-.dock button em{position:absolute;left:calc(100% + 14px);top:50%;transform:translate(-4px,-50%);white-space:nowrap;font-style:normal;font-size:12px;
-  padding:5px 9px;border-radius:7px;background:var(--ink);color:var(--bg);opacity:0;pointer-events:none;transition:.15s}
-.dock button:hover em{opacity:1;transform:translate(0,-50%)}
+.dock-shell.open .dock button.on::before{content:"";position:absolute;left:-9px;top:9px;bottom:9px;width:2px;border-radius:0 2px 2px 0;background:var(--accent)}
+.dock button em{position:absolute;left:calc(100% + 10px);top:50%;transform-origin:left center;transform:translate(-4px,-50%) scale(calc(1 / var(--sc, 1)));white-space:nowrap;font-style:normal;font-size:11.5px;
+  padding:4px 8px;border-radius:6px;background:var(--ink);color:var(--bg);opacity:0;pointer-events:none;transition:opacity .14s}
+.dock button:hover em,.dock button:focus-visible em{opacity:1;transform:translate(0,-50%) scale(calc(1 / var(--sc, 1)))}
+body.dock-open .dock button em{opacity:0 !important;visibility:hidden}
 .dock .badge{position:absolute;top:3px;right:3px;min-width:15px;height:15px;border-radius:8px;background:var(--accent);color:var(--accent-ink);font-size:9.5px;font-weight:600;display:grid;place-items:center;padding:0 4px}
-.dock-gap{width:22px;height:1px;background:var(--line);margin:4px 0}
+.dock-gap{width:22px;height:1px;background:var(--line);margin:4px 0;flex:none}
 
-/* sheet */
-.sheet{position:fixed;left:96px;top:78px;width:360px;max-height:calc(100vh - 200px);overflow:auto;z-index:35;padding:18px 20px 20px;
-  background:var(--panel);border:1px solid var(--line);border-radius:var(--card-r);box-shadow:var(--shadow);
-  opacity:0;transform:translateX(-10px) scale(.985);transform-origin:left center;pointer-events:none;transition:opacity .2s,transform .3s var(--ease)}
-.sheet.open{opacity:1;transform:none;pointer-events:auto}
-.sheet-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
-.sheet h2{font-size:15px;font-weight:600;margin:0;letter-spacing:-.01em}
+/* panel grown out of the dock (never a separate floating card over the app) */
+.sheet{flex:1;min-width:0;width:0;max-height:0;overflow:hidden;opacity:0;pointer-events:none;
+  padding:0;display:flex;flex-direction:column;transition:opacity .18s var(--ease)}
+.sheet.open{width:298px;max-height:none;height:100%;padding:16px 18px 18px;opacity:1;pointer-events:auto;overflow:auto}
+.sheet-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;padding-bottom:10px;border-bottom:1px solid var(--line)}
+.sheet h2{font-size:13.5px;font-weight:500;margin:0;letter-spacing:-.01em;color:var(--ink)}
+.sheet-body{flex:1;min-height:0;overflow:auto}
+@media (prefers-reduced-motion: reduce){.dock-shell,.canvas,.sheet{transition:none !important}}
 .x{border:0;background:none;color:var(--muted);font-size:20px;line-height:1;padding:2px 6px;border-radius:6px}.x:hover{color:var(--ink);background:var(--panel-2)}
 .sheet h4{font-size:12px;font-weight:500;color:var(--muted);margin:16px 0 6px}
 .hint{color:var(--muted);font-size:12.5px;margin:0 0 12px}
@@ -111,7 +121,8 @@ select{border:1px solid var(--line);border-radius:8px;background:var(--panel-2);
 .mini-dirs{display:flex;gap:4px}.mini-dirs button{width:26px;height:26px;border-radius:7px;border:1px solid var(--line);background:none;font-size:12px}.mini-dirs button.on{background:var(--ink);color:var(--bg)}
 
 /* canvas */
-.canvas{position:fixed;left:104px;right:36px;top:70px;bottom:168px;z-index:5;transition:opacity .5s var(--ease),transform .6s var(--ease)}
+.canvas{position:fixed;left:104px;right:36px;top:70px;bottom:168px;z-index:5;transition:left .28s cubic-bezier(.22,1,.36,1),opacity .5s var(--ease),transform .6s var(--ease)}
+body.dock-open .canvas{left:392px}
 body[data-phase=empty] .canvas{opacity:0;transform:translateY(14px) scale(.985);pointer-events:none}
 .frame{position:relative;height:100%;display:flex;flex-direction:column;border-radius:var(--frame-r);border:1px solid var(--line);background:var(--panel);overflow:hidden;box-shadow:var(--shadow)}
 .frame-head{display:flex;align-items:center;gap:8px;height:42px;padding:0 12px 0 16px;border-bottom:1px solid var(--line);font-size:12.5px;color:var(--muted)}
