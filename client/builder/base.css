@@ -264,6 +264,23 @@ body[data-phase=empty] .histbtn{display:none}
 .history-body{flex:0 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;display:flex;flex-direction:column;gap:7px}
 .history-body .msg.you{margin-top:8px}
 .history-body .msg.you:first-child{margin-top:0}
+.tab-count{margin-left:4px;font:10.5px var(--mono);color:var(--muted)}
+.version-pane{flex:0 1 auto;min-height:0;display:flex;flex-direction:column;gap:8px;overflow:hidden}
+.version-search{width:100%;flex:none;padding:6px 10px;border-radius:8px;border:1px solid var(--line);background:var(--panel-2);color:var(--ink);font:12px/1.3 var(--mono);outline:none}
+.version-search:focus{border-color:var(--accent)}
+.version-search::placeholder{color:var(--muted)}
+.version-list{flex:0 1 auto;min-height:0;max-height:min(340px,42vh);overflow-y:auto;overflow-x:hidden;display:flex;flex-direction:column;gap:2px}
+.version-row{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:8px 10px;border:0;border-radius:9px;background:transparent;color:var(--ink);transition:background .14s}
+.version-row:hover,.version-row.on{background:var(--panel-2)}
+.version-row.on{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 40%,var(--line))}
+.vr-n{flex:none;display:inline-flex;align-items:center;gap:6px;min-width:44px;font:500 12px/1 var(--mono);color:var(--ink)}
+.vr-dot{width:6px;height:6px;border-radius:50%;background:var(--muted);flex:none;display:inline-block}
+.vr-dot.live{background:var(--ok)}.vr-dot.draft{background:var(--accent)}.vr-dot.bad{background:var(--bad)}
+.vr-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.vr-sum{font-size:13px;line-height:1.35;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vr-meta{font:11px/1.3 var(--mono);color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vr-tag{flex:none;font:500 10.5px/1 var(--mono);color:var(--muted)}
+.vr-tag.live{color:var(--ok)}.vr-tag.draft{color:var(--accent)}.vr-tag.bad{color:var(--bad)}
 
 /* hide scrollbars in builder scroll areas; soft edge mask only while scrollable */
 .sheet-body,.history-body,.split-body,.split-pieces,.data-scroll,.version-list,.ask,.send-confirmation,.send-confirmation .send-payload{scrollbar-width:none;-ms-overflow-style:none}
@@ -320,17 +337,14 @@ body[data-phase=working] .bar-glyph{animation:pulse 1.1s infinite}
 .send .budget{position:absolute;inset:0;width:100%;height:100%;fill:none;stroke:var(--accent);stroke-width:1.5;stroke-dasharray:100;stroke-linecap:round;opacity:0;pointer-events:none}
 .send.timing .budget{opacity:1}
 
-/* The owner's filleted rotary ring, scaled down until hovered or focused. */
-.ring{position:fixed;right:16px;bottom:10px;z-index:28;width:96px;height:96px}
-.ring-wheel{position:absolute;right:0;bottom:0;width:260px;height:260px;transform:scale(.34);transform-origin:bottom right;transition:transform .4s var(--ease);border-radius:50%;background:var(--bg)}
-.ring.open .ring-wheel{transform:scale(.68)} /* ~176 px open, in line with the owner's ring.html (R 66): was the full 260 px */
+/* Fluid rotary version ring: compact bottom-right wheel, gentle hover peek, press-and-hold circular loader. */
+.ring{position:fixed;right:14px;bottom:10px;z-index:28;width:96px;height:96px;--hold:0}
+.ring-wheel{position:absolute;right:0;bottom:0;width:240px;height:240px;transform-origin:bottom right;border-radius:50%;background:var(--bg);will-change:transform}
 #ringSvg{width:100%;height:100%;overflow:visible}
-.ring-name{position:absolute;bottom:calc(100% + 4px);left:0;width:100%;text-align:center;color:var(--muted);font:11px var(--mono);opacity:0;transition:opacity .2s}
-.ring.open .ring-name{opacity:1}
-.petal{fill:var(--seg);stroke:var(--line);stroke-width:1;filter:drop-shadow(0 3px 3px color-mix(in srgb,var(--bg) 60%,transparent))}
+.petal{fill:var(--seg);stroke:var(--line);stroke-width:1}
 #ringSvg g:not(.empty){cursor:pointer}
-#ringSvg .empty{pointer-events:none;opacity:.45}
-#ringSvg g.selected .petal{fill:color-mix(in srgb,var(--accent) 14%,var(--panel-2));stroke:var(--accent)}
+#ringSvg .empty{pointer-events:none;opacity:.42}
+#ringSvg g.selected .petal{fill:color-mix(in srgb,var(--accent) 16%,var(--panel-2));stroke:var(--accent)}
 #ringSvg g.hovered .petal,#ringSvg g:focus-visible .petal{fill:var(--panel-2);stroke:var(--accent);stroke-width:1.4}
 #ringSvg g:focus,#ringSvg g:focus-visible{outline:none}
 .ring-hub:focus:not(:focus-visible){outline:none}
@@ -339,37 +353,39 @@ body[data-phase=working] .bar-glyph{animation:pulse 1.1s infinite}
 #ringSvg g.selected .slice-number{fill:var(--accent)}
 #ringSvg g.crashed .slice-number{fill:var(--bad)}
 .slice-live{fill:var(--ok);pointer-events:none}.slice-draft{fill:var(--accent);pointer-events:none}
-.ring[data-loading=travelling] .petal{fill:color-mix(in srgb,var(--accent) calc(var(--heat) * 65%),var(--seg));stroke:color-mix(in srgb,var(--accent) calc(var(--heat) * 100%),var(--line))}
-.ring-hub{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:98px;height:98px;border-radius:50%;border:1px solid var(--line);background:var(--panel);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;box-shadow:var(--shadow)}
-.ring-hub>span{font:300 27px var(--mono);color:var(--ink)}
-.ring-hub small{font:10px var(--mono);color:var(--muted)}
-.ring-live-jump{position:absolute;left:50%;top:calc(50% + 40px);transform:translateX(-50%);display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;border:1px solid color-mix(in srgb,var(--ok) 45%,var(--line));background:var(--panel);color:var(--ok);font:500 13px/1 var(--mono);white-space:nowrap;box-shadow:var(--shadow);opacity:0;pointer-events:none;transition:opacity .18s,background .14s;z-index:4}
+.ring[data-loading=travelling] .petal,
+.ring[data-holding=true] .petal{fill:color-mix(in srgb,var(--accent) calc(var(--heat, 0) * 58%),var(--seg));stroke:color-mix(in srgb,var(--accent) calc(var(--heat, 0) * 95%),var(--line))}
+.ring-hub{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:92px;height:92px;border-radius:50%;border:1px solid var(--line);background:var(--panel);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;box-shadow:var(--shadow);user-select:none;-webkit-user-select:none;touch-action:none;will-change:transform}
+.ring-hub>span{font:300 26px/1 var(--mono);color:var(--ink)}
+.ring-hub small{font:10px/1 var(--mono);color:var(--muted)}
+.ring-hold-svg{position:absolute;inset:-4px;width:calc(100% + 8px);height:calc(100% + 8px);pointer-events:none;transform:rotate(-90deg);overflow:visible}
+.ring-hold-track{fill:none;stroke:var(--line);stroke-width:2.5;opacity:.35}
+.ring-hold-fill{fill:none;stroke:var(--accent);stroke-width:4;stroke-linecap:round;stroke-dasharray:100;stroke-dashoffset:100;opacity:0;transform-origin:50% 50%}
+.ring[data-holding=true] .ring-hold-track,.ring[data-loading=travelling] .ring-hold-track,.ring[data-loading=static] .ring-hold-track{opacity:.75}
+.ring-live-jump{position:absolute;left:50%;top:calc(50% + 38px);transform:translateX(-50%);display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;border:1px solid color-mix(in srgb,var(--ok) 45%,var(--line));background:var(--panel);color:var(--ok);font:500 13px/1 var(--mono);white-space:nowrap;box-shadow:var(--shadow);opacity:0;pointer-events:none;transition:opacity .18s,background .14s;z-index:4}
 .ring-live-jump i{width:7px;height:7px;border-radius:50%;background:var(--ok);display:inline-block}
 .ring.open .ring-live-jump:not([hidden]){opacity:1;pointer-events:auto}
 .ring-live-jump:hover{background:color-mix(in srgb,var(--ok) 14%,var(--panel))}
-.version-search{width:100%;margin-top:8px;padding:6px 9px;border-radius:7px;border:1px solid var(--line);background:var(--panel-2);color:var(--ink);font:11.5px/1.3 var(--mono);outline:none}
-.version-search:focus{border-color:var(--accent)}
-.version-search::placeholder{color:var(--muted)}
-.ring-card{position:absolute;right:0;bottom:190px;width:270px;padding:14px 16px;background:var(--panel);border:1px solid var(--line);border-radius:var(--card-r);box-shadow:var(--shadow);opacity:0;visibility:hidden;transform:translateY(6px);pointer-events:none;transition:opacity .2s,transform .25s var(--ease),visibility .2s}
-.ring.open .ring-card{opacity:1;visibility:visible;transform:none;pointer-events:auto}
-/* Fill the gap so moving from the wheel to its card doesn't close either. */
-/* the card sits ABOVE the ring, never across the chat bar (review: it covered Send); the strip below keeps hover alive */
-.ring-card::after{content:"";position:absolute;left:0;right:0;top:100%;height:30px}
-.ring.open .ring-name{visibility:hidden}
-.ring-card-head{display:flex;align-items:center;justify-content:space-between;gap:12px;color:var(--muted);font:11px var(--mono);margin-bottom:12px}
-#disc .tags{display:flex;gap:4px;min-height:16px}
+
+/* Compact inline version pill beside the ring (never covers the app) */
+.ring-pill{position:absolute;right:128px;bottom:4px;width:max-content;max-width:248px;min-width:168px;padding:6px 12px;border-radius:14px;background:var(--island-glass);border:1px solid var(--island-line);box-shadow:var(--shadow);opacity:0;visibility:hidden;transform:translate3d(10px,0,0);pointer-events:none;will-change:transform,opacity}
+.ring.open .ring-pill{pointer-events:auto}
+/* Invisible hover bridge between wheel and pill so moving to Restore never drops hover */
+.ring-pill::after{content:"";position:absolute;left:100%;top:-12px;bottom:-12px;width:24px}
+.rp-top{display:flex;align-items:center;gap:7px;min-width:0}
+.rp-ver{flex:none;display:inline-flex;align-items:center;gap:5px;font:500 11.5px/1 var(--mono);color:var(--ink)}
+.rp-tag{flex:none;font:10.5px/1 var(--mono);color:var(--muted)}
+.rp-tag.live{color:var(--ok)}.rp-tag.draft{color:var(--accent)}.rp-tag.bad{color:var(--bad)}
+.rp-sum{flex:1;min-width:0;font-size:12px;line-height:1.3;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rp-foot{display:flex;align-items:center;gap:8px;margin-top:3px;min-height:16px}
+.rp-hint{font:11px/1.2 var(--mono);color:var(--muted);white-space:nowrap}
+.rp-hint.holding{color:var(--accent)}
+.rp-ok{font:11px/1.2 var(--mono);color:var(--ok);white-space:nowrap}
+.rp-btn{border:1px solid var(--line);border-radius:6px;padding:3px 9px;background:var(--panel-2);color:var(--ink);font:500 11px/1.2 var(--font);transition:background .14s,border-color .14s}
+.rp-btn:hover{background:color-mix(in srgb,var(--ink) 10%,var(--panel-2));border-color:color-mix(in srgb,var(--ink) 28%,var(--line))}
+.publish-state{font:11.5px/1.2 var(--mono);color:var(--accent)}
+.publish-error{color:var(--bad);font:11.5px/1.3 var(--font);overflow-wrap:anywhere}
 .t{font-size:9.5px;font-weight:600;padding:1px 6px;border-radius:8px}.t.live{background:color-mix(in srgb,var(--ok) 18%,transparent);color:var(--ok)}.t.draft{background:color-mix(in srgb,var(--accent) 20%,transparent);color:var(--accent)}.t.bad{background:color-mix(in srgb,var(--bad) 18%,transparent);color:var(--bad)}
-.version-summary{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;margin:9px 0 5px}
-.ring-help{font-size:11px;color:var(--muted);margin:0 0 12px}
-#disc .act{border:1px solid var(--line);border-radius:7px;padding:6px 13px;background:var(--ink);color:var(--bg);font-size:12px}
-#disc .ok{font-size:12px;color:var(--ok)}
-.publish-state{font:12px var(--mono);color:var(--accent)}
-.publish-error{color:var(--bad);font-size:12px;overflow-wrap:anywhere}
-.ring-card details{border-top:1px solid var(--line);margin-top:14px;padding-top:10px}
-.ring-card summary{font-size:11px;color:var(--muted);cursor:pointer}
-.version-list{max-height:min(240px,35vh);overflow:auto;margin-top:8px}
-.version-row{display:block;text-align:left;width:100%;padding:9px;border:0;border-radius:8px;background:transparent;color:var(--ink)}
-.version-row.on,.version-row:hover{background:var(--panel-2)}.version-row>span:not(.t),.version-row small{display:block;margin-top:4px}.version-row small{font-size:10px;color:var(--muted);overflow-wrap:anywhere}
 button:disabled{cursor:default;opacity:.55}
 .checks{display:flex;flex-direction:column;gap:5px;font-size:10.5px;text-align:left;color:var(--muted)}
 .checks span::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;border:1.5px solid var(--muted);margin-right:6px;vertical-align:0}
@@ -412,7 +428,8 @@ textarea{font:inherit;color:var(--ink);background:var(--panel-2);border:1px soli
 .login{position:fixed;inset:0;background:var(--bg);z-index:100;display:grid;place-items:center}
 .login form{display:flex;flex-direction:column;gap:16px;width:min(340px,90vw)}.login h1{font-weight:500;font-size:22px}
 #sheetBody fieldset{border:1px solid var(--line);border-radius:8px;margin:14px 0;display:grid;grid-template-columns:1fr 1fr;gap:8px}#sheetBody fieldset label{font-size:12px;color:var(--muted)}#sheetBody fieldset input{width:100%;background:var(--panel-2);border:1px solid var(--line);padding:6px;border-radius:6px}
-@media(max-width:800px){:root{--bar-w:calc(100vw - 180px)}.top{padding:0 14px}.appline{gap:5px;padding-left:10px}.appstate{max-width:150px}.ring-card{width:240px}.canvas{right:16px}}
+@media(max-width:1180px){.ring-pill{right:0;bottom:126px}.ring-pill::after{left:0;right:0;top:100%;bottom:auto;width:auto;height:20px}}
+@media(max-width:800px){:root{--bar-w:calc(100vw - 180px)}.top{padding:0 14px}.appline{gap:5px;padding-left:10px}.appstate{max-width:150px}.ring-pill{max-width:220px}.canvas{right:16px}}
 @media(prefers-reduced-motion:reduce){.dock button:active{transform:none!important}*{scroll-behavior:auto!important}}
 
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
@@ -420,7 +437,7 @@ textarea{font:inherit;color:var(--ink);background:var(--panel-2);border:1px soli
 /* The rounded bar owns input focus; keep one clearly visible boundary. */
 #prompt:focus-visible{outline:none}
 .bar:focus-within{border-color:color-mix(in srgb,var(--accent) 60%,var(--line));box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 18%,transparent),var(--bar-shadow)}
-@media(max-width:600px){.ring.open .ring-wheel{transform:scale(.8)}.ring-card{right:0;bottom:220px;width:min(270px,calc(100vw - 32px))}.ring-card::after{left:0;right:0;top:100%;bottom:auto;width:auto;height:24px}.ring-name{display:none}}
+@media(max-width:600px){.ring-pill{right:0;bottom:124px;max-width:min(248px,calc(100vw - 32px))}}
 
 /* Connections use the same compact island surface. */
 .connections-panel section{margin:16px 0;border-top:1px solid var(--line);padding-top:12px}

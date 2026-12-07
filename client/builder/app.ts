@@ -45,7 +45,7 @@ interface ViewTransitionLike {
   finished: Promise<void>;
   skipTransition?: () => void;
 }
-const S: { app?: App; versions: Version[]; messages: Message[]; viewing?: string; frame?: ReturnType<typeof mountSealedFrame>; frameKey?: string; mountSeq: number; job?: string; busy: boolean; request: string; panel?: string; split?: 'code' | 'data'; splitSource?: string; splitMap?: SourcePieceMap; hotPiece?: string | null; jobState?: string; awaiting: boolean; ready: boolean; arranging?: boolean; arrangement?: Layout; arrangeState?: ArrangeState; focusPiece?: string; crashNotified?: string; publishing?: string; publishError?: string; theme: 'dark' | 'light' } = { versions: [], messages: [], busy: false, request: '', mountSeq: 0, awaiting: false, ready: false, theme: (() => { try { return localStorage.getItem('amphionTheme') === 'light' ? 'light' : 'dark'; } catch { return 'dark'; } })() };
+const S: { app?: App; versions: Version[]; messages: Message[]; viewing?: string; frame?: ReturnType<typeof mountSealedFrame>; frameKey?: string; mountSeq: number; job?: string; busy: boolean; request: string; panel?: string; split?: 'code' | 'data'; splitSource?: string; splitMap?: SourcePieceMap; hotPiece?: string | null; jobState?: string; awaiting: boolean; ready: boolean; arranging?: boolean; arrangement?: Layout; arrangeState?: ArrangeState; focusPiece?: string; crashNotified?: string; publishing?: string; publishError?: string; holdingPublish?: boolean; historyTab: 'chat' | 'versions'; theme: 'dark' | 'light' } = { versions: [], messages: [], busy: false, request: '', mountSeq: 0, awaiting: false, ready: false, historyTab: 'chat', theme: (() => { try { return localStorage.getItem('amphionTheme') === 'light' ? 'light' : 'dark'; } catch { return 'dark'; } })() };
 const SUN_ICON = '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/>';
 const MOON_ICON = '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>';
 const BAR_BOTTOM = 14;
@@ -120,7 +120,20 @@ function applyTheme(next: 'dark' | 'light', reloadFrame = true) {
 
 const bar = $('bar'), input = $<HTMLInputElement>('prompt'), status = $('status'), ring = $('ring'), preview = $('preview');
 const changed = $('changed'), changedNote = $('changedNote');
-const versionRing = new VersionRing(ring, $('ringSvg') as unknown as SVGSVGElement, id => action(() => openVersion(id)), id => { ++S.mountSeq; renderVersionCard(id); });
+const versionRing = new VersionRing({
+  root: ring,
+  dial: $('ringSvg') as unknown as SVGSVGElement,
+  onSelect: id => action(() => openVersion(id)),
+  onTarget: id => { ++S.mountSeq; S.publishError = undefined; renderVersionCard(id); },
+  onPublish: id => action(() => publishVersion(id)),
+  onHoldState: st => {
+    const active = st.active;
+    if (!!S.holdingPublish !== active) {
+      S.holdingPublish = active;
+      if (S.viewing) renderVersionCard(S.viewing);
+    }
+  },
+});
 
 let fullscreenReveal: FullscreenReveal;
 const historyPanel = new HistoryPanel({
@@ -377,33 +390,87 @@ function renderMessages() {
   historyPanel.syncContent();
   placeFloating();
 }
+function formatShortDate(iso: string) {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const day = d.getDate();
+  const mon = d.toLocaleString('en-GB', { month: 'short' });
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mm = String(d.getMinutes()).padStart(2, '0');
+  return `${day} ${mon}, ${hh}:${mm}`;
+}
+function setHistoryTab(tab: 'chat' | 'versions') {
+  S.historyTab = tab;
+  document.querySelectorAll<HTMLButtonElement>('[data-hist-tab]').forEach(b => {
+    b.setAttribute('aria-selected', String(b.dataset.histTab === tab));
+  });
+  $('historyBody').hidden = tab !== 'chat';
+  $('versionPane').hidden = tab !== 'versions';
+  if (tab === 'versions') {
+    renderVersionList(S.viewing ?? S.versions[0]?.id ?? '');
+    refreshScrollFade($('versionList'));
+  } else {
+    refreshScrollFade($('historyBody'));
+  }
+  historyPanel.syncContent();
+}
 function renderRing() {
   ring.hidden = !S.app?.canEdit || !S.versions.length;
   versionRing.update(S.versions, S.viewing ?? '', S.busy || !!S.arranging || !!S.publishing, !!S.publishing);
+  versionRing.setPinned(!!S.publishError);
   if (!ring.hidden) renderVersionCard(S.viewing ?? S.versions[0].id);
+  else renderVersionList('');
 }
 function renderVersionList(selectedId: string) {
   const blocked = S.busy || !!S.arranging || !!S.publishing;
-  const q = ($<HTMLInputElement>('versionSearch')?.value ?? '').trim().toLowerCase();
+  const tabCount = $('versionTabCount');
+  if (tabCount) tabCount.textContent = S.versions.length ? String(S.versions.length) : '';
+  const searchEl = $<HTMLInputElement>('versionSearch');
+  if (searchEl) searchEl.hidden = S.versions.length <= 5;
+  const q = (searchEl?.value ?? '').trim().toLowerCase();
   const shown = q
     ? S.versions.filter(x => `v${x.n} ${x.summary} ${x.prompt} ${x.who} ${x.kind} ${x.tags.join(' ')} ${x.health}`.toLowerCase().includes(q))
     : S.versions;
-  $('versionCount').textContent = q ? `${shown.length} of ${S.versions.length} versions` : `All ${S.versions.length} versions`;
-  $('versionList').innerHTML = shown.map(x => `<button class="version-row ${x.id === selectedId ? 'on' : ''}" data-v="${x.id}" aria-pressed="${x.id === selectedId}"><b>v${x.n}</b> ${x.tags.map(t=>`<span class="t ${t.toLowerCase()}">${t}</span>`).join('')}<span>${esc(x.summary)}</span><small>${esc(x.who)} · ${esc(new Date(x.when).toLocaleString())}${x.based_on ? ` (based on v${x.based_on})` : ''}${x.health === 'crashed' ? ' · Crashed' : ''}</small></button>`).join('') || '<p class="hint" style="margin:8px 4px">No matching versions.</p>';
-  buttons($('versionList'), '[data-v]', b => { b.disabled = blocked; b.onclick = () => versionRing.turn(b.dataset.v!); });
+  $('versionList').innerHTML = shown.map(x => {
+    const isLive = x.tags.includes('Live');
+    const isDraft = x.tags.includes('Draft');
+    const dot = x.health === 'crashed' ? 'bad' : isLive ? 'live' : isDraft ? 'draft' : '';
+    const statusLabel = x.health === 'crashed' ? 'Crashed' : isLive && isDraft ? 'Live' : isLive ? 'Live' : isDraft ? 'Draft' : '';
+    const meta = [x.who, formatShortDate(x.when), x.based_on ? `from v${x.based_on}` : ''].filter(Boolean).join(' · ');
+    return `<button type="button" class="version-row ${x.id === selectedId ? 'on' : ''}" data-v="${x.id}" aria-pressed="${x.id === selectedId}"><span class="vr-n"><i class="vr-dot ${dot}"></i>v${x.n}</span><span class="vr-main"><span class="vr-sum">${esc(x.summary)}</span><small class="vr-meta">${esc(meta)}</small></span>${statusLabel ? `<span class="vr-tag ${dot}">${statusLabel}</span>` : ''}</button>`;
+  }).join('') || '<p class="hint" style="margin:8px 4px">No matching versions.</p>';
+  buttons($('versionList'), '[data-v]', b => {
+    b.disabled = blocked;
+    b.onclick = () => { historyPanel.close(false); versionRing.open(); versionRing.turn(b.dataset.v!); };
+  });
   refreshScrollFade($('versionList'));
 }
 function renderVersionCard(id: string) {
   const v = S.versions.find(x => x.id === id); if (!v) return;
   $('knobNum').textContent = `v${v.n}`;
   $('ringCounter').textContent = `${String(v.n).padStart(2, '0')} / ${String(S.versions.length).padStart(2, '0')}`;
-  $('ringName').textContent = `Version ${v.n}`;
-  $('knob').setAttribute('aria-label', `Versions · v${v.n}. Use arrow keys to turn.`);
-  const blocked = S.busy || !!S.arranging || !!S.publishing;
   const isDraft = v.id === S.app?.draftVersionId;
-  $('disc').innerHTML = `<div class="tags">${v.tags.map(t => `<b class="t ${t.toLowerCase()}">${t}</b>`).join('')}${v.health === 'crashed' ? '<b class="t bad">Crashed</b>' : ''}</div><p class="version-summary" title="${esc(v.summary)}">${esc(v.summary)}</p><p class="ring-help" ${S.publishing ? 'hidden' : ''}>Scroll to turn · arrow keys work too</p>${S.publishing ? '<span class="publish-state" role="status">Publishing…</span>' : isDraft ? v.tags.includes('Live') ? '<span class="ok">The team sees this</span>' : '<button class="act" data-publish>Publish</button>' : '<button class="act" data-restore>Restore</button>'}<p id="publishError" class="publish-error" role="alert" ${S.publishError ? '' : 'hidden'}>${esc(S.publishError)}</p>`;
+  const isLive = v.tags.includes('Live');
+  const isCrashed = v.health === 'crashed';
+  $('knob').setAttribute('aria-label', isLive
+    ? `Version ${v.n}, live. Scroll or arrow keys to switch.`
+    : `Version ${v.n}${isDraft ? ', draft' : ''}. Scroll or arrow keys to switch. Hold to publish.`);
+  const blocked = S.busy || !!S.arranging || !!S.publishing;
+  const dot = isCrashed ? 'bad' : isLive ? 'live' : isDraft ? 'draft' : '';
+  const tagText = isCrashed ? 'Crashed' : isLive ? 'Live' : isDraft ? 'Draft' : formatShortDate(v.when);
+  const foot = S.publishing
+    ? '<span class="publish-state" role="status">Publishing…</span>'
+    : S.publishError
+      ? `<span id="publishError" class="publish-error" role="alert">${esc(S.publishError)}</span>`
+      : S.holdingPublish
+        ? '<span class="rp-hint holding">Keep holding…</span>'
+        : isLive
+          ? '<span class="rp-ok">Live for your team</span>'
+          : isDraft
+            ? '<span class="rp-hint">Hold ring to publish</span>'
+            : '<button type="button" class="rp-btn" data-restore>Restore</button><span class="rp-hint">Hold ring to publish</span>';
+  $('disc').innerHTML = `<div class="rp-top"><span class="rp-ver"><i class="vr-dot ${dot}"></i>v${v.n}</span><span class="rp-tag ${dot}">${esc(tagText)}</span><span class="rp-sum" title="${esc(v.summary)}">${esc(v.summary)}</span></div><div class="rp-foot">${foot}</div>`;
   buttons($('disc'), '[data-restore]', b => { b.disabled = blocked || id !== S.viewing; b.onclick = () => action(restore); });
-  buttons($('disc'), '[data-publish]', b => { b.disabled = blocked || id !== S.viewing; b.onclick = () => action(() => publishVersion(v.id)); });
   // Crowded ring (L12915): if the Live version is outside the 12 visible slices, show a one-click "Live vN" jump mark on the hub's edge.
   const live = S.versions.find(x => x.id === S.app?.publishedVersionId);
   const liveJump = $<HTMLButtonElement>('ringLiveJump');
@@ -493,7 +560,7 @@ async function finishJob(job: Job) {
       const line = job.result?.answer ?? job.result?.decline?.reason ?? (job.result?.dismissed ? 'Question dismissed. Tell me what to change next.' : 'Tell me what to change next.');
       if (!job.result?.answer || !S.app) S.messages.push({ role: 'person', text: job.request }, { role: 'amphion', text: line });
       renderMessages();
-      if (job.result?.answer || job.result?.decline?.reason) historyPanel.open(false);
+      if (job.result?.answer || job.result?.decline?.reason) { setHistoryTab('chat'); historyPanel.open(false); }
       phase(S.app ? 'ready' : 'empty');
     }
   } else {
@@ -501,7 +568,7 @@ async function finishJob(job: Job) {
     if (S.app) { await refresh(); await openVersion(S.app.draftVersionId); } else closeFrame();
     const line = job.error?.replace(/\s*\[.*$/s, '') ?? 'The build was cancelled. Your request is kept.';
     if (!S.messages.some(m => m.role === 'person' && m.job_id === job.jobId)) S.messages.push({ role: 'person', text: job.request, job_id: job.jobId });
-    S.messages.push({ role: 'amphion', text: line }); renderMessages(); historyPanel.open(false);
+    S.messages.push({ role: 'amphion', text: line }); renderMessages(); setHistoryTab('chat'); historyPanel.open(false);
     bar.classList.add('failed', 'has-status');
     status.innerHTML = `<span class="failure-text" title="${esc(line)}">${esc(line)}</span><button type="button" data-retry>Try again</button><button type="button" data-adjust>Adjust</button>`;
     buttons(status, '[data-retry]', b => { b.onclick = () => action(async () => { bar.classList.remove('failed'); historyPanel.close(false); S.busy = true; const reply = await api(`/api/jobs/${job.jobId}/retry`, 'POST', {}); await followJob(reply.jobId); }); });
@@ -1005,9 +1072,8 @@ buttons($('splitPane'), '.split-tabs button', b => {
     else if (e.key === 'ArrowRight') { e.preventDefault(); pane.style.setProperty('--split-w', `${clampWidth(cur - step)}px`); }
   });
 })();
-// Hover and keyboard focus open the ring. The hub never toggles it on click.
-function closeVersions() { versionRing.close(); fullscreenReveal.recheck('ring'); }
-$('ringClose').onclick = () => { closeVersions(); input.focus(); };
+// Hover and keyboard focus peek the ring; pressing and holding the hub publishes.
+function closeVersions() { S.publishError = undefined; versionRing.close(); fullscreenReveal.recheck('ring'); }
 document.addEventListener('pointerdown', e => {
   const target = e.target as Node;
   if (ring.classList.contains('open') && !ring.contains(target)) closeVersions();
@@ -1018,8 +1084,11 @@ window.addEventListener('blur', () => {
     if (document.activeElement === S.frame?.iframe) historyPanel.close(false);
   }, 0);
 });
-$('histBtn').onclick = () => { renderMessages(); historyPanel.toggle(true); };
+$('histBtn').onclick = () => { renderMessages(); renderVersionList(S.viewing ?? S.versions[0]?.id ?? ''); historyPanel.toggle(true); };
 $('historyClose').onclick = () => historyPanel.close(true);
+buttons($('history'), '[data-hist-tab]', b => {
+  b.onclick = () => setHistoryTab(b.dataset.histTab === 'versions' ? 'versions' : 'chat');
+});
 buttons(dock, 'button', b => { b.onclick = () => action(() => panel(b.dataset.panel!)); });
 window.addEventListener('resize', placeBar);
 $('versionSearch').addEventListener('input', () => renderVersionList(S.viewing ?? S.versions[0]?.id ?? ''));

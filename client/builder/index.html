@@ -79,12 +79,22 @@
   </div>
 </main>
 
-<div class="history" id="history" role="dialog" aria-label="Conversation history" hidden>
+<div class="history" id="history" role="dialog" aria-label="Conversation and versions" hidden>
   <div class="history-shape" id="historyShape" aria-hidden="true"></div>
   <div class="history-ring" id="historyRing" aria-hidden="true"></div>
   <div class="history-inner" id="historyInner">
-    <div class="sheet-head"><h2>Conversation</h2><button type="button" class="x" id="historyClose" aria-label="Close">×</button></div>
+    <div class="sheet-head">
+      <div class="split-tabs" role="tablist" aria-label="History view">
+        <button type="button" role="tab" data-hist-tab="chat" aria-selected="true">Conversation</button>
+        <button type="button" role="tab" data-hist-tab="versions" aria-selected="false">Versions <span class="tab-count" id="versionTabCount"></span></button>
+      </div>
+      <button type="button" class="x" id="historyClose" aria-label="Close">×</button>
+    </div>
     <div class="history-body" id="historyBody"></div>
+    <div class="version-pane" id="versionPane" hidden>
+      <input id="versionSearch" class="version-search" type="search" placeholder="Search versions…" aria-label="Search versions" hidden>
+      <div id="versionList" class="version-list"></div>
+    </div>
   </div>
 </div>
 <div class="ask" id="ask" hidden></div>
@@ -103,17 +113,21 @@
 
 <div class="hintline" id="hintline">Enter to start · you can change anything afterwards</div>
 
-<div class="ring" id="ring" hidden data-settled="true" data-loading="idle">
-  <div class="ring-wheel">
-    <span id="ringName" class="ring-name"></span>
-    <svg id="ringSvg" viewBox="0 0 260 260" role="group" aria-label="Version slices"></svg>
-    <button class="ring-hub" id="knob" aria-label="Versions" aria-expanded="false" aria-controls="dial"><span id="knobNum"></span><small id="ringCounter"></small></button>
-    <button type="button" class="ring-live-jump" id="ringLiveJump" hidden></button>
-  </div>
-  <div class="ring-card" id="dial" inert role="group" aria-label="Version history">
-    <div class="ring-card-head"><span>Version history</span><button id="ringClose" class="x" aria-label="Close versions">×</button></div>
+<div class="ring" id="ring" hidden data-settled="true" data-loading="idle" data-holding="false">
+  <div class="ring-pill" id="dial" inert role="group" aria-label="Selected version">
     <div id="disc"></div>
-    <details id="versionMore"><summary id="versionCount">All versions</summary><input id="versionSearch" class="version-search" type="search" placeholder="Search what changed…" aria-label="Search versions"><div id="versionList" class="version-list"></div></details>
+  </div>
+  <div class="ring-wheel">
+    <svg id="ringSvg" viewBox="0 0 240 240" role="group" aria-label="Version slices"></svg>
+    <button type="button" class="ring-hub" id="knob" aria-label="Versions" aria-expanded="false" aria-controls="dial">
+      <svg class="ring-hold-svg" viewBox="0 0 100 100" aria-hidden="true">
+        <circle class="ring-hold-track" cx="50" cy="50" r="47" pathLength="100"/>
+        <circle class="ring-hold-fill" id="ringHoldArc" cx="50" cy="50" r="47" pathLength="100"/>
+      </svg>
+      <span id="knobNum"></span>
+      <small id="ringCounter"></small>
+    </button>
+    <button type="button" class="ring-live-jump" id="ringLiveJump" hidden></button>
   </div>
 </div>
 

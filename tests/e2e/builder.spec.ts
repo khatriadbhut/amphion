@@ -43,15 +43,25 @@ test('empty screen builds a saved version only after a real sealed preview repor
   await page.screenshot({ path: 'test-results/builder-v1.png' });
 });
 
+async function holdToPublish(page: Page, holdMs = 820) {
+  const knob = page.locator('#knob');
+  await knob.hover();
+  const box = (await knob.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(holdMs);
+  await page.mouse.up();
+}
+
 test('change creates v2; restore moves only Draft; the next edit records based on v1', async ({ page }) => {
   await signIn(page); const id = await build(page);
-  await page.locator('#knob').hover(); await page.getByRole('button', { name: 'Publish', exact: true }).click();
+  await holdToPublish(page);
   await expect(page.locator('#appState')).toContainText('Live v1');
-  await page.locator('#ringClose').click();
+  await page.locator('#appTitle').hover();
   await page.locator('#prompt').fill('Update the note'); await page.locator('#send').click();
   await expect(page.locator('#knobNum')).toHaveText('v2');
   await expect(page.locator('#changedNote')).toContainText('v2');
-  await page.locator('#knob').hover(); await page.getByRole('button', { name: 'Publish', exact: true }).click();
+  await holdToPublish(page);
   await expect(page.locator('#appState')).toContainText('Live v2');
   await page.locator('#ringSvg [data-version="1"]').click();
   await expect(page.locator('#appState')).toContainText('read only');
@@ -60,7 +70,7 @@ test('change creates v2; restore moves only Draft; the next edit records based o
   await expect(page.locator('#toast')).toHaveText('Restored v1 to your draft. The team still sees v2.');
   const a = await app(page, id); const vs = await versions(page,id);
   expect(vs).toHaveLength(2); expect(a.draftVersionId).toBe(vs[1].id); expect(a.publishedVersionId).toBe(vs[0].id);
-  await page.locator('#ringClose').click();
+  await page.locator('#appTitle').hover();
   await page.locator('#prompt').fill('Another update'); await page.locator('#send').click();
   await expect(page.locator('#knobNum')).toHaveText('v3');
   expect((await versions(page,id))[0].based_on).toBe(1);
@@ -72,8 +82,8 @@ test('change creates v2; restore moves only Draft; the next edit records based o
 test('crashed draft is blocked until the force-publish confirmation, and force is logged', async ({ page }) => {
   await signIn(page); const id = await build(page);
   const a=await app(page,id),d=db(); d.prepare("UPDATE versions SET health = 'crashed' WHERE id = ?").run(a.draftVersionId);d.close();
-  await page.reload(); await page.locator('#knob').hover();
-  await page.getByRole('button',{name:'Publish',exact:true}).click();
+  await page.reload();
+  await holdToPublish(page);
   await expect(page.getByRole('dialog',{name:'Confirm force publish'})).toBeVisible();
   expect((await app(page,id)).publishedVersionId).toBeNull();
   await page.getByRole('button',{name:'Publish anyway',exact:true}).click();
@@ -362,12 +372,15 @@ test('full-screen preview (F / expand button, Esc returns), / focuses bar, and c
   const jump=page.locator('#ringLiveJump');
   await expect(jump).toBeVisible();
   await expect(jump).toContainText('Live v2');
-  // Search filters the "All 18 versions" list
-  await page.locator('#versionCount').click();
+  // Search filters the Versions tab inside the merged Conversation view
+  await page.getByRole('button', { name: 'Conversation history', exact: true }).click();
+  await page.locator('[data-hist-tab="versions"]').click();
   await page.locator('#versionSearch').fill('Saved note 14');
   await expect(page.locator('#versionList .version-row')).toHaveCount(1);
   await expect(page.locator('#versionList .version-row').first()).toContainText('v14');
   await page.locator('#versionSearch').fill('');
+  await page.keyboard.press('Escape');
+  await page.locator('#knob').hover();
   await jump.click();
   await expect(page.locator('#knobNum')).toHaveText('v2');
   await expect(jump).toBeHidden();
@@ -474,12 +487,18 @@ async function seedVersions(page: Page, id: string, count: number) {
   await expect(page.locator('#preview iframe')).toHaveAttribute('title', `App preview v${count}`);
 }
 
-test('ring opens on hover, closes across the card boundary, and supports keyboard focus', async ({ page }) => {
+test('ring peeks gently on hover without covering the app, closes on exit, and supports keyboard focus', async ({ page }) => {
   await signIn(page); await build(page);
   await expect(page.locator('#ring')).not.toHaveClass(/open/);
+  const restW = (await page.locator('.ring-wheel').boundingBox())!.width;
   await page.locator('#knob').hover();
   await expect(page.locator('#ring')).toHaveClass(/open/);
   await expect(page.locator('#dial')).toBeVisible();
+  await page.waitForTimeout(450);
+  const peekW = (await page.locator('.ring-wheel').boundingBox())!.width;
+  // Gentle hover peek (~120 px), never maximises to the old 176 px wheel
+  expect(peekW).toBeGreaterThan(restW + 10);
+  expect(peekW).toBeLessThan(135);
   await page.locator('#disc').hover();
   await expect(page.locator('#ring')).toHaveClass(/open/);
   await page.locator('#appTitle').hover();
@@ -539,15 +558,18 @@ test('click turns to a slice, and older versions remain reachable through the 12
 });
 
 for (const reducedMotion of ['reduce', 'no-preference'] as const) {
-  test(`publishing shows ${reducedMotion === 'reduce' ? 'a static state' : 'a travelling loader'} then moves Live`, async ({ page }) => {
+  test(`press-and-hold publishes with ${reducedMotion === 'reduce' ? 'a static state' : 'a travelling loader'} then moves Live`, async ({ page }) => {
     await signIn(page); const id = await build(page); await seedVersions(page, id, 3);
     await page.emulateMedia({ reducedMotion });
+    // Quick tap must NOT publish
+    await holdToPublish(page, 180);
+    await page.waitForTimeout(150);
+    expect((await app(page, id)).publishedVersionId).toBeNull();
     // Keep the actual POST pending long enough to inspect the loader, then send it.
     let release!: () => void;
     const pending = new Promise<void>(resolve => { release = resolve; });
     await page.route(`**/api/apps/${id}/publish`, async route => { await pending; await route.continue(); });
-    await page.locator('#knob').hover();
-    await page.getByRole('button', { name: 'Publish', exact: true }).click();
+    await holdToPublish(page, 820);
     await expect(page.locator('#ring')).toHaveAttribute('aria-busy', 'true');
     await expect(page.locator('#ring')).toHaveAttribute('data-loading', reducedMotion === 'reduce' ? 'static' : 'travelling');
     await expect(page.locator('.publish-state')).toHaveText('Publishing…');
@@ -567,16 +589,14 @@ for (const reducedMotion of ['reduce', 'no-preference'] as const) {
   });
 }
 
-test('a failed publish stops the loader and keeps the reason in the card', async ({ page }) => {
+test('a failed publish stops the loader and keeps the reason in the inline pill', async ({ page }) => {
   await signIn(page); const id = await build(page);
   await page.route(`**/api/apps/${id}/publish`, route => route.fulfill({ status: 500, json: { error: 'Publishing failed. Try again.' } }));
-  await page.locator('#knob').hover();
-  await page.getByRole('button', { name: 'Publish', exact: true }).click();
+  await holdToPublish(page, 820);
   await expect(page.locator('#publishError')).toHaveText('Publishing failed. Try again.');
   await expect(page.locator('#ring')).toHaveAttribute('data-loading', 'idle');
   await expect(page.locator('#ring')).toHaveAttribute('aria-busy', 'false');
   expect((await app(page, id)).publishedVersionId).toBeNull();
-  await expect(page.getByRole('button', { name: 'Publish', exact: true })).toBeEnabled();
 });
 
 test('the bar owns keyboard input focus without an inner focus rectangle', async ({ page }) => {

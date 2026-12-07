@@ -32,8 +32,6 @@
 :root:not([data-theme="light"]) .warn,
 :root:not([data-theme="light"]) .toast,
 :root:not([data-theme="light"]) .appline,
-:root:not([data-theme="light"]) .ring-card,
-:root:not([data-theme="light"]) .ring-hub,
 :root:not([data-theme="light"]) .ring-live-jump,
 :root:not([data-theme="light"]) .confirm{
   backdrop-filter:blur(26px) saturate(150%);
@@ -42,8 +40,8 @@
 :root:not([data-theme="light"]) .frame{background:#141517bf}
 :root:not([data-theme="light"]) .split-pane{background:#151619f5}
 :root:not([data-theme="light"]) .changed{background:#191a1dd4;border-color:#ffffff1a}
-:root:not([data-theme="light"]) .ring-wheel{background:radial-gradient(circle at 30% 24%,#ffffff12,transparent 60%),#141517cc;box-shadow:var(--shadow)}
-:root:not([data-theme="light"]) .ring-hub{background:radial-gradient(circle at 32% 24%,#ffffff20,transparent 58%),#1b1c1fe6;border-color:#ffffff22}
+:root:not([data-theme="light"]) .ring-wheel{background:radial-gradient(circle at 30% 24%,#ffffff12,transparent 60%),#141517f0;box-shadow:var(--shadow)}
+:root:not([data-theme="light"]) .ring-hub{background:radial-gradient(circle at 32% 24%,#ffffff1a,transparent 58%),#1b1c1ff7;border-color:#ffffff22}
 
 :root:not([data-theme="light"]) .mark-tile{background:linear-gradient(145deg,#f3d4ad,#c98444);color:#2a1a08;border-radius:12px;border:1.5px solid transparent}
 :root:not([data-theme="light"]) .appline,
@@ -61,12 +59,10 @@
 :root:not([data-theme="light"]) .send .budget rect{rx:16.75px}
 :root:not([data-theme="light"]) .toast{background:#f3f1ec;color:#141414}
 :root:not([data-theme="light"]) .primary,
-:root:not([data-theme="light"]) .opt.on,
-:root:not([data-theme="light"]) #disc .act{background:#f3f1ec;color:#141414;border-color:#f3f1ec}
+:root:not([data-theme="light"]) .opt.on{background:#f3f1ec;color:#141414;border-color:#f3f1ec}
 :root:not([data-theme="light"]) .dock button em{background:#f3f1ec;color:#141414}
 :root:not([data-theme="light"]) .tabs button.on{background:#ffffff1a}
 :root:not([data-theme="light"]) #arrangeBtn[aria-pressed=true]{background:#f3f1ec;color:#141414;border-color:#f3f1ec}
-:root:not([data-theme="light"]) #ringSvg g.selected .petal{filter:drop-shadow(0 0 8px #f0b06a66)}
 :root:not([data-theme="light"]) .tog[aria-checked=true]{background:#f0b06a}
 
 
@@ -105,8 +101,9 @@
 
 :root[data-theme="light"] .bar,
 :root[data-theme="light"] .ask,
-:root[data-theme="light"] .ring-card,
+:root[data-theme="light"] .ring-pill,
 :root[data-theme="light"] .split-pane{border-color:#13202b30}
+:root[data-theme="light"] .ring-pill{border-radius:6px}
 :root[data-theme="light"] .changed{border-radius:4px;background:#fbfcfc;border-color:#13202b30}
 :root[data-theme="light"] .frame{border-color:#13202b48}
 :root:not([data-theme="light"]) .appline{border-radius:14px}
@@ -123,8 +120,7 @@
 
 :root[data-theme="light"] .dock button em{background:#13202b;color:#fbfcfc;border-radius:4px}
 :root[data-theme="light"] .primary,
-:root[data-theme="light"] .opt.on,
-:root[data-theme="light"] #disc .act{background:#2550c8;color:#ffffff;border-color:#2550c8}
+:root[data-theme="light"] .opt.on{background:#2550c8;color:#ffffff;border-color:#2550c8}
 :root[data-theme="light"] .opt{border-radius:4px}
 :root[data-theme="light"] .tabs,
 :root[data-theme="light"] .tabs button,
@@ -185,7 +181,7 @@ html.theme-morphing .top-icon,
 html.theme-morphing .avatar,
 html.theme-morphing .ring-wheel,
 html.theme-morphing .ring-hub,
-html.theme-morphing .ring-card,
+html.theme-morphing .ring-pill,
 html.theme-morphing .ask,
 html.theme-morphing .warn,
 html.theme-morphing .chip,
