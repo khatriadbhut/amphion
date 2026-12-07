@@ -79,6 +79,9 @@ const FLOW = {
             slide: { stiffness: 420, damping: 28 }, stretch: 0.35, squash: 0.06, stagger: 30, rise: 10, blur: 0, press: true, appScale: 1, pop: false },
   allout: { open: { w: { stiffness: 300, damping: 20 }, h: { stiffness: 170, damping: 17 } }, close: { w: { stiffness: 260, damping: 24 }, h: { stiffness: 340, damping: 28 } },
             slide: { stiffness: 360, damping: 20 }, stretch: 0.7, squash: 0.14, stagger: 38, rise: 14, blur: 6, press: true, appScale: 0.985, pop: true },
+  // FINAL (owner, 7 Dec): all out's reveal with medium's springiness
+  final:  { open: { w: { stiffness: 300, damping: 25 }, h: { stiffness: 180, damping: 20 } }, close: { w: { stiffness: 280, damping: 27 }, h: { stiffness: 340, damping: 30 } },
+            slide: { stiffness: 400, damping: 27 }, stretch: 0.5, squash: 0.1, stagger: 38, rise: 14, blur: 6, press: true, appScale: 0.985, pop: true, popSpring: { stiffness: 600, damping: 22 } },
 };
 const params = new URLSearchParams(location.search);
 const LEVEL = FLOW[params.get('flow')] ? params.get('flow') : 'subtle', F = FLOW[LEVEL];
@@ -141,7 +144,7 @@ function bringIn(delay) {
 }
 function popIcon(k) {
   const svg = k && tools.querySelector(`button[data-k="${k}"] svg`); if (!svg || !F.pop) return;
-  const sp = spring({ stiffness: 600, damping: 14 });
+  const sp = spring(F.popSpring || { stiffness: 600, damping: 14 });
   svg.animate([{ transform: 'scale(.8)' }, { transform: 'scale(1)' }], { duration: sp.duration, easing: sp.easing });
 }
 function setOpen(k) {
