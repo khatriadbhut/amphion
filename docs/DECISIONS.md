@@ -1059,3 +1059,23 @@ Every decision made while building, with who and why. Astra findings are checked
 - **Island fluidity: three levels for the owner to choose (7 Dec: "add more fluidity, give me subtle, medium and all out").** `docs/prototypes/island/flow.html?flow=subtle|medium|allout`, synced 3-up in `compare-flow.html`. Each axis now has its own spring (width can lead, height follow), baked once into clip-path keyframes; the glass layer has a 34 px hidden margin so overshoot is visible. **Subtle:** open 0.59 s (damping 0.86 on both axes), rows arrive in turn (22 ms apart, 6 px rise), plain gliding highlight. **Medium:** width 0.65 s / height 0.57 s (0.71/0.74), highlight stretches with speed (×1.35 at mid-glide) and squashes slightly, buttons press in, rows 30 ms / 10 px. **All out:** width leads (0.73 s, 0.58), height follows (0.80 s, 0.65), so it pours open; elastic highlight ×1.7; rows rise out of a 6 px blur (38 ms apart); the active icon pops; the app behind eases back to 98.5% like an iOS sheet. Measured (12 morphs, CPU ×4): 0 frames over 25 ms at every level; layout/style/paint/raster ms: subtle 5/50/19/74, medium 5/54/23/79, all out 6/66/41/122; interrupted morphs never jump (biggest step interrupted ≤ calm at every level). Fixed: a cancelled fade during fast switching threw an uncaught AbortError (also in `index.html`).
 - **Island "Final" level (owner, 7 Dec: "all out looks the best but could be a bit less springy; medium has ample springiness while the reveal is much better on all out").** Keeps all out's reveal (width leads and height follows, rows rise out of a 6 px blur 38 ms apart, press, icon pop, app eases back to 98.5%) with medium's spring: open width 300/25 (damping 0.72, 0.59 s), height 180/20 (0.75, 0.63 s), width overshoot 4.9 px; highlight 400/27 (0.68, 0.52 s), stretch ×1.47; calmer icon pop (600/22). Measured (12 morphs, CPU ×4): 0 of 743 frames over 25 ms; layout/style/paint/raster 13/123/48/158 ms; interrupted biggest step 34 px vs 47 px calm (no jumps); no errors. `flow.html?flow=final`; `compare-final.html` shows Medium | Final | All out.
 - **DECIDED (owner, 7 Dec): the dock becomes the island, with the "Final" motion** (`docs/prototypes/island/flow.html?flow=final`): top-centre smoked-glass pill with the seven tools visible at rest; a tool grows the island into its panel over a dimmed app (config panels don't need the app beside them); Code and Data keep the side-by-side split; one gliding highlight. Next: decide what each panel holds, then mockups, then build.
+- **Owner's review of the builder with the island (8 Dec), captured verbatim in substance; proposals and mockups follow, nothing built yet:**
+  1. The caption under the app (last request + "v2 · Added …") doesn't look clean: should it be shown at all?
+  2. The chat window opens less smoothly than the island.
+  3. "More room / less room" on the chat makes no sense (the chat stays the same size).
+  4. The chat and the history button show the same thing.
+  5. Dragging big pieces in Arrange doesn't auto-scroll.
+  6. Pieces are too big: zoom the working area out so the app reads as small, tight bento grids and stays workable.
+  7. Closing Code/Data doesn't animate fluidly like the island.
+  8. Scrollbars look bad in this UI: a better indicator (not a horizontal bar) or none where unnecessary.
+  9. Connections has too many parts (per-app "Save limit" rows): what are they for?
+  10. Settings: too much text; layout can be better.
+  11. Generated apps are too big: more bento and space-saving, but not congested.
+  12. The space on both sides of the app is unused, without stretching pieces (bad on a real screen): how to manage it?
+  13. The ring's animations are choppy.
+  14. The version card above the ring is bad and too much. Clicking the ring should publish the selected version; the ring shouldn't maximise on hover; scrolling selects, and it comes out on hover.
+  15. The expanded version list: odd info, clashing layout, not in the app's style.
+  16. "harmony. builder" and "Looking at v2 · read-only": generic text and logo; make it minimal while conveying the same.
+  17. Full screen: the chat bar, the island and the ring should still pop out on demand, like the macOS dock.
+  18. Switching dark/light needs a fluid transition through every component, colour and the background.
+  19. Too little space between the island and the frame; too much between the frame and the chat bar.
