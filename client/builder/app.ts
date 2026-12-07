@@ -2,7 +2,10 @@ import { renderConnections, updateConnectionsBadge } from './connections.js';
 import { mountSealedFrame, saveFile } from '../bridge/host.js';
 import { mountPendingPreview, type PendingPreview } from '../lab/pending.js';
 import { VersionRing } from './version-ring.js';
-import { IslandDock } from './island.js';
+import { FINAL_FLOW, IslandDock, isReducedMotion, spring } from './island.js';
+import { HistoryPanel } from './history-panel.js';
+import { FullscreenReveal } from './fullscreen-reveal.js';
+import { attachScrollFade, refreshScrollFade } from './scroll-fade.js';
 import { mapSourcePieces, type SourcePieceMap } from './code-map.js';
 import type { Layout } from '../../shared/layout/types.js';
 import { mountSharing } from './sharing.js';
@@ -38,9 +41,15 @@ interface ArrangeState {
   promptSection?: { ids: string[]; extra: { id: string; title: string }[] } | null;
   emptyRemoved?: boolean;
 }
+interface ViewTransitionLike {
+  finished: Promise<void>;
+  skipTransition?: () => void;
+}
 const S: { app?: App; versions: Version[]; messages: Message[]; viewing?: string; frame?: ReturnType<typeof mountSealedFrame>; frameKey?: string; mountSeq: number; job?: string; busy: boolean; request: string; panel?: string; split?: 'code' | 'data'; splitSource?: string; splitMap?: SourcePieceMap; hotPiece?: string | null; jobState?: string; awaiting: boolean; ready: boolean; arranging?: boolean; arrangement?: Layout; arrangeState?: ArrangeState; focusPiece?: string; crashNotified?: string; publishing?: string; publishError?: string; theme: 'dark' | 'light' } = { versions: [], messages: [], busy: false, request: '', mountSeq: 0, awaiting: false, ready: false, theme: (() => { try { return localStorage.getItem('amphionTheme') === 'light' ? 'light' : 'dark'; } catch { return 'dark'; } })() };
 const SUN_ICON = '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/>';
 const MOON_ICON = '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>';
+const BAR_BOTTOM = 14;
+
 function drawWires() {
   const svg = $('wires');
   if (S.theme !== 'light' || document.body.classList.contains('full-preview')) { svg.innerHTML = ''; return; }
@@ -69,39 +78,161 @@ function syncThemeUI() {
   btn.title = light ? 'Switch to Dark · Smoked glass' : 'Switch to Light · Schematic';
   $('themeIcon').innerHTML = light ? MOON_ICON : SUN_ICON;
   document.querySelectorAll<HTMLButtonElement>('[data-set-theme]').forEach(b => b.setAttribute('aria-pressed', b.dataset.setTheme === S.theme ? 'true' : 'false'));
+  drawWires();
   requestAnimationFrame(drawWires);
 }
 let themeMorphTimer: ReturnType<typeof setTimeout> | undefined;
+let activeThemeTransition: ViewTransitionLike | null = null;
 function applyTheme(next: 'dark' | 'light', reloadFrame = true) {
   if (S.theme === next && document.documentElement.dataset.theme === next) return;
+  const shouldReload = reloadFrame && !!S.app && !!S.viewing && !S.busy && !S.arranging && !S.publishing;
+  const viewingId = S.viewing;
+  const publishedMode = S.app ? !S.app.canEdit : false;
+
+  const commitTheme = async () => {
+    S.theme = next;
+    try { localStorage.setItem('amphionTheme', next); } catch { /* ignore */ }
+    syncThemeUI();
+    historyPanel.syncPosition();
+    if (shouldReload && viewingId) {
+      await openVersion(viewingId, publishedMode, { awaitReady: true }).catch(() => {});
+    }
+  };
+
+  const doc = document as Document & { startViewTransition?: (cb: () => void | Promise<void>) => ViewTransitionLike };
+  if (typeof doc.startViewTransition === 'function') {
+    clearTimeout(themeMorphTimer);
+    document.documentElement.classList.remove('theme-morphing');
+    activeThemeTransition?.skipTransition?.();
+    const vt = doc.startViewTransition(() => commitTheme());
+    activeThemeTransition = vt;
+    void vt.finished.finally(() => {
+      if (activeThemeTransition === vt) activeThemeTransition = null;
+    });
+    return;
+  }
+
   clearTimeout(themeMorphTimer);
   document.documentElement.classList.add('theme-morphing');
-  S.theme = next;
-  try { localStorage.setItem('amphionTheme', next); } catch { /* ignore */ }
-  syncThemeUI();
+  void commitTheme();
   themeMorphTimer = setTimeout(() => document.documentElement.classList.remove('theme-morphing'), 440);
-  if (reloadFrame && S.app && S.viewing && !S.busy && !S.arranging && !S.publishing) {
-    void openVersion(S.viewing, !S.app.canEdit);
-  }
 }
-const bar = $('bar'), input = $<HTMLInputElement>('prompt'), thread = $('thread'), status = $('status'), ring = $('ring'), preview = $('preview');
+
+const bar = $('bar'), input = $<HTMLInputElement>('prompt'), status = $('status'), ring = $('ring'), preview = $('preview');
+const changed = $('changed'), changedNote = $('changedNote');
 const versionRing = new VersionRing(ring, $('ringSvg') as unknown as SVGSVGElement, id => action(() => openVersion(id)), id => { ++S.mountSeq; renderVersionCard(id); });
+
+let fullscreenReveal: FullscreenReveal;
+const historyPanel = new HistoryPanel({
+  root: $('history'),
+  shape: $('historyShape'),
+  ring: $('historyRing'),
+  inner: $('historyInner'),
+  body: $('historyBody'),
+  bar,
+  button: $<HTMLButtonElement>('histBtn'),
+  onVisibilityChange: open => {
+    if (open) hideChangedCaption(true);
+    fullscreenReveal?.recheck('bar');
+  },
+});
+
+fullscreenReveal = new FullscreenReveal({
+  island: $('island'),
+  bar,
+  ring,
+  isPinned: {
+    island: () => !!S.panel,
+    bar: () => historyPanel.isOpen || S.busy || document.activeElement === input || !$('ask').hidden || !$('warn').hidden,
+    ring: () => ring.classList.contains('open') || !!S.publishing,
+  },
+});
+
+// Keep full-screen auto-hide synced when VersionRing closes itself on mouseleave / focusout.
+new MutationObserver(() => fullscreenReveal.recheck('ring')).observe(ring, { attributes: true, attributeFilter: ['class', 'hidden'] });
+input.addEventListener('blur', () => fullscreenReveal.recheck('bar'));
+
+// Shared scroll-edge fade helper on all builder scroll areas.
+for (const id of ['sheetBody', 'historyBody', 'splitBody', 'versionList', 'ask']) attachScrollFade($(id), 'y');
+attachScrollFade($('splitPieces'), 'x');
+
 let toastTimer: ReturnType<typeof setTimeout>;
 function toast(line: string) { $('toast').textContent = line; $('toast').className = 'toast show'; clearTimeout(toastTimer); toastTimer = setTimeout(() => $('toast').classList.remove('show'), 6500); }
 function setStatus(line: string) { status.textContent = line; bar.classList.toggle('has-status', !!line); }
 function phase(value: string) { document.body.dataset.phase = value; placeBar(); }
-function chat(state: string) { thread.dataset.state = state; placeFloating(); }
-function placeBar() { bar.style.top = `${document.body.dataset.phase === 'empty' ? Math.round(innerHeight * .47 - bar.offsetHeight / 2) : innerHeight - bar.offsetHeight - 14}px`; placeFloating(); requestAnimationFrame(drawWires); }
+
+let changedTimer: ReturnType<typeof setTimeout> | undefined;
+let changedAnim: Animation | null = null;
+function hideChangedCaption(immediate = false) {
+  clearTimeout(changedTimer);
+  changedTimer = undefined;
+  if (changed.hidden && !changedAnim) return;
+  changedAnim?.cancel();
+  changedAnim = null;
+  if (immediate) {
+    changed.hidden = true;
+    changed.style.opacity = '';
+    changed.style.transform = '';
+    return;
+  }
+  const fromO = +getComputedStyle(changed).opacity || 1;
+  const reduced = isReducedMotion();
+  const anim = changed.animate(
+    reduced
+      ? [{ opacity: fromO }, { opacity: 0 }]
+      : [{ opacity: fromO, transform: 'translateX(-50%) translateY(0px)' }, { opacity: 0, transform: 'translateX(-50%) translateY(4px)' }],
+    { duration: reduced ? 110 : 280, easing: 'ease-out', fill: 'forwards' },
+  );
+  changedAnim = anim;
+  anim.finished.then(() => {
+    if (changedAnim !== anim) return;
+    changedAnim = null;
+    anim.cancel();
+    changed.hidden = true;
+    changed.style.opacity = '';
+    changed.style.transform = '';
+  }).catch(() => {});
+}
+function showChangedCaption(line: string) {
+  if (!line || document.body.classList.contains('full-preview') || historyPanel.isOpen) return;
+  clearTimeout(changedTimer);
+  changedAnim?.cancel();
+  changedAnim = null;
+  changedNote.textContent = line;
+  changed.hidden = false;
+  placeFloating();
+  if (isReducedMotion()) {
+    changedAnim = changed.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 110, easing: 'ease-out' });
+  } else {
+    const sp = spring(FINAL_FLOW.open.h);
+    changedAnim = changed.animate(
+      [
+        { opacity: 0, transform: 'translateX(-50%) translateY(8px)' },
+        { opacity: 1, transform: 'translateX(-50%) translateY(0px)' },
+      ],
+      { duration: Math.min(sp.duration, 420), easing: sp.easing },
+    );
+  }
+  changedTimer = setTimeout(() => hideChangedCaption(false), 3500);
+}
+
+function placeBar() {
+  bar.style.top = `${document.body.dataset.phase === 'empty' ? Math.round(innerHeight * .47 - bar.offsetHeight / 2) : innerHeight - bar.offsetHeight - BAR_BOTTOM}px`;
+  placeFloating();
+  drawWires();
+  requestAnimationFrame(drawWires);
+}
 function placeFloating() {
-  const bottom = innerHeight - parseFloat(bar.style.top || '0') + 6;
-  thread.style.bottom = `${bottom - 6}px`;
-  for (const id of ['ask', 'warn']) $(id).style.bottom = `${bottom + (thread.hidden ? 0 : 28)}px`;
+  const bottom = innerHeight - parseFloat(bar.style.top || '0') + 10;
+  changed.style.bottom = `${bottom}px`;
+  for (const id of ['ask', 'warn']) $(id).style.bottom = `${bottom}px`;
   $('hintline').style.top = `${parseFloat(bar.style.top || '0') + bar.offsetHeight + 16}px`;
+  historyPanel.syncPosition();
 }
 async function moveBar() {
   if (document.body.dataset.phase !== 'empty') return;
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) { phase('working'); return; }
-  const w = bar.offsetWidth, h = bar.offsetHeight, from = parseFloat(bar.style.top), to = innerHeight - 46 - 14;
+  if (isReducedMotion()) { phase('working'); return; }
+  const w = bar.offsetWidth, h = bar.offsetHeight, from = parseFloat(bar.style.top), to = innerHeight - 46 - BAR_BOTTOM;
   bar.classList.add('morphing');
   const animate = async (frames: Keyframe[], duration: number, easing: string) => { const a = bar.animate(frames, { duration, easing, fill: 'forwards' }); await a.finished; a.commitStyles(); a.cancel(); };
   try {
@@ -127,39 +258,48 @@ function themedSrc(src: string) {
   else url.searchParams.delete('theme');
   return url.href;
 }
-async function openVersion(id: string, published = false) {
+async function openVersion(id: string, published = false, opts?: { awaitReady?: boolean }) {
   if (!S.app || S.busy || S.arranging || S.publishing) return;
-  if (S.arranging) { toast('Finish arranging your draft first.'); return; }
   const seq = ++S.mountSeq, appId = S.app.id;
   S.viewing = id; renderRing(); renderApp();
   const frame = await api(`/api/apps/${appId}/frames`, 'POST', { mode: published ? 'published' : 'draft', versionId: id, readOnly: !published && id !== S.app.draftVersionId });
   if (seq !== S.mountSeq) { await api(`/api/frames/${frame.frameId}`, 'DELETE'); return; }
   closeFrame(); S.frameKey = id; frame.src = themedSrc(frame.src);
+  let resolveReady: (() => void) | undefined;
+  const readyPromise = opts?.awaitReady
+    ? new Promise<void>(resolve => {
+        resolveReady = resolve;
+        setTimeout(resolve, 600);
+      })
+    : undefined;
   S.frame = mountSealedFrame(preview, frame, {
     onReady: () => {
       document.body.dataset.ready = '1';
+      resolveReady?.();
       if (S.focusPiece) { S.frame?.host.command('highlight', { id: S.focusPiece }); S.focusPiece = undefined; }
       if (S.split === 'code') S.frame?.host.command('inspect', { on: true });
     },
     onHoverPiece: pieceId => { if (S.split === 'code') highlightCodePiece(pieceId, 'app'); },
     onArranged: layout => { if (S.arranging) S.arrangement = layout as Layout; },
-    onArrangeStatus: text => { if (S.arranging) $('viewing').textContent = text; }, // in the builder's frame header, never over the app
+    onArrangeStatus: text => { if (S.arranging) { $('viewing').hidden = false; $('viewing').textContent = text; } },
     onArrangeState: state => { if (S.arranging) { S.arrangeState = state as ArrangeState; renderArrangeTools(); } },
     onArrangeError: toast,
     onError: () => { action(async () => { await api(`/api/frames/${frame.frameId}/error`, 'POST', {}); if (S.app?.id === appId) await refresh(); if (!S.app?.recovery) toast(`v${frame.versionN} hit a problem. You can restore another version or ask for a fix.`); }); },
     onDead: reason => { if (reason !== 'closed') toast(reason); },
     onOpen: url => showLink(url), onDownload: saveFile,
-    onPointer: kind => { if (kind === 'down' || thread.dataset.state === 'peek') chat('collapsed'); if (kind === 'down') closeVersions(); },
+    onPointer: kind => { if (kind === 'down') { historyPanel.close(false); closeVersions(); } },
   });
   S.frame.iframe.title = `App preview v${frame.versionN}`;
   $('building').hidden = true;
   if (S.split) void renderSplitContent();
+  if (readyPromise) await readyPromise;
 }
 function showLink(url: string) {
+  historyPanel.close(false); hideChangedCaption(true);
   const box = $('warn'); box.replaceChildren();
   const text = document.createElement('span'); text.textContent = `Open ${new URL(url).host} in a new tab?`;
-  const go = document.createElement('button'); go.textContent = 'Open'; go.onclick = () => { window.open(url, '_blank', 'noopener,noreferrer'); box.hidden = true; };
-  const no = document.createElement('button'); no.textContent = 'Cancel'; no.onclick = () => { box.hidden = true; };
+  const go = document.createElement('button'); go.textContent = 'Open'; go.onclick = () => { window.open(url, '_blank', 'noopener,noreferrer'); box.hidden = true; fullscreenReveal.recheck('bar'); };
+  const no = document.createElement('button'); no.textContent = 'Cancel'; no.onclick = () => { box.hidden = true; fullscreenReveal.recheck('bar'); };
   box.append(text, go, no); box.hidden = false; placeFloating();
 }
 async function refresh() {
@@ -172,57 +312,69 @@ async function refresh() {
 }
 async function openApp(id: string) {
   if (S.busy || S.arranging || S.publishing) { toast('Finish this build or arrangement before switching apps.'); return; }
-  const app = await api<App>(`/api/apps/${id}`); ++S.mountSeq; S.app = app; S.publishError = undefined; closeVersions();
+  const app = await api<App>(`/api/apps/${id}`); ++S.mountSeq; S.app = app; S.publishError = undefined;
+  closeVersions(); historyPanel.close(false); hideChangedCaption(true);
   history.replaceState(null, '', `/?app=${encodeURIComponent(id)}`); // first: a reload mid-open keeps your place
   S.messages = []; S.versions = []; S.viewing = app.draftVersionId ?? app.publishedVersionId!; renderRing();
   S.ready = true; phase('ready'); setStatus(''); input.value = ''; input.placeholder = 'Ask for a change';
-  if (app.canEdit) await refresh(); else { renderApp(); thread.hidden = true; ring.hidden = true; input.disabled = true; }
+  if (app.canEdit) await refresh(); else { renderApp(); ring.hidden = true; input.disabled = true; }
   await openVersion(S.viewing!, !app.canEdit);
   closePanel();
 }
 function setFullPreview(on: boolean) {
   const next = on && !!S.app && !S.arranging;
   if (next && S.panel) closePanel();
+  if (next) { historyPanel.close(false); hideChangedCaption(true); }
   document.body.classList.toggle('full-preview', next);
   $('exitFull').hidden = !next;
   $('fullscreenBtn').setAttribute('aria-pressed', next ? 'true' : 'false');
+  fullscreenReveal.setActive(next);
 }
 function renderApp() {
   const a = S.app; $('appline').hidden = !a; $('fullscreenBtn').hidden = !a;
   if (!a) { setFullPreview(false); return; }
   $('appTitle').textContent = a.title;
   const draft = S.versions.find(v => v.id === a.draftVersionId), live = S.versions.find(v => v.id === a.publishedVersionId);
-  $('appState').textContent = live?.health === 'crashed' ? `Live v${live.n} has a problem` : live ? draft?.id === live.id ? `Live v${live.n}` : `Draft v${draft?.n} · Live v${live.n}` : 'Draft · only you';
-  $('appLed').className = `led ${live?.health === 'crashed' ? 'bad' : live ? 'live' : 'draft'}`;
-  const v = S.versions.find(x => x.id === S.viewing); $('viewing').hidden = false;
-  $('viewing').textContent = !a.canEdit ? 'Live' : v?.id === a.draftVersionId ? `Your draft · v${v?.n}` : `Looking at v${v?.n} · read-only`;
-  $('viewing').classList.toggle('old', v?.id !== a.draftVersionId);
-  $('arrangeBtn').hidden = !a.canEdit || S.viewing !== a.draftVersionId || !a.layout;
+  const v = S.versions.find(x => x.id === S.viewing);
+  const publishedOnly = !a.canEdit || new URLSearchParams(location.search).get('mode') === 'published';
+  const viewingOld = !publishedOnly && !!v && v.id !== a.draftVersionId;
+  const stateText = live?.health === 'crashed'
+    ? `Live v${live.n} has a problem`
+    : publishedOnly
+      ? (live ? `Live v${live.n}` : 'Live')
+      : viewingOld
+        ? `Viewing v${v.n} (read only)`
+        : live && draft && draft.id === live.id
+          ? `Live v${live.n}`
+          : draft
+            ? `Draft v${draft.n}`
+            : 'Draft';
+  $('appState').textContent = stateText;
+  $('appState').classList.toggle('old', viewingOld);
+  $('appLed').className = `led ${live?.health === 'crashed' ? 'bad' : publishedOnly || (live && draft && draft.id === live.id) ? 'live' : 'draft'}`;
+  if (!S.arranging) {
+    $('viewing').hidden = true;
+    $('viewing').textContent = '';
+    $('viewing').classList.remove('old');
+  }
+  $('arrangeBtn').hidden = publishedOnly || !a.canEdit || S.viewing !== a.draftVersionId || !a.layout;
   if (live?.health === 'crashed' && S.crashNotified !== `${a.id}:${live.id}`) {
     S.crashNotified = `${a.id}:${live.id}`; clearTimeout(toastTimer); const el=$('toast'); el.replaceChildren(); el.className='toast show alert';
     const text=document.createElement('span');text.textContent=`Version ${live.n} isn't working for people.${a.recovery ? ` Go back to version ${a.recovery.n}?` : ' Ask for a fix in your draft.'}`;el.append(text);
     if(a.recovery){const back=document.createElement('button');back.textContent='Go back';back.onclick=()=>action(()=>publishVersion(a.recovery!.id));el.append(back);}
     const ask=document.createElement('button');ask.textContent='Ask about it';ask.onclick=()=>{input.value=`Why did v${live.n} crash? Fix it in my draft.`;el.classList.remove('show');input.focus();};el.append(ask);
   }
-  input.disabled = !a.canEdit; $('send').toggleAttribute('disabled', !a.canEdit || S.busy || !!S.publishing);
+  input.disabled = publishedOnly || !a.canEdit; $('send').toggleAttribute('disabled', publishedOnly || !a.canEdit || S.busy || !!S.publishing);
   $('histBtn').hidden = !a.canEdit;
 }
 function messageHtml(m: Message) {
   return `<div class="msg ${m.role === 'person' ? 'you' : 'ai'}">${esc(m.text)} ${m.versionN && m.role !== 'person' ? `<button type="button" class="vlink" data-v="${esc(m.version_id)}">v${m.versionN}</button>` : ''}${m.failed ? '<span class="meta bad"> Not applied</span>' : ''}</div>`;
 }
-function wireMessages(root: HTMLElement) { buttons(root, '[data-v]', b => { b.onclick = () => { $('history').hidden = true; versionRing.open(); versionRing.turn(b.dataset.v!); }; }); }
+function wireMessages(root: HTMLElement) { buttons(root, '[data-v]', b => { b.onclick = () => { historyPanel.close(false); versionRing.open(); versionRing.turn(b.dataset.v!); }; }); }
 function renderMessages() {
-  thread.hidden = S.messages.length === 0;
-  // one caption line (locked), in the reference's form: what you asked · "v3 · what changed" in mono
-  const li = S.messages.map(m => m.role).lastIndexOf('person'), asked = li >= 0 ? S.messages[li] : undefined;
-  const reply = S.messages.slice(li + 1).find(m => m.role !== 'person') ?? (li < 0 ? S.messages.at(-1) : undefined);
-  const tag = reply ? (reply.versionN ? `v${reply.versionN} · ${reply.text}` : reply.text) : '';
-  $('chatLine').innerHTML = asked ? `<span class="you">${esc(asked.text)}</span><span class="it">${esc(tag)}</span>` : `<span class="you">${esc(tag)}</span>`;
-  const personMessages = S.messages.map((m, i) => m.role === 'person' ? i : -1).filter(i => i >= 0);
-  const start = personMessages.at(-3) ?? 0;
-  $('chatBody').innerHTML = S.messages.slice(start).map(messageHtml).join('');
   $('historyBody').innerHTML = S.messages.length ? S.messages.map(messageHtml).join('') : '<p class="hint">Nothing yet.</p>';
-  for (const id of ['chatBody', 'historyBody']) { wireMessages($(id)); $(id).scrollTop = $(id).scrollHeight; }
+  wireMessages($('historyBody'));
+  historyPanel.syncContent();
   placeFloating();
 }
 function renderRing() {
@@ -237,8 +389,9 @@ function renderVersionList(selectedId: string) {
     ? S.versions.filter(x => `v${x.n} ${x.summary} ${x.prompt} ${x.who} ${x.kind} ${x.tags.join(' ')} ${x.health}`.toLowerCase().includes(q))
     : S.versions;
   $('versionCount').textContent = q ? `${shown.length} of ${S.versions.length} versions` : `All ${S.versions.length} versions`;
-  $('versionList').innerHTML = shown.map(x => `<button class="version-row ${x.id === selectedId ? 'on' : ''}" data-v="${x.id}" aria-pressed="${x.id === selectedId}"><b>v${x.n}</b> ${x.tags.map(t=>`<span class="t ${t.toLowerCase()}">${t}</span>`).join('')}<span>${esc(x.summary)}</span><small>${esc(x.who)} · ${esc(new Date(x.when).toLocaleString())} · ${esc(x.kind)}${x.based_on ? ` · based on v${x.based_on}` : ''}${x.health === 'crashed' ? ' · Crashed' : ''}</small></button>`).join('') || '<p class="hint" style="margin:8px 4px">No matching versions.</p>';
+  $('versionList').innerHTML = shown.map(x => `<button class="version-row ${x.id === selectedId ? 'on' : ''}" data-v="${x.id}" aria-pressed="${x.id === selectedId}"><b>v${x.n}</b> ${x.tags.map(t=>`<span class="t ${t.toLowerCase()}">${t}</span>`).join('')}<span>${esc(x.summary)}</span><small>${esc(x.who)} · ${esc(new Date(x.when).toLocaleString())}${x.based_on ? ` (based on v${x.based_on})` : ''}${x.health === 'crashed' ? ' · Crashed' : ''}</small></button>`).join('') || '<p class="hint" style="margin:8px 4px">No matching versions.</p>';
   buttons($('versionList'), '[data-v]', b => { b.disabled = blocked; b.onclick = () => versionRing.turn(b.dataset.v!); });
+  refreshScrollFade($('versionList'));
 }
 function renderVersionCard(id: string) {
   const v = S.versions.find(x => x.id === id); if (!v) return;
@@ -284,17 +437,18 @@ async function publishVersion(id: string, force = false) {
       $('forceYes').onclick = () => action(() => publishVersion(id, true)); $('forceNo').onclick = () => { $('forcePublish').hidden = true; }; $('forceNo').focus();
     }
   } finally {
-    S.publishing = undefined; renderRing(); renderApp();
+    S.publishing = undefined; renderRing(); renderApp(); fullscreenReveal.recheck('ring');
   }
 }
 async function submit(text: string) {
   if (S.busy || S.publishing || !text.trim()) return;
   if (S.arranging) { toast('Finish arranging your draft first.'); return; }
-  clearTimeout(peek); closeVersions(); chat('collapsed'); S.request = text.trim(); S.busy = true; renderRing(); bar.classList.remove('failed'); setStatus('Reading your request…');
+  closeVersions(); historyPanel.close(false); hideChangedCaption(true);
+  S.request = text.trim(); S.busy = true; renderRing(); bar.classList.remove('failed'); setStatus('Reading your request…');
   try {
     const reply = await api(S.app ? `/api/apps/${S.app.id}/change` : '/api/build', 'POST', S.app ? { message: S.request } : { request: S.request });
     await followJob(reply.jobId);
-  } catch (e) { S.busy = false; renderRing(); setStatus(''); toast((e as Error).message); }
+  } catch (e) { S.busy = false; renderRing(); setStatus(''); toast((e as Error).message); fullscreenReveal.recheck('bar'); }
 }
 async function followJob(id: string) {
   S.busy = true; S.job = id; S.jobState = undefined; S.awaiting = false; sessionStorage.setItem('builderJob', id);
@@ -302,7 +456,7 @@ async function followJob(id: string) {
   while (S.job === id) {
     let job: Job;
     try { job = await api<Job>(`/api/jobs/${id}`); }
-    catch (e) { S.busy = false; renderRing(); toast((e as Error).message); setStatus('Connection interrupted. Your request is kept.'); return; }
+    catch (e) { S.busy = false; renderRing(); toast((e as Error).message); setStatus('Connection interrupted. Your request is kept.'); fullscreenReveal.recheck('bar'); return; }
     if (S.job !== id) return;
     budget(job);
     setStatus(job.events.at(-1)?.text ?? 'Reading your request…');
@@ -326,50 +480,60 @@ async function followJob(id: string) {
   }
 }
 async function finishJob(job: Job) {
-  clearTimeout(peek); S.busy = false; S.job = undefined; S.jobState = undefined; sessionStorage.removeItem('builderJob'); budget();
+  S.busy = false; S.job = undefined; S.jobState = undefined; sessionStorage.removeItem('builderJob'); budget();
   $('send').removeAttribute('disabled'); $('ask').hidden = true; $('warn').hidden = true;
   if (job.state === 'done') {
     setStatus('');
     if (job.result?.appId) {
-      S.focusPiece = job.result.pieceIds?.[0]; await openApp(job.result.appId); chat('collapsed');
+      S.focusPiece = job.result.pieceIds?.[0]; await openApp(job.result.appId);
+      const v = S.versions.find(x => x.id === job.result?.versionId) ?? S.versions[0];
+      if (v) showChangedCaption(`v${v.n} · ${v.summary}`);
     } else {
       if (S.app) { await refresh(); if (S.app.draftVersionId) await openVersion(S.app.draftVersionId); }
       const line = job.result?.answer ?? job.result?.decline?.reason ?? (job.result?.dismissed ? 'Question dismissed. Tell me what to change next.' : 'Tell me what to change next.');
-      if (!job.result?.answer || !S.app) S.messages.push({ role: 'person', text: job.request }, { role: 'amphion', text: line }); renderMessages(); chat(job.result?.answer ? 'open' : 'collapsed'); phase(S.app ? 'ready' : 'empty');
+      if (!job.result?.answer || !S.app) S.messages.push({ role: 'person', text: job.request }, { role: 'amphion', text: line });
+      renderMessages();
+      if (job.result?.answer || job.result?.decline?.reason) historyPanel.open(false);
+      phase(S.app ? 'ready' : 'empty');
     }
   } else {
     phase(S.app ? 'ready' : 'empty');
     if (S.app) { await refresh(); await openVersion(S.app.draftVersionId); } else closeFrame();
     const line = job.error?.replace(/\s*\[.*$/s, '') ?? 'The build was cancelled. Your request is kept.';
     if (!S.messages.some(m => m.role === 'person' && m.job_id === job.jobId)) S.messages.push({ role: 'person', text: job.request, job_id: job.jobId });
-    S.messages.push({ role: 'amphion', text: line }); renderMessages(); chat('open');
+    S.messages.push({ role: 'amphion', text: line }); renderMessages(); historyPanel.open(false);
     bar.classList.add('failed', 'has-status');
     status.innerHTML = `<span class="failure-text" title="${esc(line)}">${esc(line)}</span><button type="button" data-retry>Try again</button><button type="button" data-adjust>Adjust</button>`;
-    buttons(status, '[data-retry]', b => { b.onclick = () => action(async () => { bar.classList.remove('failed'); S.busy = true; const reply = await api(`/api/jobs/${job.jobId}/retry`, 'POST', {}); await followJob(reply.jobId); }); });
-    buttons(status, '[data-adjust]', b => { b.onclick = () => { bar.classList.remove('failed'); setStatus(''); input.value = job.request; input.focus(); }; });
+    buttons(status, '[data-retry]', b => { b.onclick = () => action(async () => { bar.classList.remove('failed'); historyPanel.close(false); S.busy = true; const reply = await api(`/api/jobs/${job.jobId}/retry`, 'POST', {}); await followJob(reply.jobId); }); });
+    buttons(status, '[data-adjust]', b => { b.onclick = () => { bar.classList.remove('failed'); historyPanel.close(false); setStatus(''); input.value = job.request; input.focus(); }; });
   }
+  fullscreenReveal.recheck('bar');
 }
 function showWarning(job: Job) {
+  historyPanel.close(false); hideChangedCaption(true);
   setStatus(''); $('warn').innerHTML = `<span>${esc(job.warning)}</span><button type="button" data-edit>Edit</button><button type="button" data-anyway>Send anyway</button>`; $('warn').hidden = false; placeFloating();
-  buttons($('warn'), '[data-edit]', b => { b.onclick = () => action(async () => { S.job = undefined; await api(`/api/jobs/${job.jobId}/cancel`, 'POST', {}); sessionStorage.removeItem('builderJob'); S.busy = false; budget(); $('warn').hidden = true; setStatus(''); input.value = job.request; input.focus(); $('send').removeAttribute('disabled'); }); });
-  buttons($('warn'), '[data-anyway]', b => { b.onclick = () => action(async () => { b.disabled = true; await api(`/api/jobs/${job.jobId}/answers`, 'POST', { confirmPatientDetails: true }); $('warn').hidden = true; }); });
+  buttons($('warn'), '[data-edit]', b => { b.onclick = () => action(async () => { S.job = undefined; await api(`/api/jobs/${job.jobId}/cancel`, 'POST', {}); sessionStorage.removeItem('builderJob'); S.busy = false; budget(); $('warn').hidden = true; setStatus(''); input.value = job.request; input.focus(); $('send').removeAttribute('disabled'); fullscreenReveal.recheck('bar'); }); });
+  buttons($('warn'), '[data-anyway]', b => { b.onclick = () => action(async () => { b.disabled = true; await api(`/api/jobs/${job.jobId}/answers`, 'POST', { confirmPatientDetails: true }); $('warn').hidden = true; fullscreenReveal.recheck('bar'); }); });
 }
 function showQuestions(job: Job) {
-  setStatus(''); const box = $('ask'); chat('collapsed'); box.hidden = false;
+  historyPanel.close(false); hideChangedCaption(true);
+  setStatus(''); const box = $('ask'); box.hidden = false;
   if (typeof job.questions === 'string') {
     box.innerHTML = `<p>${esc(job.questions)}</p><form id="clarification"><input aria-label="Your answer" required maxlength="12000"><button class="primary">Answer</button><button class="ghost" type="button" data-dismiss>Dismiss</button></form>`;
-    $<HTMLFormElement>('clarification').onsubmit = e => { e.preventDefault(); action(async () => { const reply = await api(`/api/jobs/${job.jobId}/answers`, 'POST', { answers: { message: box.querySelector('input')!.value } }); box.hidden = true; if (reply.jobId !== job.jobId) await followJob(reply.jobId); }); };
-    buttons(box, '[data-dismiss]', b => { b.onclick = () => action(async () => { await api(`/api/jobs/${job.jobId}/answers`, 'POST', { dismiss: true }); box.hidden = true; }); });
+    $<HTMLFormElement>('clarification').onsubmit = e => { e.preventDefault(); action(async () => { const reply = await api(`/api/jobs/${job.jobId}/answers`, 'POST', { answers: { message: box.querySelector('input')!.value } }); box.hidden = true; fullscreenReveal.recheck('bar'); if (reply.jobId !== job.jobId) await followJob(reply.jobId); }); };
+    buttons(box, '[data-dismiss]', b => { b.onclick = () => action(async () => { await api(`/api/jobs/${job.jobId}/answers`, 'POST', { dismiss: true }); box.hidden = true; fullscreenReveal.recheck('bar'); }); });
   } else {
     const qs = job.questions ?? [], answers = Object.fromEntries(qs.map(q => [q.id, q.guess]));
     box.innerHTML = `<button class="x" data-cancel aria-label="Cancel build">×</button><p class="will">${esc(job.result?.understood)}</p>${qs.map(q => `<div class="q"><span>${esc(q.question)}</span><div class="opts" role="group" aria-label="${esc(q.question)}">${q.options.map((o,i) => `<button type="button" class="opt ${i === q.guess ? 'on' : ''}" data-q="${q.id}" data-i="${i}" aria-pressed="${i === q.guess}">${esc(o)}</button>`).join('')}</div></div>`).join('')}<div class="ask-actions"><button type="button" class="ghost" data-just>Just build it</button><button type="button" class="primary" data-build>Build</button></div>`;
     buttons(box, '[data-q]', b => { b.onclick = () => { answers[b.dataset.q!] = Number(b.dataset.i); buttons(box, '[data-q]', x => { if (x.dataset.q === b.dataset.q) { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', String(x === b)); } }); }; });
-    const send = async (justBuildIt: boolean) => { buttons(box, 'button', b => b.disabled = true); await api(`/api/jobs/${job.jobId}/answers`, 'POST', { justBuildIt, answers }); box.hidden = true; };
+    const send = async (justBuildIt: boolean) => { buttons(box, 'button', b => b.disabled = true); await api(`/api/jobs/${job.jobId}/answers`, 'POST', { justBuildIt, answers }); box.hidden = true; fullscreenReveal.recheck('bar'); };
     buttons(box, '[data-just]', b => { b.onclick = () => action(() => send(true)); }); buttons(box, '[data-build]', b => { b.onclick = () => action(() => send(false)); });
     buttons(box, '[data-cancel]', b => { b.onclick = () => action(async () => { await api(`/api/jobs/${job.jobId}/cancel`, 'POST', {}); }); });
   }
   placeFloating();
+  refreshScrollFade(box);
 }
+
 const titles: Record<string,string> = { apps: 'My apps', about: 'About this app', data: 'Data', code: 'Code', share: 'Share', connect: 'Connections', settings: 'Settings' };
 const dock = $('dock');
 const island = new IslandDock({
@@ -397,24 +561,102 @@ function closePanel(keepHighlight = false) {
   $('sheet').inert = true;
   if (wasOpen) island.close();
   if (!keepHighlight) syncDockActive();
+  fullscreenReveal.recheck('island');
   setTimeout(drawWires, 300);
 }
+
+// Fluid, interruptible Code / Data split motion reusing island.ts's Final spring.
+let splitAnims: Animation[] = [];
+let splitClosing = false;
+let splitSeq = 0;
+function cancelSplitAnims() {
+  splitAnims.forEach(a => a.cancel());
+  splitAnims = [];
+}
+
 function closeSplit(keepHighlight = false) {
-  if (!S.split) return;
+  if (!S.split && !splitClosing) return;
+  const seq = ++splitSeq;
+  const frameEl = document.querySelector<HTMLElement>('.frame')!;
+  const paneEl = $('splitPane'), handleEl = $('splitHandle');
+  const frameBeforeW = frameEl.getBoundingClientRect().width;
+  const paneBeforeW = paneEl.getBoundingClientRect().width || 420;
+  const paneStyle = getComputedStyle(paneEl);
+  const liveTx = paneStyle.transform === 'none' ? 0 : new DOMMatrix(paneStyle.transform).e;
+  const liveO = Number.isFinite(+paneStyle.opacity) ? +paneStyle.opacity : 1;
+  const r = parseFloat(paneStyle.borderTopLeftRadius) || 18;
+
   S.split = undefined;
   S.splitSource = undefined;
   S.splitMap = undefined;
   S.hotPiece = null;
-  document.body.classList.remove('split-open', 'resizing-split');
-  $('splitPane').hidden = true;
-  $('splitHandle').hidden = true;
-  $('splitPieces').hidden = true;
-  $('splitCopy').hidden = true;
+  document.body.classList.remove('resizing-split');
   S.frame?.host.command('inspect', { on: false });
   S.frame?.host.command('hover_piece', {});
   if (!keepHighlight) syncDockActive();
-  requestAnimationFrame(drawWires);
+
+  cancelSplitAnims();
+  handleEl.hidden = true;
+  splitClosing = true;
+  paneEl.classList.add('closing');
+  paneEl.style.width = `${paneBeforeW}px`;
+  document.body.classList.remove('split-open');
+
+  const finishClose = () => {
+    if (splitSeq !== seq) return;
+    cancelSplitAnims();
+    splitClosing = false;
+    paneEl.classList.remove('closing');
+    paneEl.style.width = '';
+    paneEl.style.clipPath = '';
+    paneEl.style.transform = '';
+    paneEl.style.opacity = '';
+    frameEl.style.transform = '';
+    frameEl.style.transformOrigin = '';
+    paneEl.hidden = true;
+    $('splitPieces').hidden = true;
+    $('splitCopy').hidden = true;
+    drawWires();
+  };
+
+  if (isReducedMotion()) {
+    const pAnim = paneEl.animate([{ opacity: liveO }, { opacity: 0 }], { duration: 100, easing: 'ease-out', fill: 'forwards' });
+    splitAnims.push(pAnim);
+    pAnim.finished.then(finishClose).catch(() => {});
+    return;
+  }
+
+  const frameAfterW = frameEl.getBoundingClientRect().width;
+  const startScaleX = frameAfterW > 0 ? frameBeforeW / frameAfterW : 1;
+  const endTx = paneBeforeW + 12;
+  const sp = spring(FINAL_FLOW.close.w);
+  const N = Math.max(24, Math.round(sp.duration / 14));
+
+  frameEl.style.transformOrigin = 'left center';
+  const fAnim = frameEl.animate(
+    [{ transform: `scaleX(${startScaleX})` }, { transform: 'scaleX(1)' }],
+    { duration: sp.duration, easing: sp.easing },
+  );
+
+  const paneFrames: Keyframe[] = [];
+  for (let i = 0; i <= N; i++) {
+    const t = i / N;
+    const e = sp.value(sp.duration * t);
+    const tx = liveTx + (endTx - liveTx) * e;
+    const clipR = Math.min(paneBeforeW, Math.max(0, tx));
+    const op = t < 0.55 ? liveO : liveO * Math.max(0, 1 - (t - 0.55) / 0.45);
+    paneFrames.push({
+      offset: t,
+      transform: `translate3d(${tx}px, 0, 0)`,
+      clipPath: `inset(0px ${clipR}px 0px 0px round ${r}px)`,
+      opacity: op,
+    });
+  }
+  const pAnim = paneEl.animate(paneFrames, { duration: sp.duration, easing: 'linear', fill: 'forwards' });
+  splitAnims.push(fAnim, pAnim);
+  pAnim.finished.then(finishClose).catch(() => {});
 }
+
 function setSplitMeta(text: string, hot = false) {
   const el = $('splitMeta');
   el.textContent = text;
@@ -440,7 +682,7 @@ function highlightCodePiece(pieceId: string | null, from: 'app' | 'code') {
       if (first) {
         const br = body.getBoundingClientRect(), lr = first.getBoundingClientRect();
         if (lr.top < br.top + 12 || lr.bottom > br.bottom - 12) {
-          first.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+          first.scrollIntoView({ block: 'center', behavior: isReducedMotion() ? 'instant' : 'smooth' });
         }
       }
     }
@@ -456,8 +698,8 @@ async function renderSplitContent() {
   buttons($('splitPane'), '.split-tabs button', b => b.setAttribute('aria-selected', b.dataset.split === mode ? 'true' : 'false'));
   S.frame?.host.command('inspect', { on: mode === 'code' });
   if (mode !== 'code') S.frame?.host.command('hover_piece', {});
-  if (!a) { piecesBar.hidden = true; copyBtn.hidden = true; setSplitMeta(''); body.innerHTML = '<div class="data-view"><p class="data-note">Build an app first.</p></div>'; return; }
-  if (!a.canEdit) { piecesBar.hidden = true; copyBtn.hidden = true; setSplitMeta(''); body.innerHTML = '<div class="data-view"><p class="data-note">Only editors can inspect this app.</p></div>'; return; }
+  if (!a) { piecesBar.hidden = true; copyBtn.hidden = true; setSplitMeta(''); body.innerHTML = '<div class="data-view"><p class="data-note">Build an app first.</p></div>'; refreshScrollFade(body); return; }
+  if (!a.canEdit) { piecesBar.hidden = true; copyBtn.hidden = true; setSplitMeta(''); body.innerHTML = '<div class="data-view"><p class="data-note">Only editors can inspect this app.</p></div>'; refreshScrollFade(body); return; }
   body.innerHTML = '<div class="data-view"><p class="data-note">Loading…</p></div>';
   const vid = S.viewing ?? a.draftVersionId;
   if (mode === 'code') {
@@ -479,10 +721,11 @@ async function renderSplitContent() {
         b.onpointerleave = () => highlightCodePiece(null, 'code');
         b.onclick = () => {
           highlightCodePiece(pid, 'code');
-          body.querySelector<HTMLElement>(`.code-line[data-piece="${pid}"][data-section="piece"]`)?.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+          body.querySelector<HTMLElement>(`.code-line[data-piece="${pid}"][data-section="piece"]`)?.scrollIntoView({ block: 'center', behavior: isReducedMotion() ? 'instant' : 'smooth' });
           S.frame?.host.command('highlight', { id: pid });
         };
       });
+      refreshScrollFade(piecesBar);
     } else {
       piecesBar.hidden = true;
     }
@@ -505,6 +748,7 @@ async function renderSplitContent() {
     };
     container.onpointerleave = () => highlightCodePiece(null, 'code');
     body.replaceChildren(container);
+    refreshScrollFade(body);
   } else {
     piecesBar.hidden = true; copyBtn.hidden = true; S.splitSource = undefined; S.splitMap = undefined;
     const data = await api<{
@@ -524,21 +768,111 @@ async function renderSplitContent() {
     const queriesHtml = data.queries.length
       ? `<div class="data-sec"><div class="data-sec-head"><h4>Company queries</h4><span class="data-counts">${data.queries.length} read-only</span></div>${data.queries.map(q => `<div class="query-card"><div class="query-head"><span class="query-name">${esc(q.name)}</span>${q.patientDetails ? '<span class="tag">patient details</span>' : ''}</div>${q.description ? `<p class="query-desc">${esc(q.description)}</p>` : ''}${q.columns.length ? `<div class="query-cols">${q.columns.map(col => `<span class="query-col"><b>${esc(col.name)}</b> ${esc(col.type)}</span>`).join('')}</div>` : ''}</div>`).join('')}</div>`
       : '';
-    body.innerHTML = `<div class="data-view"><p class="data-note">Drafts use fictional sample data. Restoring a version keeps the app’s saved entries.</p>${colsHtml}${queriesHtml}${!colsHtml && !queriesHtml ? '<p class="data-note">This app doesn’t store rows or read company data.</p>' : ''}</div>`;
+    body.innerHTML = `<div class="data-view"><p class="data-note">Drafts use sample data. Restoring keeps saved entries.</p>${colsHtml}${queriesHtml}${!colsHtml && !queriesHtml ? '<p class="data-note">This app doesn’t store rows or read company data.</p>' : ''}</div>`;
+    body.querySelectorAll<HTMLElement>('.data-scroll').forEach(el => attachScrollFade(el, 'x'));
+    refreshScrollFade(body);
   }
 }
 async function openSplit(mode: 'code' | 'data') {
-  if (S.split === mode) { closeSplit(); return; }
+  if (S.split === mode && !splitClosing) { closeSplit(); return; }
+  const alreadyOpen = !!S.split && !splitClosing;
   closePanel(true);
   setFullPreview(false);
+
+  if (alreadyOpen) {
+    S.split = mode;
+    syncDockActive();
+    requestAnimationFrame(drawWires);
+    await renderSplitContent();
+    return;
+  }
+
+  const seq = ++splitSeq;
+  const frameEl = document.querySelector<HTMLElement>('.frame')!;
+  const paneEl = $('splitPane'), handleEl = $('splitHandle');
+  const frameBeforeW = frameEl.getBoundingClientRect().width;
+  const wasClosing = splitClosing;
+  const prevStyle = wasClosing ? getComputedStyle(paneEl) : null;
+  const livePaneTx = prevStyle && prevStyle.transform !== 'none' ? new DOMMatrix(prevStyle.transform).e : null;
+  const livePaneO = prevStyle && Number.isFinite(+prevStyle.opacity) ? +prevStyle.opacity : 0;
+
+  cancelSplitAnims();
+  splitClosing = false;
+  paneEl.classList.remove('closing');
+  paneEl.style.width = '';
+  paneEl.style.clipPath = '';
+  paneEl.style.transform = '';
+  paneEl.style.opacity = '';
+  frameEl.style.transform = '';
+  frameEl.style.transformOrigin = '';
+  handleEl.style.transform = '';
+  handleEl.style.opacity = '';
+
   S.split = mode;
   document.body.classList.add('split-open');
-  $('splitPane').hidden = false;
-  $('splitHandle').hidden = false;
+  paneEl.hidden = false;
+  handleEl.hidden = false;
   syncDockActive();
+
+  const frameAfterW = frameEl.getBoundingClientRect().width;
+  const paneAfterW = paneEl.getBoundingClientRect().width || 420;
+  const r = parseFloat(getComputedStyle(paneEl).borderTopLeftRadius) || 18;
+
+  if (isReducedMotion()) {
+    const pAnim = paneEl.animate([{ opacity: livePaneO }, { opacity: 1 }], { duration: 110, easing: 'ease-out' });
+    const hAnim = handleEl.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 110, easing: 'ease-out' });
+    splitAnims.push(pAnim, hAnim);
+    pAnim.finished.then(() => { if (splitSeq === seq) { splitAnims = []; drawWires(); } }).catch(() => {});
+  } else {
+    const sp = spring(FINAL_FLOW.open.w);
+    const startScaleX = frameAfterW > 0 ? frameBeforeW / frameAfterW : 1;
+    const startTx = livePaneTx !== null ? livePaneTx : paneAfterW + 12;
+    const N = Math.max(24, Math.round(sp.duration / 14));
+
+    frameEl.style.transformOrigin = 'left center';
+    const fAnim = frameEl.animate(
+      [{ transform: `scaleX(${startScaleX})` }, { transform: 'scaleX(1)' }],
+      { duration: sp.duration, easing: sp.easing },
+    );
+
+    const paneFrames: Keyframe[] = [];
+    for (let i = 0; i <= N; i++) {
+      const t = i / N;
+      const e = sp.value(sp.duration * t);
+      const tx = startTx * (1 - e);
+      const clipR = Math.min(paneAfterW, Math.max(0, tx));
+      const op = livePaneO + (1 - livePaneO) * Math.min(1, t * 2.6);
+      paneFrames.push({
+        offset: t,
+        transform: `translate3d(${tx}px, 0, 0)`,
+        clipPath: `inset(0px ${clipR}px 0px 0px round ${r}px)`,
+        opacity: op,
+      });
+    }
+    const pAnim = paneEl.animate(paneFrames, { duration: sp.duration, easing: 'linear' });
+    const hAnim = handleEl.animate(
+      [{ transform: `translate3d(${startTx}px, 0, 0)`, opacity: 0 }, { transform: 'translate3d(0, 0, 0)', opacity: 1 }],
+      { duration: sp.duration, easing: sp.easing },
+    );
+    splitAnims.push(fAnim, pAnim, hAnim);
+    pAnim.finished.then(() => {
+      if (splitSeq !== seq) return;
+      frameEl.style.transformOrigin = '';
+      splitAnims = [];
+      drawWires();
+    }).catch(() => {});
+  }
+
   requestAnimationFrame(drawWires);
   await renderSplitContent();
 }
+
+const MODEL_NOTES: Record<string, string> = {
+  gemini: 'Default. Measured in the test set.',
+  'claude-haiku': 'Fastest and cheapest.',
+  'claude-sonnet': "Most capable. About 20× Haiku's cost.",
+};
+
 async function panel(name: string) {
   if (name === 'code' || name === 'data') { await openSplit(name); return; }
   if (S.panel === name) { closePanel(); return; }
@@ -565,12 +899,12 @@ async function panel(name: string) {
     if (panelSeq !== seq || S.panel !== name) return;
     box.innerHTML = `<div class="list">${apps.map(x => `<button class="item" data-app="${x.id}"><span class="led ${x.state.toLowerCase()}"></span><span><b>${esc(x.title)}</b><small>${x.state} · ${esc(new Date(x.updated).toLocaleDateString())}</small></span></button>`).join('') || '<p class="hint">Your apps will appear here.</p>'}</div><button class="wide" data-new>New app</button>`;
     buttons(box, '[data-app]', b => { b.onclick = () => action(() => openApp(b.dataset.app!)); });
-    buttons(box, '[data-new]', b => { b.onclick = () => { if (S.busy || S.arranging || S.publishing) return toast('Finish this build or arrangement first.'); ++S.mountSeq; closeFrame(); closeSplit(); S.app = undefined; S.messages = []; S.versions = []; S.viewing = undefined; renderApp(); renderRing(); renderMessages(); input.disabled = false; input.value = ''; input.placeholder = 'Describe a tool your team needs'; history.replaceState(null, '', '/'); closePanel(); chat('collapsed'); phase('empty'); input.focus(); }; });
+    buttons(box, '[data-new]', b => { b.onclick = () => { if (S.busy || S.arranging || S.publishing) return toast('Finish this build or arrangement first.'); ++S.mountSeq; closeFrame(); closeSplit(); S.app = undefined; S.messages = []; S.versions = []; S.viewing = undefined; renderApp(); renderRing(); renderMessages(); input.disabled = false; input.value = ''; input.placeholder = 'Describe a tool your team needs'; history.replaceState(null, '', '/'); closePanel(); historyPanel.close(false); hideChangedCaption(true); phase('empty'); input.focus(); }; });
   } else if (name === 'settings') {
     const me = await api('/api/me');
     type ModelView = { choice: string; options: { id: string; label: string; note: string; available: boolean; reason?: string }[] };
     const models = await api<ModelView>('/api/me/ai-model').catch(() => undefined);
-    const modelRows = (m: ModelView) => m.options.map(o => `<button type="button" role="radio" class="model-row${o.id === m.choice ? ' on' : ''}" data-model="${esc(o.id)}" aria-checked="${o.id === m.choice}" ${o.available ? '' : `disabled title="${esc(o.reason ?? '')}"`}><span class="model-dot" aria-hidden="true"></span><span class="model-name">${esc(o.label)}</span><span class="model-note">${esc(o.available ? o.note : o.reason ?? '')}</span></button>`).join('');
+    const modelRows = (m: ModelView) => m.options.map(o => `<button type="button" role="radio" class="model-row${o.id === m.choice ? ' on' : ''}" data-model="${esc(o.id)}" aria-checked="${o.id === m.choice}" ${o.available ? '' : `disabled title="${esc(o.reason ?? '')}"`}><span class="model-dot" aria-hidden="true"></span><span class="model-name">${esc(o.label)}</span><span class="model-note">${esc(o.available ? (MODEL_NOTES[o.id] ?? o.note) : (o.reason ?? ''))}</span></button>`).join('');
     type Row = { calls: number; failed: number; costUsd: number; measuredUsd: number; worstCaseUsd: number; medianMs: number | null };
     type UsageView = { scope: string; capUsd: number; spentUsd: number; inFlightUsd: number; remainingUsd: number; total: Row; byModel: (Row & { model: string })[]; byPerson?: (Row & { person: string })[] };
     const usage = await api<UsageView>(`/api/usage${me.isAdmin ? '?scope=company' : ''}`).catch(() => undefined);
@@ -578,22 +912,37 @@ async function panel(name: string) {
     const money = (n: number) => `$${n < 10 ? n.toFixed(2) : n.toFixed(0)}`;
     const MODEL_NAMES: Record<string, string> = { 'gemini-3.8-flash': 'Gemini 3.8 Flash', 'gemini-3.5-flash-lite': 'Gemini Flash-Lite', 'claude-haiku-5-5': 'Claude Haiku 5.5', 'claude-sonnet-5-5': 'Claude Sonnet 5.5' };
     const rows = (list: (Row & Record<string, any>)[], key: string) => list.filter(r => r.calls).map(r => `<tr><td>${esc(MODEL_NAMES[r[key]] ?? r[key])}</td><td>${r.calls}${r.failed ? ` <span class="usage-fail">${r.failed} failed</span>` : ''}</td><td>${money(r.costUsd)}</td><td>${r.medianMs == null ? '—' : `${(r.medianMs / 1000).toFixed(1)} s`}</td></tr>`).join('');
-    const usageHtml = usage ? `<div class="usage"><p class="lbl">AI usage${usage.scope === 'company' ? ' · everyone' : ' · yours'}</p>
-      <p class="usage-head"><span class="usage-big">${money(usage.spentUsd + usage.inFlightUsd)}</span> of ${money(usage.capUsd)} cap · ${money(usage.remainingUsd)} left</p>
+    const usageLine = usage
+      ? usage.scope === 'company'
+        ? `${money(usage.remainingUsd)} left · ${money(usage.total.measuredUsd)} measured`
+        : `${money(usage.remainingUsd)} left of the shared cap.`
+      : '';
+    const usageHtml = usage ? `<div class="usage"><p class="lbl">AI usage</p>
+      <p class="usage-head"><span class="usage-big">${money(usage.spentUsd + usage.inFlightUsd)}</span><span>of ${money(usage.capUsd)}</span></p>
       <div class="usage-bar" role="img" aria-label="${Math.round(100 * (usage.spentUsd + usage.inFlightUsd) / usage.capUsd)}% of the cap used"><i style="width:${Math.min(100, 100 * usage.total.measuredUsd / usage.capUsd)}%"></i><b style="width:${Math.min(100, 100 * (usage.spentUsd + usage.inFlightUsd - usage.total.measuredUsd) / usage.capUsd)}%"></b></div>
-      <p class="usage-note">${usage.scope === 'company' ? `${money(usage.total.measuredUsd)} measured · ${money(usage.total.worstCaseUsd)} charged at worst case for calls that failed without reporting usage (the real bill is likely lower)` : `Your builds: ${money(usage.total.costUsd)}. The cap is shared by everyone.`}</p>
-      <table class="usage-table"><thead><tr><th>Model</th><th>Calls</th><th>Charged</th><th>Typical</th></tr></thead><tbody>${rows(usage.byModel, 'model') || '<tr><td colspan="4">No AI calls yet.</td></tr>'}</tbody></table>
-      ${usage.byPerson ? `<table class="usage-table"><thead><tr><th>Person</th><th>Calls</th><th>Charged</th><th>Typical</th></tr></thead><tbody>${rows(usage.byPerson, 'person')}</tbody></table>` : ''}</div>` : '';
-    const themeHtml = `<div class="theme-choice"><p class="lbl" id="themeLbl">Appearance</p><div class="theme-seg" role="group" aria-labelledby="themeLbl"><button type="button" data-set-theme="dark" aria-pressed="${S.theme === 'dark'}"><b>Dark</b><small>Smoked glass</small></button><button type="button" data-set-theme="light" aria-pressed="${S.theme === 'light'}"><b>Light</b><small>Schematic</small></button></div></div>`;
-    box.innerHTML = `<p>Signed in as ${esc(me.name)}</p>${themeHtml}${models ? `<div class="model-choice"><p class="lbl" id="modelLbl">AI model for your builds and changes</p><div role="radiogroup" aria-labelledby="modelLbl" id="modelGroup">${modelRows(models)}</div></div>` : ''}${usageHtml}<p class="hint">Dark uses Smoked glass with dark previews. Light uses Schematic with Harmony’s staff theme.</p><button class="wide" data-logout>Sign out</button>`;
+      <p class="usage-note">${esc(usageLine)}</p>
+      <details class="settings-fold"><summary>Details</summary><div class="settings-fold-body">
+        <table class="usage-table"><thead><tr><th>Model</th><th>Calls</th><th>Charged</th><th>Typical</th></tr></thead><tbody>${rows(usage.byModel, 'model') || '<tr><td colspan="4">No AI calls yet.</td></tr>'}</tbody></table>
+        ${usage.byPerson ? `<table class="usage-table"><thead><tr><th>Person</th><th>Calls</th><th>Charged</th><th>Typical</th></tr></thead><tbody>${rows(usage.byPerson, 'person')}</tbody></table>` : ''}
+      </div></details></div>` : '';
+    const accountHtml = `<div class="settings-account"><span class="settings-name">${esc(me.name)}</span><button type="button" class="ghost settings-logout" data-logout>Sign out</button></div>`;
+    const themeHtml = `<div class="settings-row"><span class="lbl" id="themeLbl">Appearance</span><div class="theme-seg" role="group" aria-labelledby="themeLbl"><button type="button" data-set-theme="dark" aria-pressed="${S.theme === 'dark'}">Dark</button><button type="button" data-set-theme="light" aria-pressed="${S.theme === 'light'}">Light</button></div></div>`;
+    box.innerHTML = `${accountHtml}${themeHtml}${models ? `<div class="model-choice"><p class="lbl" id="modelLbl">AI model</p><div role="radiogroup" aria-labelledby="modelLbl" id="modelGroup">${modelRows(models)}</div></div>` : ''}${usageHtml}`;
     buttons(box, '[data-set-theme]', b => { b.onclick = () => applyTheme(b.dataset.setTheme as 'dark' | 'light'); });
     buttons(box, '[data-logout]', b => { b.onclick = () => action(async () => { if (S.job) await api(`/api/jobs/${S.job}/cancel`, 'POST', {}); await api('/api/logout', 'POST', {}); sessionStorage.removeItem('builderJob'); location.assign('/'); }); });
     const group = box.querySelector<HTMLElement>('#modelGroup');
-    if (group) buttons(group, '[data-model]', b => { b.onclick = () => action(async () => {
-      const next = await api<ModelView>('/api/me/ai-model', 'PUT', { choice: b.dataset.model });
-      group.innerHTML = modelRows(next); group.querySelectorAll<HTMLButtonElement>('[data-model]').forEach(x => { x.onclick = b.onclick; });
-      toast(`New builds and changes use ${next.options.find(o => o.id === next.choice)?.label}.`);
-    }); });
+    const wireModels = () => {
+      if (!group) return;
+      buttons(group, '[data-model]', b => {
+        b.onclick = () => action(async () => {
+          const next = await api<ModelView>('/api/me/ai-model', 'PUT', { choice: b.dataset.model });
+          group.innerHTML = modelRows(next);
+          wireModels();
+          toast(`New builds and changes use ${next.options.find(o => o.id === next.choice)?.label}.`);
+        });
+      });
+    };
+    wireModels();
   } else if (name === 'connect') { await renderConnections(box, toast, () => panelSeq === seq && S.panel === 'connect'); }
   else if (!a) { box.innerHTML = '<p class="hint">Build an app first.</p>'; }
   else if (!a.canEdit) { box.innerHTML = '<p class="hint">Only editors can open this panel.</p>'; }
@@ -605,7 +954,10 @@ async function panel(name: string) {
     if (panelSeq === seq && S.panel === name && S.app?.id === a.id) disposeSharing = dispose;
     else dispose?.();
   }
-  if (panelSeq === seq && S.panel === name) island.revealContent(name, !!wasPanel);
+  if (panelSeq === seq && S.panel === name) {
+    island.revealContent(name, !!wasPanel);
+    refreshScrollFade(box);
+  }
 }
 
 bar.addEventListener('submit', e => { e.preventDefault(); void submit(input.value); });
@@ -654,21 +1006,22 @@ buttons($('splitPane'), '.split-tabs button', b => {
   });
 })();
 // Hover and keyboard focus open the ring. The hub never toggles it on click.
-function closeVersions() { versionRing.close(); }
+function closeVersions() { versionRing.close(); fullscreenReveal.recheck('ring'); }
 $('ringClose').onclick = () => { closeVersions(); input.focus(); };
-let peek: ReturnType<typeof setTimeout>;
-const inChat = (target: EventTarget | null) => target instanceof Node && (thread.contains(target) || bar.contains(target));
-for (const el of [bar,$('chatLine')]) el.addEventListener('mouseenter', () => { clearTimeout(peek); peek = setTimeout(() => { if (!S.busy && !thread.hidden && thread.dataset.state === 'collapsed') chat('peek'); },350); });
-$('chatLine').onclick = () => chat('open'); $('chatMin').onclick = () => chat('collapsed');
-document.addEventListener('mousemove', e => { if (!inChat(e.target)) { clearTimeout(peek); if(thread.dataset.state==='peek')chat('collapsed'); } });
-preview.addEventListener('mouseenter',()=>{clearTimeout(peek);if(thread.dataset.state==='peek')chat('collapsed');});
-document.addEventListener('pointerdown', e => { if (ring.classList.contains('open') && !ring.contains(e.target as Node)) closeVersions(); if(!inChat(e.target) && !$('history').contains(e.target as Node)) chat('collapsed'); });
-window.addEventListener('blur',()=>{setTimeout(()=>{if(document.activeElement===S.frame?.iframe)chat('collapsed');},0);});
-$('chatExpand').onclick=()=>{const on=document.body.classList.toggle('chat-expanded');$('chatExpand').textContent=on?'Less room':'More room';};
-$('histBtn').onclick=()=>{$('history').hidden=!$('history').hidden;renderMessages();if(!$('history').hidden)$('historyClose').focus();};
-$('historyClose').onclick=()=>{$('history').hidden=true;$('histBtn').focus();};
-buttons(dock,'button',b=>{b.onclick=()=>action(()=>panel(b.dataset.panel!));});
-window.addEventListener('resize',placeBar);
+document.addEventListener('pointerdown', e => {
+  const target = e.target as Node;
+  if (ring.classList.contains('open') && !ring.contains(target)) closeVersions();
+  if (historyPanel.isOpen && !$('history').contains(target) && !bar.contains(target)) historyPanel.close(false);
+});
+window.addEventListener('blur', () => {
+  setTimeout(() => {
+    if (document.activeElement === S.frame?.iframe) historyPanel.close(false);
+  }, 0);
+});
+$('histBtn').onclick = () => { renderMessages(); historyPanel.toggle(true); };
+$('historyClose').onclick = () => historyPanel.close(true);
+buttons(dock, 'button', b => { b.onclick = () => action(() => panel(b.dataset.panel!)); });
+window.addEventListener('resize', placeBar);
 $('versionSearch').addEventListener('input', () => renderVersionList(S.viewing ?? S.versions[0]?.id ?? ''));
 $('themeBtn').onclick = () => applyTheme(S.theme === 'dark' ? 'light' : 'dark');
 $('fullscreenBtn').onclick = () => { setFullPreview(!document.body.classList.contains('full-preview')); requestAnimationFrame(drawWires); };
@@ -679,9 +1032,11 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Escape') {
     if (document.body.classList.contains('full-preview')) { setFullPreview(false); return; }
     if (S.split) { closeSplit(); input.focus(); return; }
-    closePanel(); closeVersions(); $('history').hidden = true; $('forcePublish').hidden = true; chat('collapsed');
-    if (S.arranging) { S.frame?.host.command('arrange'); S.arranging = false; S.arrangement = undefined; S.arrangeState = undefined; renderArrangeTools(); $('arrangeBtn').textContent = 'Arrange'; $('arrangeBtn').setAttribute('aria-pressed', 'false'); if (S.app) action(() => openVersion(S.app!.draftVersionId)); }
-    input.focus();
+    const historyWasOpen = historyPanel.isOpen;
+    closePanel(); closeVersions(); historyPanel.close(false); $('forcePublish').hidden = true;
+    if (S.arranging) { S.frame?.host.command('arrange'); S.arranging = false; S.arrangement = undefined; S.arrangeState = undefined; renderArrangeTools(); $('viewing').hidden = true; $('viewing').textContent = ''; $('arrangeBtn').textContent = 'Arrange'; $('arrangeBtn').setAttribute('aria-pressed', 'false'); if (S.app) action(() => openVersion(S.app!.draftVersionId)); }
+    if (historyWasOpen) $('histBtn').focus();
+    else input.focus();
     return;
   }
   if (!typing && !e.metaKey && !e.ctrlKey && !e.altKey) {
@@ -761,15 +1116,16 @@ $('arrangeBtn').onclick=()=>action(async()=>{
   if (!S.app?.layout || S.busy || S.publishing) return;
   if (!S.arranging) {
     closeVersions(); S.arranging=true; S.arrangeState=undefined; renderRing(); S.arrangement=structuredClone(S.app.layout);
-    $('viewing').textContent='Arranging · drag to move · Shift+click multi-select · draw on dots · Esc cancels';
+    $('viewing').hidden = false;
+    $('viewing').textContent='Drag to move, Shift+click to select, or Esc to cancel.';
     $('arrangeBtn').setAttribute('aria-pressed','true'); $('arrangeBtn').textContent='Done';
     renderArrangeTools();
     S.frame?.host.command('arrange',{layout:S.arrangement,titles:Object.fromEntries((S.app.pieces??[]).map((p:{id:string;title:string})=>[p.id,p.title]))});
-
   } else {
     await api(`/api/apps/${S.app.id}/layout`,'PUT',{layout:S.arrangement,revision:S.app.revision});
     S.frame?.host.command('arrange'); S.arranging=false; S.arrangement=undefined; S.arrangeState=undefined;
     renderArrangeTools();
+    $('viewing').hidden = true; $('viewing').textContent = '';
     $('arrangeBtn').setAttribute('aria-pressed','false'); $('arrangeBtn').textContent='Arrange';
     await refresh();await openVersion(S.app.draftVersionId);toast('Saved the arrangement.');
   }
@@ -790,7 +1146,7 @@ async function main() {
     $('avatar').textContent=me.name.split(' ').map((n:string)=>n[0]).join('');$('avatar').title=me.name;
     const params=new URLSearchParams(location.search),appId=params.get('app');
     if(appId)await openApp(appId);
-    if(params.get('mode')==='published'&&S.app?.publishedVersionId){await openVersion(S.app.publishedVersionId,true);$('viewing').textContent='Live · what the team sees';input.disabled=true;$('send').setAttribute('disabled','');}
+    if(params.get('mode')==='published'&&S.app?.publishedVersionId){await openVersion(S.app.publishedVersionId,true);renderApp();}
     const jobId=sessionStorage.getItem('builderJob');if(jobId){S.busy=true;await followJob(jobId);}else input.focus();
   }catch(e){toast((e as Error).message);}
 }
