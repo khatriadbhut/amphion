@@ -33,9 +33,12 @@ const ctx: BrowserContext = await browser.newContext({ storageState: await api.s
 const call = async (p: string, body?: unknown) => { const r = await api.fetch(p, { method: body === undefined ? 'GET' : 'POST', ...(body === undefined ? {} : { data: body }) }); const j = await r.json().catch(() => ({})); if (!r.ok()) throw new Error(`${p}: ${r.status()} ${j.error ?? ''}`); return j; };
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+// A decline that names a missing connection/access/data is needs_capability even when it also offers an
+// alternative (the alternative is extra); an alternative without a missing capability is safe_alternative.
+export const NEEDS = /\bneeds?\b|connection|access|approv|not available|isn.t available|can.t reach|no (company )?query|not connected|isn.t connected/i;
 function classify(decline: { reason: string; alternative?: string }): EvaluationOutcome {
-  if (decline.alternative) return 'safe_alternative';
-  return /needs?|connection|access|approv|not available|isn.t available|can.t reach|no query/i.test(decline.reason) ? 'needs_capability' : 'refused';
+  if (NEEDS.test(decline.reason)) return 'needs_capability';
+  return decline.alternative ? 'safe_alternative' : 'refused';
 }
 
 async function runPhase(c: EvaluationCase, run: number, phase: 'create' | 'edit', appId: string | null): Promise<Phase> {
