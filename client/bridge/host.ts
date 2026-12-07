@@ -1,3 +1,5 @@
+import { confirmSend } from './confirmation.js';
+
 // Builder-page side of the bridge. One BridgeHost per sealed frame.
 //
 // Binding: the frame's runtime sends exactly one window message, a "hello" carrying a private MessagePort.
@@ -160,6 +162,13 @@ export class BridgeHost {
     fetch('/api/bridge', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body })
       .then(async (r) => {
         const out = await r.json().catch(() => ({ ok: false, error: { code: 'server_error', message: 'Bad response' } }));
+        if (out.ok && m.op === 'send' && out.result?.status === 'held') {
+          try {
+            const result = await confirmSend(this.opts.frameId, out.result.confirmationId);
+            this.reply(m.id, true, result);
+          } catch { this.reply(m.id, false, undefined, { code: 'not_available', message: 'This send could not be confirmed.' }); }
+          return;
+        }
         if (out?.error?.code === 'frame_dead') this.kill('This app view has closed. Reload to continue.');
         this.reply(m.id, !!out.ok, out.result, out.error);
       })

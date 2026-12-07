@@ -1,3 +1,4 @@
+import { renderConnections, updateConnectionsBadge } from './connections.js';
 import { mountSealedFrame, saveFile } from '../bridge/host.js';
 import { mountPendingPreview, type PendingPreview } from '../lab/pending.js';
 import { VersionRing } from './version-ring.js';
@@ -221,7 +222,9 @@ async function publishVersion(id: string, force = false) {
   S.publishing = id; S.publishError = undefined; versionRing.open(); renderRing(); renderApp();
   try {
     const reply = await api(`/api/apps/${S.app.id}/publish`, 'POST', { versionId: id, force });
-    $('forcePublish').hidden = true; await refresh(); toast(reply.line);
+    void updateConnectionsBadge().catch(() => {});
+    $('forcePublish').hidden = true; await refresh();
+    toast(reply.requestedSites?.length ? `${reply.line} Site approval requested: ${reply.requestedSites.join(', ')}. Open Connections.` : reply.line);
   } catch (e) {
     S.publishError = (e as Error).message;
     if (e instanceof ApiError && e.reply.canForce) {
@@ -492,7 +495,7 @@ async function panel(name: string) {
   } else if (name === 'settings') {
     const me = await api('/api/me'); box.innerHTML = `<p>Signed in as ${esc(me.name)}</p><p class="hint">Obsidian preview. Apps opened by the team use their own theme.</p><button class="wide" data-logout>Sign out</button>`;
     buttons(box, '[data-logout]', b => { b.onclick = () => action(async () => { if (S.job) await api(`/api/jobs/${S.job}/cancel`, 'POST', {}); await api('/api/logout', 'POST', {}); sessionStorage.removeItem('builderJob'); location.assign('/'); }); });
-  } else if (name === 'connect') { box.innerHTML = '<p class="hint">Apps can read the company queries available to their creator. Outside connections are not switched on in this build.</p>'; }
+  } else if (name === 'connect') { await renderConnections(box, toast, () => S.panel === 'connect'); }
   else if (!a) { box.innerHTML = '<p class="hint">Build an app first.</p>'; }
   else if (!a.canEdit) { box.innerHTML = '<p class="hint">Only editors can open this panel.</p>'; }
   else if (name === 'about') {
@@ -680,6 +683,8 @@ async function main() {
       $<HTMLFormElement>('loginForm').onsubmit=e=>{e.preventDefault();action(async()=>{await api('/api/login','POST',{userId:$<HTMLSelectElement>('loginPeople').value});location.reload();});};
       input.disabled=true;$('send').setAttribute('disabled','');return;
     }
+    void updateConnectionsBadge().catch(() => {});
+    setInterval(() => { if (!document.hidden) void updateConnectionsBadge().catch(() => {}); }, 15_000);
     $('avatar').textContent=me.name.split(' ').map((n:string)=>n[0]).join('');$('avatar').title=me.name;
     const params=new URLSearchParams(location.search),appId=params.get('app');
     if(appId)await openApp(appId);

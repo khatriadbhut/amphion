@@ -75,7 +75,7 @@
   await attempt('raw SQL through query params', () => failed(app.query('customer_health', { sql: 'DROP TABLE patients' })), /bad_request/);
   await attempt('prototype pollution through a row', () => failed(app.save('notes', JSON.parse('{"__proto__": {"admin": true}, "text": "x"}'))), /bad_request/);
   await attempt('oversized save (9 MB)', () => failed(app.save('notes', { text: 'x'.repeat(9_000_000) })), /bad_request/);
-  await attempt('call a switched-off block (fetch)', () => failed(app.fetch('anything', '/')), /not_available/);
+  await attempt('proxy refuses an internal site', () => failed(app.fetch('127.0.0.1', '/')), /forbidden/);
   await attempt('stale delete (row changed since)', async () => {
     const row = await app.save('notes', { text: 'v1' });
     await app.save('notes', { text: 'v2' }, { id: row.id, rev: row._rev });

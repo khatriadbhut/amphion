@@ -6,6 +6,7 @@
 // on talks over that private port and ignores window messages. If the frame ever navigates, the new page
 // cannot get the port — so it has no bridge at all, not even while it is still loading.
 
+import type { FetchOptions } from '../shared/connections.js';
 import { builderControls } from './builder-controls.js';
 
 type Reply = { amphion: 1; kind: 'reply'; id: string; ok: boolean; result?: unknown; error?: { code: string; message: string } };
@@ -56,7 +57,7 @@ type Reply = { amphion: 1; kind: 'reply'; id: string; ok: boolean; result?: unkn
   function call(op: string, args: Record<string, unknown> = {}): Promise<any> {
     return new Promise((resolve, reject) => {
       const id = `${Date.now().toString(36)}-${(seq++).toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
-      const timer = window.setTimeout(() => { pending.delete(id); reject(new Error('The builder did not answer in time.')); }, 20_000);
+      const timer = window.setTimeout(() => { pending.delete(id); reject(Object.assign(new Error('The builder did not answer in time.'), { code: 'not_available' })); }, op === 'send' ? 11 * 60_000 : 20_000);
       pending.set(id, { resolve, reject, timer });
       send({ amphion: 1, kind: 'call', id, op, args });
     });
@@ -78,7 +79,7 @@ type Reply = { amphion: 1; kind: 'reply'; id: string; ok: boolean; result?: unkn
     remove: (collection: string, id: string, rev: number) => call('remove', { collection, id, rev }),
     query: (name: string, params?: Record<string, string | number>) => call('query', { name, ...(params ? { params } : {}) }),
     action: (name: string, params?: Record<string, unknown>) => call('action', { name, ...(params ? { params } : {}) }),
-    fetch: (connection: string, path: string, query?: Record<string, string>) => call('fetch', { connection, path, ...(query ? { query } : {}) }),
+    fetch: (site: string, path: string, params?: FetchOptions) => call('fetch', { site, path, ...(params ? { params } : {}) }),
     send: (connection: string, payload: Record<string, unknown>) => call('send', { connection, payload }),
     files: (action: 'list' | 'get' | 'put' | 'remove', opts: Record<string, unknown> = {}) => call('files', { action, ...opts }),
     /** Open a link in a new tab. The builder opens approved sites directly and asks the person about any other. */

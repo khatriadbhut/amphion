@@ -1,3 +1,5 @@
+import { mountConnections } from './connections/routes.js';
+import type { ProxyDeps } from './connections/proxy.js';
 import { mountAppRoutes } from './apps/routes.js';
 import { GoogleGenAI } from '@google/genai';
 import { GeminiProvider } from './ai/gemini.js';
@@ -72,7 +74,7 @@ function labBundle(): string {
 }
 
 /** The builder: the interface people use, its API, and the bridge endpoint apps reach through it. */
-export function createBuilderApp(db: DB, harnessOptions?: HarnessOptions): Express {
+export function createBuilderApp(db: DB, harnessOptions?: HarnessOptions, connectionOptions?: { proxy?: ProxyDeps }): Express {
   const app = express();
   app.disable('x-powered-by');
   app.use(onlyHost(`${config.builder.host}:${config.builder.port}`));
@@ -97,6 +99,7 @@ export function createBuilderApp(db: DB, harnessOptions?: HarnessOptions): Expre
   app.locals.harness = harness;
   mountHarness(app, harness);
   mountAppRoutes(app, db);
+  mountConnections(app, db);
 
   app.get('/api/health', (_req, res) => res.json({ ok: true }));
 
@@ -127,7 +130,7 @@ export function createBuilderApp(db: DB, harnessOptions?: HarnessOptions): Expre
   });
   app.delete('/api/frames/:id', requirePerson, (req, res) => { killFrame(db, req.person!, req.params.id); res.json({ ok: true }); });
   const ownerOf = (appId: string) => db.prepare('SELECT owner_id FROM apps WHERE id = ?').pluck().get(appId) as string;
-  app.post('/api/bridge', requirePerson, bridgeHandler({ db, company, ownerOf }));
+  app.post('/api/bridge', requirePerson, bridgeHandler({ db, company, ownerOf, proxy: connectionOptions?.proxy }));
 
   // The sealed-frame lab (step 2): shows the sandbox and the attack results.
   app.get('/api/lab/apps', requirePerson, async (req, res) => {
