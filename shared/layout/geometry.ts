@@ -11,10 +11,10 @@ export const snap = (n: number, fine = false): number => Math.round(n / (fine ? 
 export const overlaps = (a: Rect, b: Rect): boolean =>
   a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
-export function inside(rect: Rect): boolean {
+export function inside(rect: Rect, maxW = GRID_WIDTH): boolean {
   return [rect.x, rect.y, rect.w, rect.h].every(Number.isSafeInteger)
     && rect.x >= 0 && rect.y >= 0 && rect.w >= 1 && rect.h >= 1
-    && rect.x + rect.w <= GRID_WIDTH && Number.isSafeInteger(rect.y + rect.h);
+    && rect.x + rect.w <= maxW && Number.isSafeInteger(rect.y + rect.h);
 }
 
 export function cloneLayout(layout: Layout): Layout {
@@ -37,19 +37,24 @@ export function cloneLayout(layout: Layout): Layout {
 
 /** Index by fine-unit column so a tall piece never allocates an unbounded bitmap. */
 export class Occupancy {
-  private columns: Placed[][] = Array.from({ length: GRID_WIDTH }, () => []);
+  private columns: Placed[][];
+  private maxW: number;
 
-  constructor(pieces: Placed[] = []) { pieces.forEach(p => this.add(p)); }
+  constructor(pieces: Placed[] = [], maxW = GRID_WIDTH) {
+    this.maxW = maxW;
+    this.columns = Array.from({ length: maxW }, () => []);
+    pieces.forEach(p => this.add(p));
+  }
 
   add(piece: Placed): void {
-    for (let x = Math.max(0, piece.x); x < Math.min(GRID_WIDTH, piece.x + piece.w); x++) {
+    for (let x = Math.max(0, piece.x); x < Math.min(this.maxW, piece.x + piece.w); x++) {
       this.columns[x].push(piece);
     }
   }
 
   blockers(rect: Rect): Placed[] {
     const found = new Map<string, Placed>();
-    for (let x = Math.max(0, rect.x); x < Math.min(GRID_WIDTH, rect.x + rect.w); x++) {
+    for (let x = Math.max(0, rect.x); x < Math.min(this.maxW, rect.x + rect.w); x++) {
       for (const p of this.columns[x]) if (overlaps(rect, p)) found.set(p.id, p);
     }
     return [...found.values()];

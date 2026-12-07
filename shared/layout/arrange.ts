@@ -11,7 +11,7 @@ import { cloneLayout, getPiece, getPlaced, inside, Occupancy, overlaps, snap, ty
 import type { Layout, PieceKind, Placed, PlacementOptions, Point, Result, Section, SpacingPreset } from './types.js';
 import { validate } from './validate.js';
 
-export const SPACING_GAPS: Readonly<Record<SpacingPreset, number>> = { tight: 10, normal: 16, roomy: 24 };
+export const SPACING_GAPS: Readonly<Record<SpacingPreset, number>> = { tight: 8, normal: 12, roomy: 20 };
 
 const STRETCH_FIRST = new Set<PieceKind>(['table', 'list', 'queue', 'cardlist', 'timeline', 'chart', 'form']);
 const STICKY_KINDS = new Set<PieceKind>(['search', 'number', 'progress', 'result', 'text', 'custom']);

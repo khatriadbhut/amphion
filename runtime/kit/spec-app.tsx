@@ -5,8 +5,11 @@ import { checkLogicExamples } from '../logic-checks.js';
 
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { applyContentHeights } from '../../shared/layout/content.js';
+import { CELL } from '../../shared/layout/defaults.js';
+import { engineKind } from '../../shared/layout/for-spec.js';
+import { columnsForWidth, reflow, type ColumnCount } from '../../shared/layout/reflow.js';
 import { SPACING_GAPS } from '../../shared/layout/arrange.js';
-import type { Layout, Section } from '../../shared/layout/types.js';
+import type { Layout, PieceIn, Section } from '../../shared/layout/types.js';
 import type { QueryColumn } from '../../shared/query.js';
 import {
   App, Grid, Cell, Piece, Stats, NumberPiece, TablePiece, QueuePiece, ListPiece, ChartPiece, ChecklistPiece, TimelinePiece,
@@ -282,21 +285,31 @@ export function SpecApp({ spec, logic, custom = {} }: { spec: Spec; logic: Recor
   };
 
   const layout = spec.layout as Layout | undefined;
+  const layoutPieces = useMemo<PieceIn[]>(
+    () => spec.pieces.map((p: any) => ({
+      id: p.id,
+      kind: engineKind(p.kind),
+      size: p.size,
+      ...(typeof p.minW === 'number' ? { minW: p.minW } : {}),
+      ...(typeof p.minH === 'number' ? { minH: p.minH } : {}),
+    })),
+    [spec.pieces],
+  );
   return (
     <App title={spec.title} subtitle={spec.subtitle}>
       {layout?.placed
-        ? <SquareGrid layout={layout} render={(id) => <PieceBoundary id={id}><PieceRender render={() => render(spec.pieces.find((p: any) => p.id === id))} /></PieceBoundary>} />
+        ? <SquareGrid layout={layout} pieces={layoutPieces} render={(id) => <PieceBoundary id={id}><PieceRender render={() => render(spec.pieces.find((p: any) => p.id === id))} /></PieceBoundary>} />
         : <Grid>{spec.pieces.map((p: any) => <Cell key={p.id} span={spanOf(p)}><PieceBoundary id={p.id}><PieceRender render={() => render(p)} /></PieceBoundary></Cell>)}</Grid>}
     </App>
   );
 }
 
 /* ------------------------------------------------------------------ the square grid */
-// 12 columns of SQUARE cells, positions in quarter-cell units (48 across). Stored heights are minimums:
-// when content is taller, the engine grows that piece and moves auto-placed pieces below it (pinned ones never move).
-// Under 640 px the pieces stack in reading order.
-const GAP = 16;
-function SquareGrid({ layout: saved, render }: { layout: Layout; render: (id: string) => ReactNode }) {
+// Canonical layout is 12 square columns (48 quarter-cell units); Arrange always edits 12 columns.
+// When viewing, column count follows the grid width (8, 12, 16 or 20) so cells stay ~64–96 px;
+// under 640 px pieces stack in reading order. Stored heights are minimums and grow from content.
+const GAP = 12;
+function SquareGrid({ layout: saved, pieces, render }: { layout: Layout; pieces: readonly PieceIn[]; render: (id: string) => ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   // While arranging, the builder's arrange layer (runtime/builder-controls) drives positions through this event, so
@@ -308,10 +321,16 @@ function SquareGrid({ layout: saved, render }: { layout: Layout; render: (id: st
     window.addEventListener('amphion:layout', on);
     return () => window.removeEventListener('amphion:layout', on);
   }, []);
-  const layout = override ?? saved;
+  const arranged = !!override;
+  const cols: ColumnCount = arranged || !width || width < 640 ? 12 : columnsForWidth(width);
+  const layout = useMemo(
+    () => (arranged ? override! : cols === 12 ? saved : reflow(saved, pieces, cols)),
+    [arranged, override, cols, saved, pieces],
+  );
   const gap = SPACING_GAPS[layout.spacing ?? 'normal'] ?? GAP;
   const [need, setNeed] = useState<Record<string, number>>({});
-  const u = (width + gap) / 48; // one quarter-cell, including its share of the gutter
+  const gridUnits = cols * CELL;
+  const u = (width + gap) / gridUnits; // one quarter-cell, including its share of the gutter
 
   // Measure every piece's NATURAL height in one pass: switch the fill off, read, switch it back on —
   // all before paint. Recomputed from scratch on any width or content change, so pieces shrink back
@@ -367,7 +386,6 @@ function SquareGrid({ layout: saved, render }: { layout: Layout; render: (id: st
   // On normal loads/updates, measure synchronously before paint so heights fit without flashing.
   // While arranging (override is set), let the 230 ms CSS squeeze transition finish before measuring natural heights,
   // otherwise data-measuring's `transition: none` cancels the animation on the very frame the layout changes.
-  const arranged = !!override;
   useLayoutEffect(() => {
     if (!arranged) { measure(); return; }
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) { measure(); return; }
@@ -396,7 +414,7 @@ function SquareGrid({ layout: saved, render }: { layout: Layout; render: (id: st
       const tallest = Math.max(...ids.map((id) => Math.max(need[id] ?? 0, layout.placed[id].h)));
       for (const id of ids) if (tallest > layout.placed[id].h) grown[id] = tallest;
     }
-    let next = Object.keys(grown).length ? applyContentHeights(layout, grown).layout : layout;
+    let next = Object.keys(grown).length ? applyContentHeights(layout, grown, gridUnits).layout : layout;
     if (visibleSections.length) {
       const placed = Object.fromEntries(Object.entries(next.placed).map(([k, v]) => [k, { ...v }]));
       const orderedSecs = [...visibleSections].sort((a, b) => a.y - b.y);
@@ -440,7 +458,7 @@ function SquareGrid({ layout: saved, render }: { layout: Layout; render: (id: st
       next = { ...next, placed };
     }
     return next;
-  }, [layout, need, visibleSections]);
+  }, [layout, need, visibleSections, gridUnits]);
 
   useEffect(() => {
     window.dispatchEvent(new CustomEvent('amphion:layout-rendered'));
@@ -478,7 +496,7 @@ function SquareGrid({ layout: saved, render }: { layout: Layout; render: (id: st
         // the dot grid (decided): one dot at every CELL CORNER of the 12 square columns, in the middle of the gutter,
         // so every piece edge lines up with the dots. Pitch = one cell = 4 finest units.
         ...(width ? { '--cell': `${4 * u}px`, '--u': `${u}px`, '--gutter-half': `${gap / 2}px` } as React.CSSProperties : {}) }}
-        data-unit={u || undefined} data-gap={gap} data-spacing={layout.spacing ?? 'normal'}>
+        data-cols={cols} data-unit={u || undefined} data-gap={gap} data-spacing={layout.spacing ?? 'normal'}>
         {width > 0 && visibleSections.map((s) => {
           const members = s.pieceIds.map((id) => effective.placed[id]).filter(Boolean);
           if (!members.length) return null;

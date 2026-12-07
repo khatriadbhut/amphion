@@ -1,7 +1,7 @@
 // The Amphion kit: the pieces generated apps are built from. Spec: docs/research/kit-patterns.md
 // Every data piece has the same anatomy (header, body, status sentence) and the same four states.
 
-import React, { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ResponsiveContainer, ComposedChart, Area, Line, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ReferenceLine, ReferenceDot } from 'recharts';
 import { icons } from './icons.js';
 
@@ -10,6 +10,43 @@ const fmt = (n: unknown, digits?: number) =>
   typeof n === 'number' && Number.isFinite(n) ? n.toLocaleString('en-US', digits === undefined ? undefined : { minimumFractionDigits: digits, maximumFractionDigits: digits }) : String(n ?? '');
 
 export type Tone = 'done' | 'waiting' | 'blocked' | 'info' | 'neutral' | 'accent';
+
+/** Hides visible scrollbars (via .k-scroll) and toggles edge-fade masks only while more content can scroll in that direction. */
+function bindScrollFade(el: HTMLElement): () => void {
+  let raf = 0;
+  const setFlag = (name: string, on: boolean) => {
+    if (on) { if (el.getAttribute(name) !== 'true') el.setAttribute(name, 'true'); }
+    else if (el.hasAttribute(name)) el.removeAttribute(name);
+  };
+  const sync = () => {
+    raf = 0;
+    setFlag('data-scroll-top', el.scrollTop > 1);
+    setFlag('data-scroll-bottom', el.scrollTop + el.clientHeight < el.scrollHeight - 1);
+    setFlag('data-scroll-left', el.scrollLeft > 1);
+    setFlag('data-scroll-right', el.scrollLeft + el.clientWidth < el.scrollWidth - 1);
+  };
+  const schedule = () => { if (!raf) raf = requestAnimationFrame(sync); };
+  sync();
+  el.addEventListener('scroll', schedule, { passive: true });
+  const ro = new ResizeObserver(schedule);
+  ro.observe(el);
+  const mo = new MutationObserver(schedule);
+  mo.observe(el, { childList: true, subtree: true, characterData: true });
+  return () => {
+    if (raf) cancelAnimationFrame(raf);
+    el.removeEventListener('scroll', schedule);
+    ro.disconnect();
+    mo.disconnect();
+  };
+}
+
+function useScrollFade<T extends HTMLElement>() {
+  const cleanup = useRef<(() => void) | null>(null);
+  return useCallback((el: T | null) => {
+    cleanup.current?.();
+    cleanup.current = el ? bindScrollFade(el) : null;
+  }, []);
+}
 
 /* ------------------------------------------------------------------ small parts */
 export function Icon({ name, size = 16 }: { name: keyof typeof icons; size?: number }) {
@@ -36,8 +73,9 @@ export const SampleTag = () => <span className="k-sample" title="Made-up rows fo
 
 export function Tabs<T extends string>({ tabs, value, onChange, label }: { tabs: { id: T; label: string; count?: number }[]; value: T; onChange: (id: T) => void; label: string }) {
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
+  const scrollRef = useScrollFade<HTMLDivElement>();
   return (
-    <div className="k-tabs" role="tablist" aria-label={label}>
+    <div ref={scrollRef} className="k-tabs k-scroll" role="tablist" aria-label={label}>
       {tabs.map((t, i) => (
         <button key={t.id} ref={(el) => { refs.current[i] = el; }} role="tab" className="k-tab" aria-selected={t.id === value} tabIndex={t.id === value ? 0 : -1}
           onClick={() => onChange(t.id)}
@@ -221,6 +259,7 @@ export function TablePiece<R extends Record<string, any>>({ columns, rows, onRow
   const [sort, setSort] = useState(defaultSort);
   const [q, setQ] = useState('');
   const [page, setPage] = useState(0);
+  const scrollRef = useScrollFade<HTMLDivElement>();
   const shown = useMemo(() => {
     let out = rows;
     if (q.trim()) { const n = q.toLowerCase(); out = out.filter((r) => columns.some((c) => String(r[c.key] ?? '').toLowerCase().includes(n))); }
@@ -242,7 +281,7 @@ export function TablePiece<R extends Record<string, any>>({ columns, rows, onRow
       {noMatch ? (
         <StateBlock state={{ empty: { title: 'Nothing matches this search.', icon: 'search', action: { label: 'Clear search', onClick: () => setQ('') } } }} />
       ) : (
-        <div className="k-tablewrap">
+        <div ref={scrollRef} className="k-tablewrap k-scroll">
           <table className="k-table">
             <thead><tr>{columns.map((c) => {
               const active = sort?.key === c.key;
@@ -282,9 +321,10 @@ export function ListPiece<I extends { id: string }>({ items, rowIcon, rowTitle, 
   items: I[]; rowIcon?: (i: I) => keyof typeof icons; rowTitle: (i: I) => ReactNode; sub?: (i: I) => ReactNode;
   pill?: (i: I) => { tone: Tone; label: string } | undefined; when?: (i: I) => ReactNode; onPick?: (i: I) => void; selected?: string;
 }) {
+  const scrollRef = useScrollFade<HTMLUListElement>();
   return (
     <Piece {...piece} flush>
-      <ul className="k-list" role="listbox" aria-label={piece.title}>
+      <ul ref={scrollRef} className="k-list k-scroll" role="listbox" aria-label={piece.title}>
         {items.map((it) => {
           const p = pill?.(it);
           return (
@@ -328,6 +368,8 @@ export function QueuePiece<R extends QueueRow>({ tabs, tab, onTab, rows, renderD
   useEffect(() => { if (!rows.some((r) => r.id === sel)) setSel(rows[0]?.id); }, [rows, sel]);
   const current = rows.find((r) => r.id === sel);
   const listRef = useRef<HTMLDivElement>(null);
+  const paneScrollRef = useScrollFade<HTMLDivElement>();
+  const detailScrollRef = useScrollFade<HTMLDivElement>();
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement)?.closest('input, textarea, select')) return;
@@ -344,7 +386,7 @@ export function QueuePiece<R extends QueueRow>({ tabs, tab, onTab, rows, renderD
     <Piece {...piece} flush>
       {tabs && tab && onTab && <Tabs tabs={tabs} value={tab} onChange={onTab} label={piece.title ?? 'Queue views'} />}
       <div className={cx('k-queue', rows.length === 0 && !toolbar && 'empty')} ref={listRef}>
-        <div className="pane" role="listbox" aria-label="Items" tabIndex={0}>
+        <div ref={paneScrollRef} className="pane k-scroll" role="listbox" aria-label="Items" tabIndex={0}>
           {toolbar && <div className="k-filters" style={{ paddingTop: 12 }}>{toolbar}</div>}
           {rows.length === 0 ? (
             <StateBlock state={{ empty: { title: 'All caught up.', detail: 'Nothing is waiting here right now.', icon: 'done' } }} />
@@ -357,7 +399,7 @@ export function QueuePiece<R extends QueueRow>({ tabs, tab, onTab, rows, renderD
           ))}
         </div>
         {(rows.length > 0 || toolbar) && <div className="pane">
-          {current ? <div className="k-detail">{renderDetail(current)}</div> : <StateBlock state={{ empty: { title: 'Pick an item to see it here.' } }} />}
+          {current ? <div ref={detailScrollRef} className="k-detail k-scroll">{renderDetail(current)}</div> : <StateBlock state={{ empty: { title: 'Pick an item to see it here.' } }} />}
           {current && actions && <div className="k-actionbar">{actions(current)}</div>}
           {keys && keys.length > 0 && (
             <div className="k-status"><span className="k-keys">

@@ -5,6 +5,8 @@ export { move, resize, swap, placeRelative, readingOrderForPhone } from './opera
 export type { Relative } from './operations.js';
 export { findFit } from './fit.js';
 export { applyContentHeights } from './content.js';
+export { columnsForWidth, reflow } from './reflow.js';
+export type { ColumnCount } from './reflow.js';
 export { validate } from './validate.js';
 export {
   SPACING_GAPS,
