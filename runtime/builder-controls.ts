@@ -123,7 +123,9 @@ export function builderControls(send: (message: unknown) => void) {
   const unit = () => Number(grid()?.dataset.unit) || 0;
   const gap = () => Number(grid()?.dataset.gap) || 16;
   const area = (id: string) => grid()?.querySelector<HTMLElement>(`[data-area="${id}"]`) ?? document.querySelector<HTMLElement>(`[data-area="${id}"]`);
-  const titleOf = (id: string) => area(id)?.querySelector('.k-title')?.textContent?.trim() || id.replaceAll('_', ' ').replace(/^./, (c) => c.toUpperCase());
+  // piece titles come from the builder (the spec), so pieces with no visible title (stats strips) still get their name
+  let titles: Record<string, string> = {};
+  const titleOf = (id: string) => titles[id] || area(id)?.querySelector('.k-title')?.textContent?.trim() || id.replaceAll('_', ' ').replace(/^./, (c) => c.toUpperCase());
   const cells = (n: number) => { const q = Math.round(n) / 4; return Number.isInteger(q) ? String(q) : q.toFixed(2).replace(/0$/, ''); };
   const publish = (overrideLayout: Layout | null | undefined = L) =>
     window.dispatchEvent(new CustomEvent('amphion:layout', { detail: overrideLayout ? structuredClone(overrideLayout) : null }));
@@ -1273,6 +1275,7 @@ export function builderControls(send: (message: unknown) => void) {
       runAction(msg.op, msg.value);
     }
     if (msg.action === 'arrange') {
+      if (msg.titles && typeof msg.titles === 'object') titles = Object.fromEntries(Object.entries(msg.titles as Record<string, unknown>).filter(([k, v]) => ID.test(k) && typeof v === 'string').map(([k, v]) => [k, String(v).slice(0, 80)]));
       setCodeHover(undefined);
       const next = msg.layout?.placed && Array.isArray(msg.layout.order) ? structuredClone(msg.layout) as Layout : undefined;
       if (!next) { end(); return; }

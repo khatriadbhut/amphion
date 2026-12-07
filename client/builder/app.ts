@@ -660,7 +660,7 @@ $('arrangeBtn').onclick=()=>action(async()=>{
     $('viewing').textContent='Arranging · drag to move · Shift+click multi-select · draw on dots · Esc cancels';
     $('arrangeBtn').setAttribute('aria-pressed','true'); $('arrangeBtn').textContent='Done';
     renderArrangeTools();
-    S.frame?.host.command('arrange',{layout:S.arrangement});
+    S.frame?.host.command('arrange',{layout:S.arrangement,titles:Object.fromEntries((S.app.pieces??[]).map((p:{id:string;title:string})=>[p.id,p.title]))});
 
   } else {
     await api(`/api/apps/${S.app.id}/layout`,'PUT',{layout:S.arrangement,revision:S.app.revision});

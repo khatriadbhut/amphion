@@ -70,7 +70,7 @@ export class BridgeHost {
     this.opts.onDead?.(reason);
   }
 
-  command(action: 'highlight' | 'hover_piece' | 'inspect' | 'arrange' | 'arrange_action', payload: { id?: string; on?: boolean; layout?: unknown; op?: string; value?: unknown } = {}) {
+  command(action: 'highlight' | 'hover_piece' | 'inspect' | 'arrange' | 'arrange_action', payload: { id?: string; on?: boolean; layout?: unknown; titles?: Record<string, string>; op?: string; value?: unknown } = {}) {
     if (!this.dead) this.port?.postMessage({ amphion: 1, kind: 'command', action, ...payload });
   }
 
