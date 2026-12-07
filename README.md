@@ -104,6 +104,29 @@ Sharing API (editor access and the builder Origin are required for mutations):
 
 Source IDs come from `GET …/access`; query IDs also identify their published parameter values. The panel includes `versionId` to refuse creation if another editor changes the publication after preview. Prospect reads never run live queries. Removed collection fields are excluded from snapshots, and historical patient labels still block export. Preview tokens are revoked when replaced or the panel closes. Revoked and expired links refuse page, code and bridge requests immediately; an already-open page also checks on focus and every 30 seconds.
 
+### Connections
+
+**Connections** (the plug in the dock) is the admin's registry of what apps may reach outside Amphion:
+
+- **Sites** an app may read (read only, or read and send). An optional key stays on the server and is added to each request there; app code, prompts and the AI never see it.
+- **Send connections**: fixed destinations such as "Slack · #intake-review". An app names a connection, never an address.
+- **Controls**: a kill switch that pauses every send, and a per-app send quota (30 an hour by default).
+
+Inside an app, a table or queue can read an approved site as rows. A queue action or a **button** can send chosen fields of a record to a connection. Sends happen **only when a person clicks**, never automatically and never from a formula. "Post to Slack when the queue passes 50" becomes a button that is only active while the queue is over 50.
+
+When an app holds patient details, every send is **held**. The builder (outside the app) shows the destination and the full message, field by field, and nothing leaves until the person confirms. Such apps cannot send through a site at all.
+
+The AI is told which sites and connections are approved (names only, never keys). When none fit, it declines and says which connection an admin would need to add. A send to a connection that doesn't exist fails the checks. An unapproved site is allowed in a draft but refused at run time, and publishing the app files a request that the admin sees in Connections.
+
+All requests go through one [proxy](server/connections/proxy.ts) that:
+
+- reaches public addresses only (every DNS answer is checked, and the connection is pinned to the checked address)
+- re-checks every redirect
+- caps responses at 1 MB
+- logs the host name only
+
+This build delivers sends to a **local test sink** that can be read in the panel. No message leaves the machine.
+
 ---
 
 ## Example apps
@@ -160,10 +183,8 @@ npm test
 npm run test:e2e
 ```
 
-- **371 unit & integration tests** (`npm test`): layout geometry and arrange rules, deterministic code generation and piece mapping, permissions, Origin guards, data-fit checks, seed scanning, AI spend ledger, version ring state, group sharing and frozen prospect snapshots.
-- **42 Playwright browser & security tests** (`npm run test:e2e -- --workers=1`): full builder lifecycle, direct arranging, sections, spring dock, full-screen preview, Code/Data split hover sync, rotary version ring, group sharing, signed-out prospect links, and all 46 sealed-frame escape probes. Runs against an isolated fixture server on ports `4520` / `4521` (install Chromium once with `npx playwright install chromium` if needed).
-
-The sharing implementation passes TypeScript and all 371 unit/integration tests. Its browser suite could not start in the restricted workspace: listening on `127.0.0.1:4521` was denied with `EPERM`, before any browser assertions ran. With a read-only `node_modules` symlink, run Vitest with `--configLoader runner --cache=false --fsModuleCachePath=/tmp/amphion-sharing-vitest` to keep its cache writable.
+- **439 unit & integration tests** (`npm test`): layout geometry and arrange rules, deterministic code generation and piece mapping, permissions, Origin guards, data-fit checks, seed scanning, AI spend ledger, version ring state, group sharing and frozen prospect snapshots, the connection proxy (address checks, redirects, quotas, kill switch), held sends, and connections inside generated apps.
+- **45 Playwright browser & security tests** (`npm run test:e2e -- --workers=1`): full builder lifecycle, direct arranging, sections, spring dock, full-screen preview, Code/Data split hover sync, rotary version ring, group sharing, signed-out prospect links, admin connections, held-send confirmation (hand-written and kit-generated apps), and all 46 sealed-frame escape probes. Runs against an isolated fixture server on ports `4520` / `4521` (install Chromium once with `npx playwright install chromium` if needed).
 
 ### Build from an evaluation case
 
@@ -213,6 +234,8 @@ AI calls pass through the [measured provider](server/ai/measured-provider.ts) an
 | **Company data** | Apps call named, read-only queries using the creator's access. Patient-detail queries additionally restrict by the viewer's teams. Drafts read the separate sample database. |
 | **Identity** | The server derives person, app, version, and mode from its server-side frame record. App code supplies neither trusted identity nor raw SQL. |
 | **Links and downloads** | Handled by the builder page. Unapproved external links ask the user before opening. |
+| **Outside sites and sends** | Only admin-approved sites and fixed send connections, through one server proxy (public addresses only, connection pinned to the checked address, redirects re-checked, 1 MB cap, keys added on the server). Sends only on a click; patient-holding apps hold every send for confirmation in the builder. Kill switch and per-app quota. |
+| **Prospect links** | 256-bit links derived from a server-only key; the database keeps only their hash. Frozen copies of ticked sources only; writes, live queries and outside calls refused; expiry and revoke. |
 
 The [attack lab](runtime/lab/attack-app.js) runs **46 escape attempts** (cookie reads, direct network calls, forged bridge messages, sibling frame access, self-navigation). [tests/e2e/sealed.spec.ts](tests/e2e/sealed.spec.ts) verifies every probe fails and zero probe requests reach recording endpoints.
 
@@ -230,6 +253,7 @@ Staff-facing apps follow [Harmony's product language](docs/research/harmony-ui.m
 | Read results | Stats strips, single numbers, line and bar charts, progress bars |
 | Enter or calculate | Multi-page / tabbed / stepped forms, calculators with live formulas |
 | Follow work | Checklists, timelines, formatted text |
+| Reach outside | Rows from an approved site; send buttons and queue actions to an approved connection (on a click only) |
 | Specific behaviour | Sandboxed custom React pieces |
 
 ---
@@ -264,4 +288,4 @@ Development tuning runs recorded in [docs/DECISIONS.md](docs/DECISIONS.md) (sepa
 | `server/` | Dual-origin HTTP servers, SQLite storage, access control, deterministic generator, esbuild compiler, AI ledger |
 | `sessions/` | Exported agent conversations and manifest |
 | `shared/` | App & bridge contracts, 12-column dot-grid layout & arrange engine, example apps |
-| `tests/` | 360 unit & integration tests (Vitest) + 39 browser & security tests (Playwright) |
+| `tests/` | 439 unit & integration tests (Vitest) + 45 browser & security tests (Playwright) |
