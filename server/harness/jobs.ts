@@ -37,6 +37,7 @@ export interface Task {
 export interface JobContext {
   row: JobRow; budget: RequestBudget; controller: AbortController; fixes: AliasFix[];
   tasks: Task[]; plan?: Plan; answers?: Answer[]; pending?: Pending;
+  problemLog?: { stage: string; problems: string[] }[]; // check problems per round (design messages only, never row content)
   deadline?: ReturnType<typeof setTimeout>; previewTimer?: ReturnType<typeof setTimeout>;
   resume?: () => Promise<void>; repairPreview?: (problems: string[], pieceId?: string) => Promise<void>;
   original?: AppSpec; keeper?: Keeper; messageId?: string; note?: string; disposed?: boolean; seedReport?: SeedReport[];
@@ -99,7 +100,7 @@ export class Harness {
     return { generator: GENERATOR_VERSION, compiler: compilerVersion, budget: c.budget.snapshot(),
       repairs: c.budget.snapshot().repairsUsed,
       calls: this.db.prepare('SELECT id, purpose, provider, model, status, input_tokens, cached_tokens, output_tokens, ms, cost_usd, error FROM ai_calls WHERE request_id = ? ORDER BY rowid').all(c.row.id),
-      aliasFixes: c.fixes, timings: c.tasks.map(t => ({ stage: t.stage, ms: t.totalMs ?? 0 })), seedReport: c.seedReport ?? [] };
+      aliasFixes: c.fixes, timings: c.tasks.map(t => ({ stage: t.stage, ms: t.totalMs ?? 0 })), seedReport: c.seedReport ?? [], problems: c.problemLog ?? [] };
   }
   event(c: JobContext, stage: string, text: string) {
     c.row.state = stage;
@@ -110,7 +111,9 @@ export class Harness {
     })();
   }
   async guard(c: JobContext, work: () => Promise<void>) {
-    try { await work(); } catch (e) { if (!TERMINAL.has(c.row.state)) this.fail(c, e instanceof JobError ? e.message : e instanceof MeasuredAiError && ['rate_limited', 'provider_unavailable'].includes(e.errorCode) ? BUSY : undefined); }
+    try { await work(); } catch (e) {
+      if (e instanceof SpecError && !(c.problemLog ?? []).some(x => x.problems.join() === e.problems.map(p => p.slice(0, 300)).slice(0, 12).join())) (c.problemLog ??= []).push({ stage: 'final', problems: e.problems.map(p => p.slice(0, 300)).slice(0, 12) });
+      if (!TERMINAL.has(c.row.state)) this.fail(c, e instanceof JobError ? e.message : e instanceof MeasuredAiError && ['rate_limited', 'provider_unavailable'].includes(e.errorCode) ? BUSY : undefined); }
   }
   finish(c: JobContext, result: unknown) {
     if (!this.alive(c)) return this.fail(c);
@@ -169,6 +172,7 @@ export class Harness {
     return this.alive(c) && c.budget.hasAttemptCapacity('repair') && c.budget.remainingActiveMs() > Math.max(1, task.duration);
   }
   async call(c: JobContext, task: Task, repair?: string[], retryBusy = true): Promise<any> {
+    if (repair) (c.problemLog ??= []).push({ stage: task.stage, problems: repair.map(p => p.slice(0, 300)).slice(0, 12) });
     if (repair && !this.canRepair(c, task)) throw new SpecError(['No repair budget or time remains']);
     const original = task.prompt;
     const prompt = repair ? repairPrompt({ stage: task.stage, original, previous: task.previous, problems: repair }) : original;
@@ -192,7 +196,7 @@ export class Harness {
         if (e instanceof MeasuredAiError) {
           task.duration = e.durationMs ?? task.duration;
           task.totalMs = (task.totalMs ?? 0) + (e.durationMs ?? 0);
-          if (retryBusy && ['rate_limited', 'provider_unavailable'].includes(e.errorCode) && attempt < 2) {
+          if (retryBusy && (['rate_limited', 'provider_unavailable'].includes(e.errorCode) || (e.errorCode === 'provider_error' && attempt < 1)) && attempt < 2) { // decision E: busy or down → retry within the budget (an unexplained error once)
             const ms = (this.options.backoffMs ?? 500) * (attempt + 1);
             if (c.budget.remainingActiveMs() > ms + Math.max(1, task.duration) && c.budget.hasAttemptCapacity(repair ? 'repair' : task.purpose)) { await delay(ms, c.controller.signal); continue; }
           }

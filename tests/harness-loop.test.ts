@@ -158,6 +158,16 @@ describe('create lifecycle', () => {
     const j = h.start('create', 'A note', 'usr_maya'); await until(h, j.id, 'failed');
     expect(fixture.calls.map(c => c.purpose)).toEqual(['plan', 'build', 'repair', 'repair']);
     expect(db.prepare('SELECT COUNT(*) FROM versions').pluck().get()).toBe(0);
+    // every round's check problems are kept in the job meta (design messages, for diagnosing failed runs)
+    const meta = JSON.parse(db.prepare('SELECT meta FROM jobs WHERE id = ?').pluck().get(j.id) as string);
+    expect(meta.problems.length).toBeGreaterThanOrEqual(3); expect(meta.problems[0].problems.join(' ')).toMatch(/outline/);
+  });
+  it('retries an unexplained provider error once (decision E: busy or down), then gives up', async () => {
+    const down: FixtureStep = { kind: 'error_known_usage', errorCode: 'provider_error', usage };
+    const { h, fixture } = setup([down, ok(plan()), ok(build())], { backoffMs: 1 });
+    const j = h.start('create', 'A note', 'usr_maya'); await until(h, j.id, 'checking'); expect(fixture.calls).toHaveLength(3);
+    const twice = setup([down, down, ok(plan())], { backoffMs: 1 });
+    const y = twice.h.start('create', 'A note', 'usr_maya'); await until(twice.h, y.id, 'failed'); expect(twice.fixture.calls).toHaveLength(2);
   });
   it('does not begin a repair whose last measured call duration exceeds remaining time', async () => {
     let clock = 0; const bad = build(); bad.pieces[0].id = 'wrong';

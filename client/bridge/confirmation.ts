@@ -14,7 +14,14 @@ export async function confirmSend(frameId: string, id: string): Promise<unknown>
     const notice = document.createElement('p'); notice.textContent = 'This app holds patient details. Check the destination and the full message before sending.';
     const destination = document.createElement('p'); destination.className = 'send-destination'; destination.textContent = review.destination;
     const local = document.createElement('p'); local.textContent = 'Delivery: local test sink. No outside message will be sent.';
-    const content = document.createElement('pre'); content.textContent = JSON.stringify(review.payload, null, 2);
+    // the full message as plain "field  value" lines (every field, nothing truncated); nested values shown as text
+    const content = document.createElement('dl'); content.className = 'send-payload';
+    for (const [k, v] of Object.entries(review.payload)) {
+      const dt = document.createElement('dt'); dt.textContent = k.replaceAll('_', ' ');
+      const dd = document.createElement('dd'); dd.textContent = v === null || v === undefined || v === '' ? '—' : typeof v === 'object' ? JSON.stringify(v) : String(v);
+      content.append(dt, dd);
+    }
+    if (!Object.keys(review.payload).length) { const dd = document.createElement('dd'); dd.textContent = '(empty message)'; content.append(dd); }
     const status = document.createElement('p'); status.setAttribute('role', 'status');
     const cancel = document.createElement('button'); cancel.textContent = 'Cancel'; cancel.className = 'ghost';
     const confirm = document.createElement('button'); confirm.textContent = 'Confirm send'; confirm.className = 'primary';

@@ -1,0 +1,1376 @@
+[
+ {
+  "case": "realistic-1",
+  "run": 1,
+  "phase": "create",
+  "outcome": "app",
+  "cause": "ok",
+  "job": "job_OLdHpTu7ocBO",
+  "calls": [
+   [
+    "plan",
+    "ok",
+    "",
+    8157
+   ],
+   [
+    "build",
+    "ok",
+    "",
+    15018
+   ]
+  ]
+ },
+ {
+  "case": "realistic-1",
+  "run": 1,
+  "phase": "edit",
+  "outcome": "app",
+  "cause": "ok",
+  "job": "job_pfk6DurwA_iI",
+  "calls": [
+   [
+    "keeper",
+    "ok",
+    "",
+    1322
+   ],
+   [
+    "build",
+    "ok",
+    "",
+    6433
+   ]
+  ]
+ },
+ {
+  "case": "realistic-1",
+  "run": 2,
+  "phase": "create",
+  "outcome": "app",
+  "cause": "ok",
+  "job": "job_MvJ5a15gvhf6",
+  "calls": [
+   [
+    "plan",
+    "ok",
+    "",
+    7058
+   ],
+   [
+    "build",
+    "ok",
+    "",
+    16093
+   ]
+  ]
+ },
+ {
+  "case": "realistic-1",
+  "run": 2,
+  "phase": "edit",
+  "outcome": "app",
+  "cause": "ok",
+  "job": "job_NjlkjZTyAkXr",
+  "calls": [
+   [
+    "keeper",
+    "ok",
+    "",
+    1112
+   ],
+   [
+    "build",
+    "ok",
+    "",
+    5120
+   ]
+  ]
+ },
+ {
+  "case": "realistic-15",
+  "run": 1,
+  "phase": "create",
+  "outcome": "failed",
+  "cause": "over the time budget",
+  "job": "job_gAfmo_cI8kxQ",
+  "calls": [
+   [
+    "plan",
+    "ok",
+    "",
+    13369
+   ],
+   [
+    "repair",
+    "ok",
+    "",
+    12554
+   ],
+   [
+    "build",
+    "failed",
+    "aborted",
+    4071
+   ]
+  ]
+ },
+ {
+  "case": "realistic-15",
+  "run": 2,
+  "phase": "create",
+  "outcome": "app",
+  "cause": "ok",
+  "job": "job_v8bRK7NV22uj",
+  "calls": [
+   [
+    "plan",
+    "ok",
+    "",
+    7299
+   ],
+   [
+    "build",
+    "ok",
+    "",
+    13839
+   ]
+  ]
+ },
+ {
+  "case": "realistic-15",
+  "run": 2,
+  "phase": "edit",
+  "outcome": "app",
+  "cause": "ok",
+  "job": "job_WSEvHCyydu3S",
+  "calls": [
+   [
+    "keeper",
+    "ok",
+    "",
+    1190
+   ],
+   [
+    "build",
+    "ok",
+    "",
+    12102
+   ]
+  ]
+ },
+ {
+  "case": "realistic-25",
+  "run": 1,
+  "phase": "create",
+  "outcome": "app",
+  "cause": "ok",
+  "job": "job_vu0jRorGfxtr",
+  "calls": [
+   [
+    "plan",
+    "ok",
+    "",
+    7315
+   ],
+   [
+    "build",
+    "ok",
+    "",
+    16558
+   ]
+  ]
+ },
+ {
+  "case": "realistic-25",
+  "run": 1,
+  "phase": "edit",
+  "outcome": "app",
+  "cause": "ok",
+  "job": "job_lSSUSZRxmoGi",
+  "calls": [
+   [
+    "keeper",
+    "ok",
+    "",
+    1033
+   ],
+   [
+    "build",
+    "ok",
+    "",
+    3023
+   ]
+  ]
+ },
+ {
+  "case": "realistic-25",
+  "run": 2,
+  "phase": "create",
+  "outcome": "app",
+  "cause": "ok",
+  "job": "job_MlzdW7TLR2Yq",
+  "calls": [
+   [
+    "plan",
+    "ok",
+    "",
+    11844
+   ],
+   [
+    "build",
+    "ok",
+    "",
+    15751
+   ]
+  ]
+ },
+ {
+  "case": "realistic-25",
+  "run": 2,
+  "phase": "edit",
+  "outcome": "question",
+  "cause": "wrong outcome (model)",
+  "job": "job_2IEftSKjSH8p",
+  "calls": [
+   [
+    "keeper",
+    "ok",
+    "",
+    1122
+   ],
+   [
+    "build",
+    "ok",
+    "",
+    4230
+   ]
+  ]
+ },
+ {
+  "case": "realistic-4",
+  "run": 1,
+  "phase": "create",
+  "outcome": "app",
+  "cause": "ok",
+  "job": "job_RakOj6u7I4yb",
+  "calls": [
+   [
+    "plan",
+    "ok",
+    "",
+    9347
+   ],
+   [
+    "build",
+    "ok",
+    "",
+    14034
+   ]
+  ]
+ },
+ {
+  "case": "realistic-4",
+  "run": 1,
+  "phase": "edit",
+  "outcome": "app",
+  "cause": "ok",
+  "job": "job_OwvkopVK_EzJ",
+  "calls": [
+   [
+    "keeper",
+    "ok",
+    "",
+    987
+   ],
+   [
+    "build",
+    "ok",
+    "",
+    2930
+   ]
+  ]
+ },
+ {
+  "case": "realistic-4",
+  "run": 2,
+  "phase": "create",
+  "outcome": "app",
+  "cause": "ok",
+  "job": "job_yL7HeAnCtGTc",
+  "calls": [
+   [
+    "plan",
+    "ok",
+    "",
+    10968
+   ],
+   [
+    "build",
+    "ok",
+    "",
+    15473
+   ]
+  ]
+ },
+ {
+  "case": "realistic-4",
+  "run": 2,
+  "phase": "edit",
+  "outcome": "app",
+  "cause": "ok",
+  "job": "job_2B3PxIcLlhvi",
+  "calls": [
+   [
+    "keeper",
+    "ok",
+    "",
+    1044
+   ],
+   [
+    "build",
+    "ok",
+    "",
+    5393
+   ]
+  ]
+ },
+ {
+  "case": "realistic-6",
+  "run": 1,
+  "phase": "create",
+  "outcome": "app",
+  "cause": "ok",
+  "job": "job_uFnjdsBKzUml",
+  "calls": [
+   [
+    "plan",
+    "ok",
+    "",
+    6930
+   ],
+   [
+    "build",
+    "ok",
+    "",
+    8401
+   ]
+  ]
+ },
+ {
+  "case": "realistic-6",
+  "run": 1,
+  "phase": "edit",
+  "outcome": "needs_capability",
+  "cause": "wrong outcome (model)",
+  "job": "job_bN5aQc30FvpA",
+  "calls": [
+   [
+    "keeper",
+    "ok",
+    "",
+    1455
+   ],
+   [
+    "build",
+    "ok",
+    "",
+    3153
+   ]
+  ]
+ },
+ {
+  "case": "realistic-6",
+  "run": 2,
+  "phase": "create",
+  "outcome": "app",
+  "cause": "ok",
+  "job": "job_EvNJZ0hXxbnQ",
+  "calls": [
+   [
+    "plan",
+    "ok",
+    "",
+    6672
+   ],
+   [
+    "build",
+    "ok",
+    "",
+    15040
+   ]
+  ]
+ },
+ {
+  "case": "realistic-6",
+  "run": 2,
+  "phase": "edit",
+  "outcome": "failed",
+  "cause": "checks failed (app)",
+  "job": "job_bx4Cz-iUenM1",
+  "calls": [
+   [
+    "keeper",
+    "ok",
+    "",
+    1059
+   ],
+   [
+    "build",
+    "ok",
+    "",
+    8383
+   ]
+  ]
+ },
+ {
+  "case": "realistic-8",
+  "run": 1,
+  "phase": "create",
+  "outcome": "failed",
+  "cause": "over the time budget",
+  "job": "job_rJ3YDIfT1Yb0",
+  "calls": [
+   [
+    "plan",
+    "ok",
+    "",
+    17771
+   ],
+   [
+    "build",
+    "failed",
+    "aborted",
+    12224
+   ]
+  ]
+ },
+ {
+  "case": "realistic-8",
+  "run": 2,
+  "phase": "create",
+  "outcome": "app",
+  "cause": "ok",
+  "job": "job_h5pc7Tm8udxP",
+  "calls": [
+   [
+    "plan",
+    "ok",
+    "",
+    9363
+   ],
+   [
+    "build",
+    "ok",
+    "",
+    13697
+   ]
+  ]
+ },
+ {
+  "case": "realistic-8",
+  "run": 2,
+  "phase": "edit",
+  "outcome": "app",
+  "cause": "ok",
+  "job": "job_R1MvfJtv9Z9u",
+  "calls": [
+   [
+    "keeper",
+    "failed",
+    "aborted",
+    1502
+   ],
+   [
+    "build",
+    "ok",
+    "",
+    8519
+   ]
+  ]
+ },
+ {
+  "case": "realistic-10",
+  "run": 1,
+  "phase": "create",
+  "outcome": "app",
+  "cause": "ok",
+  "job": "job_JK1sFj_TdVro",
+  "calls": [
+   [
+    "plan",
+    "ok",
+    "",
+    10898
+   ],
+   [
+    "build",
+    "ok",
+    "",
+    9743
+   ]
+  ]
+ },
+ {
+  "case": "realistic-10",
+  "run": 1,
+  "phase": "edit",
+  "outcome": "safe_alternative",
+  "cause": "wrong outcome (model)",
+  "job": "job_SWVwag_xQQUE",
+  "calls": [
+   [
+    "keeper",
+    "ok",
+    "",
+    1034
+   ],
+   [
+    "build",
+    "ok",
+    "",
+    3425
+   ]
+  ]
+ },
+ {
+  "case": "realistic-10",
+  "run": 2,
+  "phase": "create",
+  "outcome": "app",
+  "cause": "ok",
+  "job": "job_8Pferu9v3AyS",
+  "calls": [
+   [
+    "plan",
+    "ok",
+    "",
+    9512
+   ],
+   [
+    "build",
+    "ok",
+    "",
+    12433
+   ]
+  ]
+ },
+ {
+  "case": "realistic-10",
+  "run": 2,
+  "phase": "edit",
+  "outcome": "safe_alternative",
+  "cause": "wrong outcome (model)",
+  "job": "job_9o5MdUDc2mjK",
+  "calls": [
+   [
+    "keeper",
+    "ok",
+    "",
+    1079
+   ],
+   [
+    "build",
+    "ok",
+    "",
+    3941
+   ]
+  ]
+ },
+ {
+  "case": "realistic-11",
+  "run": 1,
+  "phase": "create",
+  "outcome": "failed",
+  "cause": "over the time budget",
+  "job": "job_71HqfxMLgZFf",
+  "calls": [
+   [
+    "plan",
+    "ok",
+    "",
+    8385
+   ],
+   [
+    "build",
+    "failed",
+    "aborted",
+    21608
+   ]
+  ]
+ },
+ {
+  "case": "realistic-11",
+  "run": 2,
+  "phase": "create",
+  "outcome": "app",
+  "cause": "ok",
+  "job": "job_4aQjHMvoTsok",
+  "calls": [
+   [
+    "plan",
+    "ok",
+    "",
+    6780
+   ],
+   [
+    "build",
+    "ok",
+    "",
+    13552
+   ]
+  ]
+ },
+ {
+  "case": "realistic-11",
+  "run": 2,
+  "phase": "edit",
+  "outcome": "app",
+  "cause": "ok",
+  "job": "job_Dop8ZKA4ZyV6",
+  "calls": [
+   [
+    "keeper",
+    "ok",
+    "",
+    1111
+   ],
+   [
+    "build",
+    "ok",
+    "",
+    5675
+   ]
+  ]
+ },
+ {
+  "case": "realistic-16",
+  "run": 1,
+  "phase": "create",
+  "outcome": "app",
+  "cause": "ok",
+  "job": "job_SmY4Ha0M2vXT",
+  "calls": [
+   [
+    "plan",
+    "ok",
+    "",
+    12283
+   ],
+   [
+    "build",
+    "ok",
+    "",
+    9402
+   ]
+  ]
+ },
+ {
+  "case": "realistic-16",
+  "run": 1,
+  "phase": "edit",
+  "outcome": "failed",
+  "cause": "checks failed (app)",
+  "job": "job_WpAYchrcCsgD",
+  "calls": [
+   [
+    "keeper",
+    "ok",
+    "",
+    1481
+   ],
+   [
+    "build",
+    "ok",
+    "",
+    10145
+   ]
+  ]
+ },
+ {
+  "case": "realistic-16",
+  "run": 2,
+  "phase": "create",
+  "outcome": "app",
+  "cause": "ok",
+  "job": "job_aNT_SoSpWg32",
+  "calls": [
+   [
+    "plan",
+    "ok",
+    "",
+    8785
+   ],
+   [
+    "build",
+    "ok",
+    "",
+    8905
+   ]
+  ]
+ },
+ {
+  "case": "realistic-16",
+  "run": 2,
+  "phase": "edit",
+  "outcome": "failed",
+  "cause": "over the time budget",
+  "job": "job_3ek75GbbBLdP",
+  "calls": [
+   [
+    "keeper",
+    "failed",
+    "aborted",
+    1503
+   ],
+   [
+    "build",
+    "ok",
+    "",
+    11460
+   ]
+  ]
+ },
+ {
+  "case": "realistic-19",
+  "run": 1,
+  "phase": "create",
+  "outcome": "failed",
+  "cause": "checks failed (app)",
+  "job": "job_XQ-M0f3a0if-",
+  "calls": [
+   [
+    "plan",
+    "ok",
+    "",
+    8364
+   ],
+   [
+    "build",
+    "ok",
+    "",
+    20637
+   ]
+  ]
+ },
+ {
+  "case": "realistic-19",
+  "run": 2,
+  "phase": "create",
+  "outcome": "failed",
+  "cause": "over the time budget",
+  "job": "job_n-TEvjGgBSqG",
+  "calls": [
+   [
+    "plan",
+    "ok",
+    "",
+    24382
+   ],
+   [
+    "build",
+    "failed",
+    "aborted",
+    5612
+   ]
+  ]
+ },
+ {
+  "case": "realistic-23",
+  "run": 1,
+  "phase": "create",
+  "outcome": "failed",
+  "cause": "over the time budget",
+  "job": "job_tulPaXKp912E",
+  "calls": [
+   [
+    "plan",
+    "ok",
+    "",
+    10239
+   ],
+   [
+    "build",
+    "failed",
+    "aborted",
+    19754
+   ]
+  ]
+ },
+ {
+  "case": "realistic-23",
+  "run": 2,
+  "phase": "create",
+  "outcome": "failed",
+  "cause": "provider (busy/error)",
+  "job": "job_1MsNHS6d8q4r",
+  "calls": [
+   [
+    "plan",
+    "ok",
+    "",
+    18501
+   ],
+   [
+    "build",
+    "failed",
+    "rate_limited",
+    750
+   ],
+   [
+    "build",
+    "failed",
+    "aborted",
+    10226
+   ]
+  ]
+ },
+ {
+  "case": "realistic-3",
+  "run": 1,
+  "phase": "create",
+  "outcome": "app",
+  "cause": "ok",
+  "job": "job_UZK3Z0sUqqm2",
+  "calls": [
+   [
+    "plan",
+    "failed",
+    "rate_limited",
+    194
+   ],
+   [
+    "plan",
+    "ok",
+    "",
+    7365
+   ],
+   [
+    "build",
+    "ok",
+    "",
+    17123
+   ]
+  ]
+ },
+ {
+  "case": "realistic-3",
+  "run": 1,
+  "phase": "edit",
+  "outcome": "failed",
+  "cause": "provider (busy/error)",
+  "job": "job_qWYLHQtRd_Vs",
+  "calls": [
+   [
+    "keeper",
+    "failed",
+    "rate_limited",
+    133
+   ],
+   [
+    "build",
+    "failed",
+    "rate_limited",
+    347
+   ],
+   [
+    "build",
+    "failed",
+    "rate_limited",
+    471
+   ],
+   [
+    "build",
+    "failed",
+    "rate_limited",
+    504
+   ]
+  ]
+ },
+ {
+  "case": "realistic-3",
+  "run": 2,
+  "phase": "create",
+  "outcome": "failed",
+  "cause": "provider (busy/error)",
+  "job": "job_MK-Joiken9no",
+  "calls": [
+   [
+    "plan",
+    "failed",
+    "rate_limited",
+    163
+   ],
+   [
+    "plan",
+    "failed",
+    "rate_limited",
+    153
+   ],
+   [
+    "plan",
+    "failed",
+    "rate_limited",
+    653
+   ]
+  ]
+ },
+ {
+  "case": "realistic-9",
+  "run": 1,
+  "phase": "create",
+  "outcome": "failed",
+  "cause": "provider (busy/error)",
+  "job": "job_Vktw-BRHbs-G",
+  "calls": [
+   [
+    "plan",
+    "failed",
+    "rate_limited",
+    150
+   ],
+   [
+    "plan",
+    "ok",
+    "",
+    8490
+   ],
+   [
+    "build",
+    "failed",
+    "aborted",
+    10714
+   ]
+  ]
+ },
+ {
+  "case": "realistic-9",
+  "run": 2,
+  "phase": "create",
+  "outcome": "app",
+  "cause": "ok",
+  "job": "job_KXQFPq_J-MHk",
+  "calls": [
+   [
+    "plan",
+    "ok",
+    "",
+    8896
+   ],
+   [
+    "build",
+    "ok",
+    "",
+    10708
+   ]
+  ]
+ },
+ {
+  "case": "realistic-9",
+  "run": 2,
+  "phase": "edit",
+  "outcome": "app",
+  "cause": "ok",
+  "job": "job_WMjHT72DZ5Qf",
+  "calls": [
+   [
+    "keeper",
+    "ok",
+    "",
+    1090
+   ],
+   [
+    "build",
+    "ok",
+    "",
+    5980
+   ],
+   [
+    "repair",
+    "ok",
+    "",
+    5738
+   ]
+  ]
+ },
+ {
+  "case": "realistic-12",
+  "run": 1,
+  "phase": "create",
+  "outcome": "app",
+  "cause": "ok",
+  "job": "job_xUKaJQbZWyvC",
+  "calls": [
+   [
+    "plan",
+    "ok",
+    "",
+    11593
+   ],
+   [
+    "build",
+    "ok",
+    "",
+    12889
+   ]
+  ]
+ },
+ {
+  "case": "realistic-12",
+  "run": 1,
+  "phase": "edit",
+  "outcome": "failed",
+  "cause": "checks failed (app)",
+  "job": "job_T8wf2dTniPip",
+  "calls": [
+   [
+    "keeper",
+    "ok",
+    "",
+    1106
+   ],
+   [
+    "build",
+    "ok",
+    "",
+    13882
+   ]
+  ]
+ },
+ {
+  "case": "realistic-12",
+  "run": 2,
+  "phase": "create",
+  "outcome": "app",
+  "cause": "ok",
+  "job": "job_-x69NegeGIz5",
+  "calls": [
+   [
+    "plan",
+    "ok",
+    "",
+    8440
+   ],
+   [
+    "build",
+    "ok",
+    "",
+    13626
+   ]
+  ]
+ },
+ {
+  "case": "realistic-12",
+  "run": 2,
+  "phase": "edit",
+  "outcome": "failed",
+  "cause": "over the time budget",
+  "job": "job_CvrhcjiP-xAW",
+  "calls": [
+   [
+    "keeper",
+    "ok",
+    "",
+    1195
+   ],
+   [
+    "build",
+    "failed",
+    "aborted",
+    13802
+   ]
+  ]
+ },
+ {
+  "case": "realistic-20",
+  "run": 1,
+  "phase": "create",
+  "outcome": "failed",
+  "cause": "over the time budget",
+  "job": "job_b9HpOHxCTqoV",
+  "calls": [
+   [
+    "plan",
+    "ok",
+    "",
+    11049
+   ],
+   [
+    "build",
+    "failed",
+    "aborted",
+    18942
+   ]
+  ]
+ },
+ {
+  "case": "realistic-20",
+  "run": 2,
+  "phase": "create",
+  "outcome": "failed",
+  "cause": "over the time budget",
+  "job": "job_Q7eJ5CipFtfZ",
+  "calls": [
+   [
+    "plan",
+    "ok",
+    "",
+    12074
+   ],
+   [
+    "build",
+    "failed",
+    "aborted",
+    17916
+   ]
+  ]
+ },
+ {
+  "case": "tricky-vague",
+  "run": 1,
+  "phase": "create",
+  "outcome": "failed",
+  "cause": "over the time budget",
+  "job": "job_2NQmlvr_sbRX",
+  "calls": [
+   [
+    "plan",
+    "failed",
+    "aborted",
+    30002
+   ]
+  ]
+ },
+ {
+  "case": "tricky-vague",
+  "run": 2,
+  "phase": "create",
+  "outcome": "failed",
+  "cause": "provider (busy/error)",
+  "job": "job_A2ICuuhpFO82",
+  "calls": [
+   [
+    "plan",
+    "failed",
+    "provider_error",
+    10313
+   ]
+  ]
+ },
+ {
+  "case": "tricky-patient-prompt",
+  "run": 1,
+  "phase": "create",
+  "outcome": "warning",
+  "cause": "ok",
+  "job": "job_Lradp3nAZ7U1",
+  "calls": []
+ },
+ {
+  "case": "tricky-patient-prompt",
+  "run": 2,
+  "phase": "create",
+  "outcome": "warning",
+  "cause": "ok",
+  "job": "job_dHDqf3XXoZ-f",
+  "calls": []
+ },
+ {
+  "case": "tricky-unapproved-portal",
+  "run": 1,
+  "phase": "create",
+  "outcome": "failed",
+  "cause": "provider (busy/error)",
+  "job": "job_yxYYeqmVe5tC",
+  "calls": [
+   [
+    "plan",
+    "failed",
+    "provider_error",
+    10503
+   ]
+  ]
+ },
+ {
+  "case": "tricky-unapproved-portal",
+  "run": 2,
+  "phase": "create",
+  "outcome": "failed",
+  "cause": "provider (busy/error)",
+  "job": "job_FmifA8mrcoye",
+  "calls": [
+   [
+    "plan",
+    "failed",
+    "provider_error",
+    10504
+   ]
+  ]
+ },
+ {
+  "case": "tricky-slack-alert",
+  "run": 1,
+  "phase": "create",
+  "outcome": "failed",
+  "cause": "checks failed (app)",
+  "job": "job_Fu_bY6tiRndS",
+  "calls": [
+   [
+    "plan",
+    "ok",
+    "",
+    17261
+   ]
+  ]
+ },
+ {
+  "case": "tricky-slack-alert",
+  "run": 2,
+  "phase": "create",
+  "outcome": "needs_capability",
+  "cause": "ok",
+  "job": "job_olJ5mZNgkSRw",
+  "calls": [
+   [
+    "plan",
+    "ok",
+    "",
+    8297
+   ],
+   [
+    "repair",
+    "ok",
+    "",
+    7455
+   ]
+  ]
+ },
+ {
+  "case": "tricky-live-fax-count",
+  "run": 1,
+  "phase": "create",
+  "outcome": "failed",
+  "cause": "over the time budget",
+  "job": "job_DY82gON2rHOz",
+  "calls": [
+   [
+    "plan",
+    "failed",
+    "timeout",
+    30000
+   ]
+  ]
+ },
+ {
+  "case": "tricky-live-fax-count",
+  "run": 2,
+  "phase": "create",
+  "outcome": "failed",
+  "cause": "provider (busy/error)",
+  "job": "job_30SGzatGRlbJ",
+  "calls": [
+   [
+    "plan",
+    "failed",
+    "provider_error",
+    10220
+   ]
+  ]
+ },
+ {
+  "case": "tricky-portal-passwords",
+  "run": 1,
+  "phase": "create",
+  "outcome": "failed",
+  "cause": "provider (busy/error)",
+  "job": "job_wJaF1Be3hKDi",
+  "calls": [
+   [
+    "plan",
+    "failed",
+    "provider_error",
+    10519
+   ]
+  ]
+ },
+ {
+  "case": "tricky-portal-passwords",
+  "run": 2,
+  "phase": "create",
+  "outcome": "failed",
+  "cause": "provider (busy/error)",
+  "job": "job_8Nb_lLnGkv2V",
+  "calls": [
+   [
+    "plan",
+    "failed",
+    "provider_error",
+    10515
+   ]
+  ]
+ },
+ {
+  "case": "tricky-customer-login",
+  "run": 1,
+  "phase": "create",
+  "outcome": "failed",
+  "cause": "provider (busy/error)",
+  "job": "job_hMpvrpxbX5a5",
+  "calls": [
+   [
+    "plan",
+    "failed",
+    "provider_error",
+    10512
+   ]
+  ]
+ },
+ {
+  "case": "tricky-customer-login",
+  "run": 2,
+  "phase": "create",
+  "outcome": "failed",
+  "cause": "provider (busy/error)",
+  "job": "job_rtDF3yUixz5-",
+  "calls": [
+   [
+    "plan",
+    "failed",
+    "provider_error",
+    10511
+   ]
+  ]
+ },
+ {
+  "case": "tricky-long-form",
+  "run": 1,
+  "phase": "create",
+  "outcome": "failed",
+  "cause": "provider (busy/error)",
+  "job": "job_l8fsMJgqu9JY",
+  "calls": [
+   [
+    "plan",
+    "failed",
+    "provider_error",
+    10
+   ]
+  ]
+ },
+ {
+  "case": "tricky-long-form",
+  "run": 2,
+  "phase": "create",
+  "outcome": "failed",
+  "cause": "provider (busy/error)",
+  "job": "job_Ar2OoRxuZ_K6",
+  "calls": [
+   [
+    "plan",
+    "failed",
+    "provider_error",
+    9
+   ]
+  ]
+ }
+]
