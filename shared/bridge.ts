@@ -9,6 +9,7 @@
 //   actions, connections). Anything undeclared is refused, even if the person could see it elsewhere.
 
 import { z } from 'zod';
+import { SiteDomain, FetchParams } from './connections.js';
 
 export const BRIDGE_VERSION = 1;
 
@@ -43,10 +44,10 @@ export const OPS = {
   query: z.object({ name, params: z.record(z.string(), z.union([z.string().max(200), z.number()])).optional() }).strict(),
   /** Run an admin-approved write action the version declared (e.g. mark a referral reviewed). */
   action: z.object({ name, params: z.record(z.string(), scalar).optional() }).strict(),
-  /** Read from an admin-approved connection (a fixed destination) through the server's proxy. */
-  fetch: z.object({ connection: name, path: z.string().max(2000), query: z.record(z.string(), z.string().max(500)).optional() }).strict(),
+  /** Read an exact site through the builder proxy; only creators may test unapproved sites in drafts. */
+  fetch: z.object({ site: SiteDomain, path: z.string().max(2000), params: FetchParams.optional() }).strict(),
   /** Send to an admin-approved connection (e.g. a Slack channel). Sensitive sends need confirmation. */
-  send: z.object({ connection: name, payload: z.record(z.string(), scalar) }).strict(),
+  send: z.object({ connection: name, payload: RowSchema }).strict(),
   /** Files people attach in the app (stored with the app). */
   files: z.object({ action: z.enum(['list', 'get', 'put', 'remove']), id: id.optional(), name: z.string().max(200).optional(), dataBase64: z.string().max(7_000_000).optional() }).strict(),
 } as const;
@@ -90,6 +91,7 @@ export const CapabilitiesSchema = z.object({
   queries: z.array(name).max(20).default([]),
   actions: z.array(name).max(20).default([]),
   connections: z.array(name).max(20).default([]),
+  sites: z.array(SiteDomain).max(20).optional(),
   files: z.boolean().default(false),
 }).strict();
 export type Capabilities = z.infer<typeof CapabilitiesSchema>;

@@ -392,3 +392,19 @@ textarea{font:inherit;color:var(--ink);background:var(--panel-2);border:1px soli
 #prompt:focus-visible{outline:none}
 .bar:focus-within{border-color:color-mix(in srgb,var(--accent) 60%,var(--line));box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 18%,transparent),var(--bar-shadow)}
 @media(max-width:600px){.ring.open .ring-wheel{transform:scale(.8)}.ring-card{right:0;bottom:220px;width:min(270px,calc(100vw - 32px))}.ring-card::after{left:0;right:0;top:100%;bottom:auto;width:auto;height:24px}.ring-name{display:none}}
+
+/* Connections use the same compact Obsidian dock surface. */
+.connections-panel section{margin:20px 0;border-top:1px solid var(--line);padding-top:12px}
+.connections-panel h3{font-size:13px;font-weight:600;margin:0 0 10px}
+.connections-panel form{padding:10px 0;border-bottom:1px solid var(--line);display:grid;gap:8px}
+.connections-panel label{display:grid;gap:5px;font-size:12px;color:var(--muted)}
+.connections-panel input:not([type=checkbox]),.connections-panel select{width:100%;min-width:0;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--panel-2);color:var(--ink)}
+.connections-panel .connection-toggle{display:flex;align-items:center;gap:8px;color:var(--ink)}
+.connections-panel small{display:block;color:var(--muted);font-size:11px;overflow-wrap:anywhere}
+.connections-panel b{font-size:12px;overflow-wrap:anywhere}
+.sink-message{padding:10px 0;border-bottom:1px solid var(--line);font-size:12px;overflow-wrap:anywhere}
+.sink-message summary{cursor:pointer}.sink-message pre{white-space:pre-wrap;overflow-wrap:anywhere;font:11px/1.6 var(--mono)}
+.send-confirmation{width:min(520px,calc(100vw - 40px));max-height:85vh;overflow:auto;margin:auto;padding:24px;border:1px solid var(--line,#333);border-radius:12px;background:var(--panel,#101012);color:var(--ink,#ececee);font:13px/1.6 Inter,system-ui,sans-serif;box-shadow:0 20px 80px #0008}
+.send-confirmation::backdrop{background:#000b}.send-confirmation h2{font-size:17px;font-weight:500;margin:0 0 12px}
+.send-confirmation .send-destination{font-weight:600}.send-confirmation pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:40vh;overflow:auto;padding:12px;background:var(--panel-2,#18181b);border-radius:8px;font-size:12px}
+.send-confirmation button{margin-right:8px}.send-confirmation [role=status]{color:var(--warn,#e9ac69)}

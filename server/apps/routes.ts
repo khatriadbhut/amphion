@@ -1,3 +1,4 @@
+import { requestSitesAtPublish } from '../connections/service.js';
 import type { Express, Request, Response, NextFunction } from 'express';
 import { z } from 'zod';
 import type { DB } from '../db/index.js';
@@ -135,13 +136,15 @@ export function mountAppRoutes(app: Express, db: DB) {
     const a = access(req), body = z.object({ versionId: z.string().optional(), force: z.boolean().optional() }).strict().parse(req.body ?? {}), v = version(a, body.versionId ?? a.draft_version_id);
     if (v.health === 'crashed' && !body.force) return res.status(409).json({ error: `v${v.n} crashed. Publish anyway?`, code: 'crashed', canForce: true });
     const reason = dataFit(db, a.id, v); if (reason) return res.status(409).json({ error: reason, code: 'data_fit' });
-    checkSharing(db, a, accessOf(a), [v]);
+    checkSharing(db, a, accessOf(a), [v]); // the not-shareable rule applies to what a publish exposes
+    let requestedSites: string[] = [];
     db.transaction(() => {
+      requestedSites = requestSitesAtPublish(db, a.id, v);
       publish(db, a.id, v.id);
       audit(db, { userId: req.person!.id, appId: a.id, action: body.force ? 'app.force_publish' : 'app.publish', detail: { versionId: v.id, health: v.health } });
       message(req, `v${v.n} is live. ${a.published_version_id ? 'Everyone with access sees it.' : 'Only you can open it until you share it.'}`);
     })();
-    res.json({ publishedVersionId: v.id, line: `v${v.n} is live. ${a.published_version_id ? 'Everyone with access sees it.' : 'Only you can open it until you share it.'}` });
+    res.json({ requestedSites, publishedVersionId: v.id, line: `v${v.n} is live. ${a.published_version_id ? 'Everyone with access sees it.' : 'Only you can open it until you share it.'}` });
   }));
   app.put('/api/apps/:id/layout', requirePerson, wrap(async (req, res) => {
     const a = access(req);

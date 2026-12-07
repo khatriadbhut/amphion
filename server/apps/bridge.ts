@@ -1,3 +1,6 @@
+import { fetchSite, sendMessage } from '../connections/service.js';
+import { ConnectionError } from '../connections/errors.js';
+import type { ProxyDeps } from '../connections/proxy.js';
 import { pendingBridge } from '../harness/preview.js';
 // Server side of the bridge: POST /api/bridge { frameId, op, args }.
 // Identity, app, version and mode come from the frame record (server state), never from the app's message.
@@ -41,13 +44,14 @@ const MAX_REPLY_BYTES = 5_000_000;
 
 export interface BridgeDeps {
   db: DB;
+  proxy?: ProxyDeps;
   /** Read-only company database for this frame mode (drafts may use a separate sample copy). Absent before seeding. */
   company: (mode: 'draft' | 'published') => DB | undefined;
   ownerOf: (appId: string) => string;
 }
 
 export function bridgeHandler(deps: BridgeDeps) {
-  return (req: Request, res: Response) => {
+  return async (req: Request, res: Response) => {
     const send = (ok: boolean, payload: { result?: unknown; error?: { code: BridgeErrorCode; message: string } }, status = 200) =>
       res.status(status).json({ ok, ...payload });
     try {
@@ -78,11 +82,11 @@ export function bridgeHandler(deps: BridgeDeps) {
       if (hasDunderKey(body.data.args)) throw new BridgeError('bad_request', 'Field names can’t start with "__".');
       const parsed = OPS[op].safeParse(body.data.args ?? {});
       if (!parsed.success) throw new BridgeError('bad_request', `Bad arguments for ${op}: ${parsed.error.issues[0]?.message ?? 'invalid'}`);
-      const result = dispatch(deps, req.person!, ctx.frame, capabilitiesOf(ctx.version), op, parsed.data as never);
+      const result = await dispatch(deps, req.person!, ctx.frame, capabilitiesOf(ctx.version), op, parsed.data as never);
       if (JSON.stringify(result).length > MAX_REPLY_BYTES) throw new BridgeError('bad_request', 'That is too much data for one reply; ask for fewer rows.', 413);
       send(true, { result });
     } catch (e) {
-      if (e instanceof BridgeError) return send(false, { error: { code: e.code, message: e.message } }, e.status);
+      if (e instanceof BridgeError || e instanceof ConnectionError) return send(false, { error: { code: e.code, message: e.message } }, e.status);
       if (e instanceof QueryError) return send(false, { error: { code: 'bad_request', message: e.message } }, 400);
       console.error('bridge error', e);
       send(false, { error: { code: 'server_error', message: 'Something went wrong on the server.' } }, 500);
@@ -100,7 +104,7 @@ type Caps = ReturnType<typeof capabilitiesOf>;
 
 function dispatch(deps: BridgeDeps, person: Person, frame: FrameRow, caps: Caps, op: Op, args: any): unknown {
   const { db } = deps;
-  if ((frame.read_only || (frame.mode === 'draft' && db.prepare('SELECT draft_version_id FROM apps WHERE id = ?').pluck().get(frame.app_id) !== frame.version_id)) && ['save', 'remove', 'action', 'send', 'files'].includes(op)) throw new BridgeError('forbidden', 'Old versions are read-only. Restore this version to edit it.', 403);
+  if ((frame.read_only || (frame.mode === 'draft' && db.prepare('SELECT draft_version_id FROM apps WHERE id = ?').pluck().get(frame.app_id) !== frame.version_id)) && ['save', 'remove', 'action', 'files'].includes(op)) throw new BridgeError('forbidden', 'Old versions are read-only. Restore this version to edit it.', 403);
   const sample = frame.mode === 'draft' ? 1 : 0; // drafts work on sample rows, never on real ones
   const needCollection = (c: string) => {
     if (!caps.collections.includes(c)) throw new BridgeError('not_declared', `This app version doesn't use a "${c}" collection.`, 403);
@@ -175,10 +179,12 @@ function dispatch(deps: BridgeDeps, person: Person, frame: FrameRow, caps: Caps,
       return { rows: out.rows, columns: out.columns, truncated: out.truncated, patientDetails: out.patientDetails };
     }
 
-    // Declared in the contract now; switched on in step 7 (approved actions, connections, files).
-    case 'action':
     case 'fetch':
+      return fetchSite(db, person, frame, args.site, args.path, args.params, deps.proxy);
     case 'send':
+      return sendMessage(db, person, frame, args.connection, args.payload);
+    // These separate building blocks remain disabled.
+    case 'action':
     case 'files':
       throw new BridgeError('not_available', `"${op}" isn’t switched on yet.`, 501);
   }
