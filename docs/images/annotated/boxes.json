@@ -1,0 +1,210 @@
+{
+  "viewport": {
+    "width": 1440,
+    "height": 900,
+    "scale": 2
+  },
+  "app": "app_Bp81rSXm02Ys",
+  "parts": {
+    "mark": {
+      "x": 16,
+      "y": 11,
+      "w": 138,
+      "h": 24,
+      "visible": true,
+      "text": "harmony. builder"
+    },
+    "appline": {
+      "x": 170,
+      "y": 10,
+      "w": 293,
+      "h": 27,
+      "visible": true,
+      "text": "DME go-live tracker\nDraft · only you"
+    },
+    "fullscreen": {
+      "x": 1360,
+      "y": 9,
+      "w": 28,
+      "h": 28,
+      "visible": true,
+      "text": "Full-screen preview"
+    },
+    "avatar": {
+      "x": 1396,
+      "y": 9,
+      "w": 28,
+      "h": 28,
+      "visible": true,
+      "text": "NA"
+    },
+    "dock": {
+      "x": 10,
+      "y": 278,
+      "w": 54,
+      "h": 344,
+      "visible": true,
+      "text": "My apps\nAbout this app\nData\nCode\nShare\nConnections\nSettings"
+    },
+    "dock_apps": {
+      "x": 17,
+      "y": 285,
+      "w": 40,
+      "h": 40,
+      "visible": true,
+      "text": "My apps"
+    },
+    "dock_about": {
+      "x": 17,
+      "y": 331,
+      "w": 40,
+      "h": 40,
+      "visible": true,
+      "text": "About this app"
+    },
+    "dock_data": {
+      "x": 17,
+      "y": 377,
+      "w": 40,
+      "h": 40,
+      "visible": true,
+      "text": "Data"
+    },
+    "dock_code": {
+      "x": 17,
+      "y": 423,
+      "w": 40,
+      "h": 40,
+      "visible": true,
+      "text": "Code"
+    },
+    "dock_share": {
+      "x": 17,
+      "y": 469,
+      "w": 40,
+      "h": 40,
+      "visible": true,
+      "text": "Share"
+    },
+    "dock_connect": {
+      "x": 17,
+      "y": 530,
+      "w": 40,
+      "h": 40,
+      "visible": true,
+      "text": "Connections"
+    },
+    "dock_settings": {
+      "x": 17,
+      "y": 576,
+      "w": 40,
+      "h": 40,
+      "visible": true,
+      "text": "Settings"
+    },
+    "frame_head": {
+      "x": 75,
+      "y": 49,
+      "w": 1350,
+      "h": 42,
+      "visible": true,
+      "text": "Your draft · v2\nArrange"
+    },
+    "viewing": {
+      "x": 91,
+      "y": 61,
+      "w": 105,
+      "h": 17,
+      "visible": true,
+      "text": "Your draft · v2"
+    },
+    "arrange": {
+      "x": 1318,
+      "y": 54,
+      "w": 96,
+      "h": 30,
+      "visible": true,
+      "text": "Arrange"
+    },
+    "app": {
+      "x": 75,
+      "y": 91,
+      "w": 1350,
+      "h": 716,
+      "visible": true,
+      "text": ""
+    },
+    "caption": {
+      "x": 400,
+      "y": 802,
+      "w": 640,
+      "h": 38,
+      "visible": true,
+      "text": "Add a 'waiting on customer' status and turn overdue tasks red.\nv2 · Added 'Waiti"
+    },
+    "bar": {
+      "x": 400,
+      "y": 840,
+      "w": 640,
+      "h": 46,
+      "visible": true,
+      "text": ""
+    },
+    "prompt": {
+      "x": 438,
+      "y": 851,
+      "w": 505,
+      "h": 24,
+      "visible": true,
+      "text": "Describe what to build or change"
+    },
+    "history": {
+      "x": 953,
+      "y": 847,
+      "w": 32,
+      "h": 32,
+      "visible": true,
+      "text": "Conversation history"
+    },
+    "send": {
+      "x": 995,
+      "y": 845,
+      "w": 36,
+      "h": 36,
+      "visible": true,
+      "text": "Send"
+    },
+    "ring": {
+      "x": 1328,
+      "y": 794,
+      "w": 96,
+      "h": 96,
+      "visible": true,
+      "text": "Version 2\n01\n02\nv2\n02 / 02"
+    },
+    "ring_hub": {
+      "x": 1363,
+      "y": 829,
+      "w": 33,
+      "h": 33,
+      "visible": true,
+      "text": "v2\n02 / 02"
+    }
+  },
+  "pieces": [
+    {
+      "title": "Implementation schedule",
+      "x": 142,
+      "y": 405,
+      "w": 805,
+      "h": 677
+    },
+    {
+      "title": "Active blockers",
+      "x": 963,
+      "y": 405,
+      "w": 395,
+      "h": 677
+    }
+  ]
+}
