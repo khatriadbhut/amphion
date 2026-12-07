@@ -137,7 +137,7 @@ it('snapshots only ticked live rows, excludes sample and undeclared fields, refu
   expect(JSON.parse((await bridge(token, 'list', { collection: 'private_notes' })).body).result).toEqual([]);
   expect((await bridge(token, 'list', { collection: 'another_app' })).status).toBe(403);
   expect((await bridge(token, 'query', { name: 'customer_health' })).status).toBe(403);
-  for (const [op, args] of [['save', { collection: 'notes', row: { text: 'evil' } }], ['remove', { collection: 'notes', id: rows[0].id, rev: 1 }], ['action', { name: 'write' }], ['fetch', { connection: 'outside', path: '/' }], ['send', { connection: 'outside', payload: {} }], ['files', { action: 'list' }]] as const) {
+  for (const [op, args] of [['save', { collection: 'notes', row: { text: 'evil' } }], ['remove', { collection: 'notes', id: rows[0].id, rev: 1 }], ['action', { name: 'write' }], ['fetch', { site: 'outside.example.com', path: '/' }], ['send', { connection: 'outside', payload: {} }], ['files', { action: 'list' }]] as const) {
     expect((await bridge(token, op, args)).status).toBe(403);
   }
   expect((await publicCall(`/api/prospect/${token}/bridge`, 'POST', { op: 'list', args: { collection: 'notes' } }, { origin: builderOrigin() })).status).toBe(403);
