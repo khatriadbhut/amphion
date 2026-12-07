@@ -1,3 +1,4 @@
+import { serverSecret } from '../config.js';
 import crypto from 'node:crypto';
 import { z } from 'zod';
 import type { Express, Request, Response, NextFunction } from 'express';
@@ -88,6 +89,9 @@ export interface ProspectRow {
   created_by: string; created_at: string; expires_at: string; revoked_at: string | null; preview: number;
 }
 
+export function prospectToken(linkId: string): string {
+  return crypto.createHmac('sha256', serverSecret()).update(`prospect:${linkId}`).digest('base64url');
+}
 export function prospectByToken(db: DB, token: string): ProspectRow | undefined {
   if (!/^[A-Za-z0-9_-]{43}$/.test(token)) return;
   const row = db.prepare('SELECT p.* FROM prospect_links p JOIN apps a ON a.id = p.app_id WHERE p.token_hash = ? AND a.archived = 0').get(hashToken(token)) as ProspectRow | undefined;
@@ -121,9 +125,11 @@ function snapshotLink(db: DB, company: Company, app: AppRow, personId: string, b
   });
   return db.transaction(() => {
     db.prepare('DELETE FROM prospect_links WHERE preview = 1 AND expires_at <= ?').run(now());
-    const id = newId('prl'), token = crypto.randomBytes(32).toString('base64url');
+    // the token is DERIVED (HMAC of the id under the server key): the rep can copy the link again later, yet the
+    // database holds only its hash — a copy of the database can't open any prospect link (review finding)
+    const id = newId('prl'), token = prospectToken(id);
     db.prepare(`INSERT INTO prospect_links (id, app_id, version_id, prospect_name, token_hash, token, created_by, created_at, expires_at, preview)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(id, app.id, version.id, body.name, hashToken(token), token, personId, now(), expiresAt, preview ? 1 : 0);
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(id, app.id, version.id, body.name, hashToken(token), `derived:${id}`, personId, now(), expiresAt, preview ? 1 : 0);
     let bytes = 0;
     for (const source of chosen) {
       let payload: unknown;
@@ -198,7 +204,7 @@ export function mountSharingRoutes(app: Express, db: DB, company: Company) {
     const rows = db.prepare(`SELECT p.*, v.n AS version_n, (SELECT COUNT(*) FROM prospect_opens o WHERE o.link_id = p.id) AS opens,
       (SELECT MAX(at) FROM prospect_opens o WHERE o.link_id = p.id) AS last_opened_at FROM prospect_links p JOIN versions v ON v.id = p.version_id
       WHERE p.app_id = ? AND p.preview = 0 ORDER BY p.created_at DESC, p.id`).all(a.id) as (ProspectRow & { version_n: number; opens: number; last_opened_at: string | null })[];
-    res.json(rows.map(p => ({ id: p.id, name: p.prospect_name, url: `${appsOrigin()}/p/${p.token}`, versionN: p.version_n, createdAt: p.created_at,
+    res.json(rows.map(p => ({ id: p.id, name: p.prospect_name, url: `${appsOrigin()}/p/${prospectToken(p.id)}`, versionN: p.version_n, createdAt: p.created_at,
       expiresAt: p.expires_at, revokedAt: p.revoked_at, opens: p.opens, lastOpenedAt: p.last_opened_at,
       sources: db.prepare('SELECT source_id FROM prospect_snapshots WHERE link_id = ? ORDER BY source_id').pluck().all(p.id) })));
   }));

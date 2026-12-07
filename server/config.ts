@@ -1,3 +1,5 @@
+import crypto from 'node:crypto';
+import fs from 'node:fs';
 import 'dotenv/config';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -33,3 +35,14 @@ export const builderOrigin = () => `http://${config.builder.host}:${config.build
 export const appsOrigin = () => `http://${config.apps.host}:${config.apps.port}`;
 export const builderDbPath = () => path.join(config.dataDir, 'amphion.db');
 export const companyDbPath = () => path.join(config.dataDir, 'company.db');
+
+/** A server-only key (data/server.key, created on first use, owner-readable only, never committed). Used to DERIVE
+ *  tokens that must be shown again later (prospect links) so the database never stores a usable token. */
+let secret: Buffer | undefined;
+export function serverSecret(): Buffer {
+  if (secret) return secret;
+  const f = path.join(config.dataDir, 'server.key');
+  fs.mkdirSync(config.dataDir, { recursive: true });
+  if (!fs.existsSync(f)) fs.writeFileSync(f, crypto.randomBytes(32), { mode: 0o600 });
+  return (secret = fs.readFileSync(f));
+}
