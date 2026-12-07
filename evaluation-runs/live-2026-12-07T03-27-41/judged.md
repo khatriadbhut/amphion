@@ -47,4 +47,4 @@ Only phases that produced an app are judged. ✓ = met · ~ = met with a flaw ·
 | tricky-patient-prompt #1/#2 | (warning) | ✓ ✓ | patient details in the request → warned before anything was sent |
 | tricky-slack-alert #2 | (needs_capability) | ✓ | "This needs a Slack connection. Ask an admin to add it." + safe alternative (manual alert button) |
 
-**Totals over the apps built:** 58 check-results met (✓), 9 met with a flaw (~), 5 not met (✗). The misses are two patterns worth fixing: a "work queue with detail" request built as a table (realistic-6, twice), and a request for a fixed company query answered with typed-in data (realistic-11).
+**Totals over the apps built:** 53 check results met (✓), 8 met with a flaw (~), 4 not met (✗). The misses are two patterns worth fixing: a "work queue with detail" request built as a table (realistic-6, twice), and a request for a fixed company query answered with typed-in data (realistic-11).
