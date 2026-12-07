@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Island fluidity</title>
+<style>
+@font-face{font-family:Geist;src:url(geist.woff2) format('woff2');font-weight:100 900}
+@font-face{font-family:'Geist Mono';src:url(mono.woff2) format('woff2');font-weight:100 900}
+:root{--ink:#ececee;--muted:#8a8a92;--line:#ffffff17;--glass:#141518;--amber:#f2a24b;--pill-w:300px;--pill-h:40px;--panel-w:460px}
+html,body{margin:0;height:100%;background:radial-gradient(900px 600px at 25% 35%,#5a3517 0%,transparent 60%),radial-gradient(800px 600px at 85% 80%,#123630 0%,transparent 60%),#0b0c0e;
+  font:13px/1.45 Geist,system-ui,sans-serif;color:var(--ink);overflow:hidden}
+/* a stand-in app behind the island */
+.app{position:fixed;inset:56px 14px 14px;border-radius:16px;background:#0f1012;box-shadow:inset 0 0 0 1px var(--line);padding:48px 56px}
+.app h1{font-weight:400;font-size:34px;margin:0 0 6px}.app p{color:var(--muted);margin:0 0 28px}
+.app .row{display:grid;grid-template-columns:repeat(3,1fr);gap:0;border-radius:12px;box-shadow:inset 0 0 0 1px var(--line);height:150px}
+.app .row div{padding:22px;font-size:44px;font-weight:300}.app .row div+div{box-shadow:inset 1px 0 0 var(--line)}
+.dim{position:fixed;inset:0;background:#050607;opacity:0;pointer-events:none;z-index:5;transition:opacity 260ms ease}
+.open .dim{opacity:.62;pointer-events:auto}
+
+/* the island: a background shape that morphs, a tool row that never moves, and the panel content */
+.island{position:fixed;top:8px;left:50%;width:var(--panel-w);height:720px;margin-left:calc(var(--panel-w) / -2);z-index:10;pointer-events:none}
+.shape{position:absolute;left:0;top:0;width:var(--panel-w);height:var(--panel-h,640px);transform-origin:50% 0;
+  background:#141518eb;box-shadow:inset 0 0 0 1px var(--line),0 18px 50px #0009;will-change:transform}
+.tools{position:absolute;top:0;left:50%;transform:translateX(-50%);height:var(--pill-h);display:flex;align-items:center;gap:2px;pointer-events:auto;z-index:2}
+.tools button{position:relative;z-index:1;width:34px;height:30px;border:0;border-radius:999px;background:transparent;color:#c9c9cf;display:grid;place-items:center;cursor:pointer;transition:color 200ms ease,background 160ms ease;outline:none}
+.tools button:not(.on):hover{background:#ffffff0b}.tools button.on{color:var(--amber)}
+.tools button:focus-visible{box-shadow:0 0 0 1.5px #f2a24b99}  /* keyboard only: a quiet amber ring; no browser blue */
+/* ONE highlight that slides between tools (transform only, so it runs on the GPU) */
+.tools .ind{position:absolute;left:0;top:5px;width:34px;height:30px;border-radius:999px;background:#ffffff17;box-shadow:inset 0 0 0 1px #ffffff12;opacity:0;pointer-events:none;will-change:transform,opacity}
+.tools svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.tools .gap{width:1px;height:16px;background:#ffffff1f;margin:0 5px}
+.content{position:absolute;top:var(--pill-h);left:0;width:var(--panel-w);padding:14px 24px;box-sizing:border-box;opacity:0;transform:translateY(-6px);pointer-events:none}
+.open .content{pointer-events:auto}
+.press .tools button{transition:color 200ms ease,background 160ms ease,transform 140ms cubic-bezier(.2,.8,.2,1)}
+.press .tools button:active{transform:scale(.9)}
+.app{transform-origin:50% 0;transition:transform 560ms cubic-bezier(.2,.8,.2,1),filter 560ms ease}
+.open .app{transform:scale(var(--app-scale,1))}
+.content h2{font-weight:500;font-size:14px;margin:6px 0 14px}.content .lbl{font:11.5px 'Geist Mono',monospace;color:var(--muted);margin:16px 0 8px}
+.content .opt{padding:10px 0;border-bottom:1px solid var(--line)}.content .opt small{display:block;font:11.5px 'Geist Mono',monospace;color:var(--muted)}
+</style>
+</head>
+<body>
+<div class="app"><h1>DME go-live tracker</h1><p>Track weekly implementation milestones, owners, status, and active blockers.</p>
+  <div class="row"><div>42%</div><div>5</div><div>2</div></div></div>
+<div class="dim" id="dim"></div>
+<div class="island" id="island">
+  <div class="shape" id="shape"></div>
+  <div class="tools" id="tools"></div>
+  <div class="content" id="content"></div>
+</div>
+<script>
+// ---------- tools (the builder's own icon paths)
+const ICONS = {"apps": "<rect x=\"4\" y=\"4\" width=\"6.5\" height=\"6.5\" rx=\"1.6\"/><rect x=\"13.5\" y=\"4\" width=\"6.5\" height=\"6.5\" rx=\"1.6\"/><rect x=\"4\" y=\"13.5\" width=\"6.5\" height=\"6.5\" rx=\"1.6\"/><rect x=\"13.5\" y=\"13.5\" width=\"6.5\" height=\"6.5\" rx=\"1.6\"/>", "about": "<circle cx=\"12\" cy=\"12\" r=\"8.5\"/><path d=\"M12 11v5.5M12 7.6v.1\"/>", "data": "<ellipse cx=\"12\" cy=\"6.5\" rx=\"7\" ry=\"2.8\"/><path d=\"M5 6.5v11c0 1.5 3.1 2.8 7 2.8s7-1.3 7-2.8v-11M5 12c0 1.5 3.1 2.8 7 2.8s7-1.3 7-2.8\"/>", "code": "<path d=\"M9 7l-5 5 5 5M15 7l5 5-5 5\"/>", "share": "<path d=\"M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1\"/>", "connect": "<path d=\"M9 3v5M15 3v5M7 8h10v3a5 5 0 0 1-10 0V8zM12 16v5\"/>", "settings": "<path d=\"M4 7h10M18 7h2M4 17h4M12 17h8\"/><circle cx=\"16\" cy=\"7\" r=\"2\"/><circle cx=\"10\" cy=\"17\" r=\"2\"/>"};
+const PANELS = { // content and natural height per tool (heights differ, so switching tools morphs height too)
+  apps:{h:420, html:'<h2>My apps</h2><div class="opt">DME go-live tracker<small>Draft, open now</small></div><div class="opt">Fax intake setup<small>Draft, 7 Dec</small></div><div class="opt">Prior authorization cheat sheet<small>Live, 6 Dec</small></div>'},
+  about:{h:360, html:'<h2>About this app</h2><div class="lbl">Purpose</div><div>Track onboarding tasks, owners, status and blockers across a 3-week go-live.</div>'},
+  share:{h:520, html:'<h2>Share</h2><div class="opt">Implementation<small>Edit app</small></div><div class="opt">Intake operations<small>Use app</small></div><div class="opt">Sales<small>No access</small></div>'},
+  connect:{h:400, html:'<h2>Connections</h2><div class="opt">Sends<small>On. No messages leave this builder.</small></div>'},
+  settings:{h:620, html:'<h2>Settings</h2><div class="lbl">Appearance</div><div class="opt">Dark<small>Smoked glass</small></div><div class="lbl">AI model for your builds and changes</div><div class="opt">Gemini 3.8 Flash<small>Default. Measured in the test set.</small></div><div class="opt">Claude Haiku 5.5<small>Fastest and cheapest.</small></div><div class="opt">Claude Sonnet 5.5<small>Most capable.</small></div>'},
+};
+const tools = document.getElementById('tools');
+tools.innerHTML = Object.entries(ICONS).map(([k, d]) => `${k === 'connect' ? '<span class="gap"></span>' : ''}<button data-k="${k}" aria-label="${k}"><svg viewBox="0 0 24 24">${d}</svg></button>`).join('');
+
+// ---------- springs, simulated once: value(ms) samples progress; easing is the same curve as CSS linear()
+function spring({ stiffness, damping, mass = 1 }) {
+  const dt = 1 / 240; let x = 0, v = 0, t = 0; const pts = [0];
+  while (t < 3) { const a = -stiffness * (x - 1) - damping * v; v += (a / mass) * dt; x += v * dt; t += dt; pts.push(x); if (t > 0.08 && Math.abs(x - 1) < 0.0006 && Math.abs(v) < 0.02) break; }
+  const duration = Math.round(t * 1000);
+  const value = (ms) => { const i = ms / 1000 / dt; if (i >= pts.length - 1) return 1; const a = Math.floor(i), f = i - a; return pts[a] + (pts[a + 1] - pts[a]) * f; };
+  const n = 48, out = []; for (let i = 0; i <= n; i++) out.push(+value((duration * i) / n).toFixed(4)); out[0] = 0; out[n] = 1;
+  return { duration, value, easing: `linear(${out.join(', ')})`, ratio: damping / (2 * Math.sqrt(stiffness * mass)) };
+}
+// three levels of fluidity. w/h = separate springs per axis (width can lead, height follow: the shape "pours" open)
+const FLOW = {
+  subtle: { open: { w: { stiffness: 230, damping: 26 }, h: { stiffness: 230, damping: 26 } }, close: { w: { stiffness: 300, damping: 33 }, h: { stiffness: 300, damping: 33 } },
+            slide: { stiffness: 520, damping: 38 }, stretch: 0, squash: 0, stagger: 22, rise: 6, blur: 0, press: false, appScale: 1, pop: false },
+  medium: { open: { w: { stiffness: 260, damping: 23 }, h: { stiffness: 220, damping: 22 } }, close: { w: { stiffness: 320, damping: 30 }, h: { stiffness: 320, damping: 30 } },
+            slide: { stiffness: 420, damping: 28 }, stretch: 0.35, squash: 0.06, stagger: 30, rise: 10, blur: 0, press: true, appScale: 1, pop: false },
+  allout: { open: { w: { stiffness: 300, damping: 20 }, h: { stiffness: 170, damping: 17 } }, close: { w: { stiffness: 260, damping: 24 }, h: { stiffness: 340, damping: 28 } },
+            slide: { stiffness: 360, damping: 20 }, stretch: 0.7, squash: 0.14, stagger: 38, rise: 14, blur: 6, press: true, appScale: 0.985, pop: true },
+};
+const params = new URLSearchParams(location.search);
+const LEVEL = FLOW[params.get('flow')] ? params.get('flow') : 'subtle', F = FLOW[LEVEL];
+if (F.press) document.body.classList.add('press');
+document.documentElement.style.setProperty('--app-scale', F.appScale);
+const ENGINE = 'clip';
+const shape = document.getElementById('shape'), content = document.getElementById('content'), island = document.getElementById('island');
+const PW = 300, PH = 40, PANEL_W = 460, R_PILL = 20, R_PANEL = 26;
+const M = 34, SHAPE_W = PANEL_W + 2 * M, SHAPE_H = 760; // hidden margin so an overshoot is actually visible
+let current = null, anims = [];
+function box(open, h) { return open ? { w: PANEL_W, h, r: R_PANEL } : { w: PW, h: PH, r: R_PILL }; }
+const ins = (w, h, r) => `inset(0px ${(SHAPE_W - w) / 2}px ${SHAPE_H - h}px ${(SHAPE_W - w) / 2}px round ${r}px)`;
+function parseClip(c) {
+  const m = c.match(/inset\(([^r)]*)round\s*([\d.]+)px/); if (!m) return null;
+  const v = m[1].trim().split(/\s+/).map(parseFloat); const [t, r, b] = v.length === 1 ? [v[0], v[0], v[0]] : v.length === 2 ? [v[0], v[1], v[0]] : [v[0], v[1], v[2]];
+  return { w: SHAPE_W - 2 * r, h: SHAPE_H - b - t, r: +m[2] };
+}
+Object.assign(shape.style, { width: SHAPE_W + 'px', height: SHAPE_H + 'px', left: -M + 'px', transform: 'none', borderRadius: '0' });
+function animateShape(from, to, cfg) {
+  // interruptible: a new morph starts from the live shape
+  const live = anims.some((a) => a.playState === 'running') ? parseClip(getComputedStyle(shape).clipPath) : null;
+  if (live) from = live;
+  anims.forEach((a) => a.cancel()); anims = [];
+  const sw = spring(cfg.w), sh = spring(cfg.h), D = Math.max(sw.duration, sh.duration, 1), N = Math.max(24, Math.round(D / 14));
+  const frames = [];
+  for (let i = 0; i <= N; i++) {
+    const ms = (D * i) / N, ew = sw.value(ms), eh = sh.value(ms);
+    const w = Math.max(60, from.w + (to.w - from.w) * ew), h = Math.max(24, from.h + (to.h - from.h) * eh);
+    const r = Math.min(h / 2, from.r + (to.r - from.r) * Math.min(1, Math.max(0, (ew + eh) / 2)));
+    frames.push({ offset: i / N, clipPath: ins(w, h, r) });
+  }
+  anims.push(shape.animate(frames, { duration: D, easing: 'linear', fill: 'forwards' }));
+}
+// the highlight: glides on its own spring; at higher levels it stretches with its speed and squashes slightly
+const ind = document.createElement('span'); ind.className = 'ind'; tools.prepend(ind);
+let indAnim = null;
+function slideTo(k) {
+  const b = k && tools.querySelector(`button[data-k="${k}"]`);
+  const cs = getComputedStyle(ind), m0 = new DOMMatrix(cs.transform === 'none' ? undefined : cs.transform), fromO = +cs.opacity;
+  indAnim?.cancel();
+  if (!b) { indAnim = ind.animate([{ transform: `translateX(${m0.e}px)`, opacity: fromO }, { transform: `translateX(${m0.e}px) scale(.82)`, opacity: 0 }], { duration: 180, easing: 'ease-out', fill: 'forwards' }); return; }
+  const x1 = b.offsetLeft, sp = spring(F.slide);
+  if (fromO < 0.05) { indAnim = ind.animate([{ transform: `translateX(${x1}px) scale(.82)`, opacity: 0 }, { transform: `translateX(${x1}px) scale(1)`, opacity: 1 }], { duration: sp.duration, easing: sp.easing, fill: 'forwards' }); return; }
+  const x0 = m0.e, dist = Math.abs(x1 - x0), N = 30, frames = [], dt = sp.duration / N;
+  let vmax = 1e-6; const vel = []; for (let i = 0; i <= N; i++) { const t = i * dt, v = Math.abs(sp.value(t + 4) - sp.value(t)); vel.push(v); vmax = Math.max(vmax, v); }
+  const reach = Math.min(1, dist / 120);
+  for (let i = 0; i <= N; i++) {
+    const e = sp.value(i * dt), vn = vel[i] / vmax;
+    const sx = 1 + F.stretch * vn * reach, sy = 1 - F.squash * vn * reach;
+    frames.push({ offset: i / N, transform: `translateX(${x0 + (x1 - x0) * e}px) scale(${sx}, ${sy})`, opacity: i === 0 ? fromO : 1 });
+  }
+  indAnim = ind.animate(frames, { duration: sp.duration, easing: 'linear', fill: 'forwards' });
+}
+// content: rows arrive one after another (rise, and at "all out" out of a soft blur)
+function bringIn(delay) {
+  content.style.opacity = '1'; content.style.transform = 'none';
+  [...content.children].forEach((el, i) => el.animate(
+    [{ opacity: 0, transform: `translateY(${-F.rise}px)`, filter: F.blur ? `blur(${F.blur}px)` : 'none' }, { opacity: 1, transform: 'none', filter: F.blur ? 'blur(0px)' : 'none' }],
+    { duration: 340, delay: delay + i * F.stagger, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'both' }));
+}
+function popIcon(k) {
+  const svg = k && tools.querySelector(`button[data-k="${k}"] svg`); if (!svg || !F.pop) return;
+  const sp = spring({ stiffness: 600, damping: 14 });
+  svg.animate([{ transform: 'scale(.8)' }, { transform: 'scale(1)' }], { duration: sp.duration, easing: sp.easing });
+}
+function setOpen(k) {
+  const was = current; current = k;
+  const from = box(!!was, was ? PANELS[was].h : 0), to = box(!!k, k ? PANELS[k].h : 0);
+  document.body.classList.toggle('open', !!k);
+  tools.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.k === k));
+  slideTo(k); popIcon(k);
+  if (k && was && k !== was) {
+    content.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 90, fill: 'forwards' }).finished.then(() => { if (current !== k) return; content.getAnimations().forEach((a) => a.cancel()); content.innerHTML = PANELS[k].html; bringIn(0); }).catch(() => {});
+  } else if (k) {
+    content.getAnimations().forEach((a) => a.cancel()); content.innerHTML = PANELS[k].html; bringIn(110);
+  } else {
+    content.getAnimations().forEach((a) => a.cancel());
+    content.animate([{ opacity: 1 }, { opacity: 0, transform: 'translateY(-4px)' }], { duration: 110, easing: 'ease-in', fill: 'forwards' });
+  }
+  animateShape(from, to, k ? F.open : F.close);
+}
+tools.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b && PANELS[b.dataset.k]) setOpen(current === b.dataset.k ? null : b.dataset.k); });
+document.getElementById('dim').addEventListener('click', () => setOpen(null));
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && current) setOpen(null); });
+for (const k of Object.keys(PANELS)) { content.innerHTML = PANELS[k].html; PANELS[k].h = PH + content.offsetHeight + 14; }
+content.innerHTML = '';
+if (matchMedia('(prefers-reduced-motion: reduce)').matches) { for (const L of Object.values(FLOW)) { L.stretch = L.squash = L.blur = 0; L.stagger = 0; } }
+animateShape(box(false), box(false), { w: { stiffness: 1000, damping: 100 }, h: { stiffness: 1000, damping: 100 } });
+const OPEN = F.open, CLOSE = F.close;
+window.__island = { setOpen, LEVEL, F };
+// side-by-side comparison (compare.html): a click in one copy plays the same morph in all three
+if (params.has('sync')) {
+  const local = setOpen;
+  // every action (tool click, dim click, Esc) goes through setOpen, so wrapping it syncs them all
+  setOpen = (k) => { local(k); parent.postMessage({ island: true, k }, '*'); };
+  window.__island.setOpen = setOpen;
+  addEventListener('message', (e) => { if (e.data && 'islandPlay' in e.data && e.data.islandPlay !== current) local(e.data.islandPlay); });
+}
+</script>
+</body>
+</html>
