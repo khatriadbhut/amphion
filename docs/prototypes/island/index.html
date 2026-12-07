@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Island dock prototype</title>
+<style>
+@font-face{font-family:Geist;src:url(geist.woff2) format('woff2');font-weight:100 900}
+@font-face{font-family:'Geist Mono';src:url(mono.woff2) format('woff2');font-weight:100 900}
+:root{--ink:#ececee;--muted:#8a8a92;--line:#ffffff17;--glass:#141518;--amber:#f2a24b;--pill-w:300px;--pill-h:40px;--panel-w:460px}
+html,body{margin:0;height:100%;background:radial-gradient(900px 600px at 25% 35%,#5a3517 0%,transparent 60%),radial-gradient(800px 600px at 85% 80%,#123630 0%,transparent 60%),#0b0c0e;
+  font:13px/1.45 Geist,system-ui,sans-serif;color:var(--ink);overflow:hidden}
+/* a stand-in app behind the island */
+.app{position:fixed;inset:56px 14px 14px;border-radius:16px;background:#0f1012;box-shadow:inset 0 0 0 1px var(--line);padding:48px 56px}
+.app h1{font-weight:400;font-size:34px;margin:0 0 6px}.app p{color:var(--muted);margin:0 0 28px}
+.app .row{display:grid;grid-template-columns:repeat(3,1fr);gap:0;border-radius:12px;box-shadow:inset 0 0 0 1px var(--line);height:150px}
+.app .row div{padding:22px;font-size:44px;font-weight:300}.app .row div+div{box-shadow:inset 1px 0 0 var(--line)}
+.dim{position:fixed;inset:0;background:#050607;opacity:0;pointer-events:none;z-index:5;transition:opacity 260ms ease}
+.open .dim{opacity:.62;pointer-events:auto}
+
+/* the island: a background shape that morphs, a tool row that never moves, and the panel content */
+.island{position:fixed;top:8px;left:50%;width:var(--panel-w);height:720px;margin-left:calc(var(--panel-w) / -2);z-index:10;pointer-events:none}
+.shape{position:absolute;left:0;top:0;width:var(--panel-w);height:var(--panel-h,640px);transform-origin:50% 0;
+  background:#141518eb;box-shadow:inset 0 0 0 1px var(--line),0 18px 50px #0009;will-change:transform}
+.tools{position:absolute;top:0;left:50%;transform:translateX(-50%);height:var(--pill-h);display:flex;align-items:center;gap:2px;pointer-events:auto;z-index:2}
+.tools button{width:34px;height:30px;border:0;border-radius:999px;background:transparent;color:#c9c9cf;display:grid;place-items:center;cursor:pointer;transition:background 160ms,color 160ms}
+.tools button:hover{background:#ffffff0f}.tools button.on{background:#ffffff14;color:var(--amber)}
+.tools svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.tools .gap{width:1px;height:16px;background:#ffffff1f;margin:0 5px}
+.content{position:absolute;top:var(--pill-h);left:0;width:var(--panel-w);padding:14px 24px;box-sizing:border-box;opacity:0;transform:translateY(-6px);pointer-events:none}
+.open .content{pointer-events:auto}
+.content h2{font-weight:500;font-size:14px;margin:6px 0 14px}.content .lbl{font:11.5px 'Geist Mono',monospace;color:var(--muted);margin:16px 0 8px}
+.content .opt{padding:10px 0;border-bottom:1px solid var(--line)}.content .opt small{display:block;font:11.5px 'Geist Mono',monospace;color:var(--muted)}
+</style>
+</head>
+<body>
+<div class="app"><h1>DME go-live tracker</h1><p>Track weekly implementation milestones, owners, status, and active blockers.</p>
+  <div class="row"><div>42%</div><div>5</div><div>2</div></div></div>
+<div class="dim" id="dim"></div>
+<div class="island" id="island">
+  <div class="shape" id="shape"></div>
+  <div class="tools" id="tools"></div>
+  <div class="content" id="content"></div>
+</div>
+<script>
+// ---------- tools (the builder's own icon paths)
+const ICONS = {"apps": "<rect x=\"4\" y=\"4\" width=\"6.5\" height=\"6.5\" rx=\"1.6\"/><rect x=\"13.5\" y=\"4\" width=\"6.5\" height=\"6.5\" rx=\"1.6\"/><rect x=\"4\" y=\"13.5\" width=\"6.5\" height=\"6.5\" rx=\"1.6\"/><rect x=\"13.5\" y=\"13.5\" width=\"6.5\" height=\"6.5\" rx=\"1.6\"/>", "about": "<circle cx=\"12\" cy=\"12\" r=\"8.5\"/><path d=\"M12 11v5.5M12 7.6v.1\"/>", "data": "<ellipse cx=\"12\" cy=\"6.5\" rx=\"7\" ry=\"2.8\"/><path d=\"M5 6.5v11c0 1.5 3.1 2.8 7 2.8s7-1.3 7-2.8v-11M5 12c0 1.5 3.1 2.8 7 2.8s7-1.3 7-2.8\"/>", "code": "<path d=\"M9 7l-5 5 5 5M15 7l5 5-5 5\"/>", "share": "<path d=\"M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1\"/>", "connect": "<path d=\"M9 3v5M15 3v5M7 8h10v3a5 5 0 0 1-10 0V8zM12 16v5\"/>", "settings": "<path d=\"M4 7h10M18 7h2M4 17h4M12 17h8\"/><circle cx=\"16\" cy=\"7\" r=\"2\"/><circle cx=\"10\" cy=\"17\" r=\"2\"/>"};
+const PANELS = { // content and natural height per tool (heights differ, so switching tools morphs height too)
+  apps:{h:420, html:'<h2>My apps</h2><div class="opt">DME go-live tracker<small>Draft, open now</small></div><div class="opt">Fax intake setup<small>Draft, 7 Dec</small></div><div class="opt">Prior authorization cheat sheet<small>Live, 6 Dec</small></div>'},
+  about:{h:360, html:'<h2>About this app</h2><div class="lbl">Purpose</div><div>Track onboarding tasks, owners, status and blockers across a 3-week go-live.</div>'},
+  share:{h:520, html:'<h2>Share</h2><div class="opt">Implementation<small>Edit app</small></div><div class="opt">Intake operations<small>Use app</small></div><div class="opt">Sales<small>No access</small></div>'},
+  connect:{h:400, html:'<h2>Connections</h2><div class="opt">Sends<small>On. No messages leave this builder.</small></div>'},
+  settings:{h:620, html:'<h2>Settings</h2><div class="lbl">Appearance</div><div class="opt">Dark<small>Smoked glass</small></div><div class="lbl">AI model for your builds and changes</div><div class="opt">Gemini 3.8 Flash<small>Default. Measured in the test set.</small></div><div class="opt">Claude Haiku 5.5<small>Fastest and cheapest.</small></div><div class="opt">Claude Sonnet 5.5<small>Most capable.</small></div>'},
+};
+const tools = document.getElementById('tools');
+tools.innerHTML = Object.entries(ICONS).map(([k, d]) => `${k === 'connect' ? '<span class="gap"></span>' : ''}<button data-k="${k}" aria-label="${k}"><svg viewBox="0 0 24 24">${d}</svg></button>`).join('');
+
+// ---------- spring → CSS linear(): computed ONCE (damped harmonic oscillator), then the browser runs it
+function spring({ stiffness = 380, damping = 34, mass = 1 } = {}) {
+  const w0 = Math.sqrt(stiffness / mass), z = damping / (2 * Math.sqrt(stiffness * mass)), dt = 1 / 240;
+  let x = 0, v = 0, t = 0; const pts = [];
+  while (t < 2) { const a = -stiffness * (x - 1) - damping * v; v += (a / mass) * dt; x += v * dt; t += dt; pts.push([t, x]); if (t > 0.08 && Math.abs(x - 1) < 0.0006 && Math.abs(v) < 0.02) break; }
+  const dur = t * 1000, n = 48, out = [];
+  for (let i = 0; i <= n; i++) { const tt = (i / n) * t; const p = pts.find((q) => q[0] >= tt) || pts[pts.length - 1]; out.push(+p[1].toFixed(4)); }
+  out[0] = 0; out[out.length - 1] = 1;
+  return { easing: `linear(${out.join(', ')})`, duration: Math.round(dur), z };
+}
+const OPEN = spring({ stiffness: 380, damping: 34 });   // ~0.87 damping ratio: a hint of overshoot, no wobble
+const CLOSE = spring({ stiffness: 520, damping: 46 });  // closes a little faster and flatter than it opens
+
+// ---------- three engines for the same morph; the tool row and content are identical in all three
+const params = new URLSearchParams(location.search);
+const ENGINE = params.get('engine') || 'clip'; // measured lightest (see measure.ts)
+const shape = document.getElementById('shape'), content = document.getElementById('content'), island = document.getElementById('island');
+const PW = 300, PH = 40, PANEL_W = 460;
+let current = null, anims = [];
+const R_PILL = 20, R_PANEL = 26;
+
+function box(open, h) { return open ? { w: PANEL_W, h, r: R_PANEL } : { w: PW, h: PH, r: R_PILL }; }
+function stopAll() { const at = anims.map((a) => a); anims = []; return at; }
+
+const SHAPE_H = 720; // the clip engine's full-size background never changes size, so any mid-flight value stays valid
+function animateShape(from, to, timing) {
+  // interruptible: if a morph is still running, the next one starts from wherever the shape is right now
+  const midFlight = ENGINE === 'clip' && anims.some((a) => a.playState === 'running') ? getComputedStyle(shape).clipPath : null;
+  anims.forEach((a) => a.cancel()); anims = [];
+  if (ENGINE === 'size') {
+    // A: real size change on an isolated box (layout + paint each frame, but contained)
+    Object.assign(shape.style, { contain: 'strict', transform: 'none', clipPath: 'none', left: '50%' });
+    anims.push(shape.animate([
+      { width: from.w + 'px', height: from.h + 'px', marginLeft: -from.w / 2 + 'px', borderRadius: from.r + 'px' },
+      { width: to.w + 'px', height: to.h + 'px', marginLeft: -to.w / 2 + 'px', borderRadius: to.r + 'px' }], { ...timing, fill: 'forwards' }));
+  } else if (ENGINE === 'clip') {
+    // B: full-size panel, revealed by an animated rounded inset (paint each frame)
+    Object.assign(shape.style, { width: PANEL_W + 'px', height: SHAPE_H + 'px', transform: 'none', borderRadius: '0' });
+    const ins = (b) => `inset(0px ${(PANEL_W - b.w) / 2}px ${SHAPE_H - b.h}px ${(PANEL_W - b.w) / 2}px round ${b.r}px)`;
+    anims.push(shape.animate([{ clipPath: midFlight ?? ins(from) }, { clipPath: ins(to) }], { ...timing, fill: 'forwards' }));
+  } else {
+    // C (improved FLIP): a full-size background scaled on the GPU. Corners stay round because the radius is
+    // pre-corrected per keyframe (r/sx, r/sy) — baked once from the same spring, so nothing runs per frame in JS.
+    const H = Math.max(from.h, to.h, 640);
+    Object.assign(shape.style, { width: PANEL_W + 'px', height: H + 'px', clipPath: 'none' });
+    const ease = (p) => { // sample the spring curve at p (0..1) from the linear() stops
+      const s = timing.stops, i = Math.min(s.length - 2, Math.floor(p * (s.length - 1))), f = p * (s.length - 1) - i; return s[i] + (s[i + 1] - s[i]) * f; };
+    const frames = [];
+    for (let k = 0; k <= 40; k++) {
+      const p = k / 40, e = ease(p);
+      const w = from.w + (to.w - from.w) * e, h = from.h + (to.h - from.h) * e, r = from.r + (to.r - from.r) * e;
+      const sx = w / PANEL_W, sy = h / H;
+      frames.push({ offset: p, transform: `scale(${sx}, ${sy})`, borderRadius: `${r / sx}px / ${r / sy}px` });
+    }
+    anims.push(shape.animate(frames, { duration: timing.duration, easing: 'linear', fill: 'forwards' }));
+  }
+}
+
+function setOpen(k) {
+  const was = current; current = k;
+  const from = box(!!was, was ? PANELS[was].h : 0), to = box(!!k, k ? PANELS[k].h : 0);
+  document.body.classList.toggle('open', !!k);
+  tools.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.k === k));
+  const T = k ? OPEN : CLOSE, stops = T.easing.slice(7, -1).split(',').map(Number);
+  const timing = ENGINE === 'flip' ? { duration: T.duration, stops } : { duration: T.duration, easing: T.easing };
+  if (k && was && k !== was) { // switch tools: cross-fade content while the height morphs
+    content.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 90, fill: 'forwards' }).finished.then(() => {
+      content.innerHTML = PANELS[k].html;
+      content.animate([{ opacity: 0, transform: 'translateY(-4px)' }, { opacity: 1, transform: 'none' }], { duration: 180, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'forwards' });
+    });
+  } else if (k) { // open: shape first, content follows
+    content.innerHTML = PANELS[k].html;
+    content.animate([{ opacity: 0, transform: 'translateY(-6px)' }, { opacity: 1, transform: 'none' }], { duration: 220, delay: 70, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'both' });
+  } else { // close: content leaves fast, then the shape shrinks
+    content.animate([{ opacity: 1 }, { opacity: 0, transform: 'translateY(-4px)' }], { duration: 90, easing: 'ease-in', fill: 'forwards' });
+  }
+  animateShape(from, to, timing);
+}
+tools.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b && PANELS[b.dataset.k]) setOpen(current === b.dataset.k ? null : b.dataset.k); });
+document.getElementById('dim').addEventListener('click', () => setOpen(null));
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && current) setOpen(null); });
+if (matchMedia('(prefers-reduced-motion: reduce)').matches) { OPEN.duration = CLOSE.duration = 1; }
+animateShape(box(false), box(false), { duration: 1, easing: 'linear', stops: [0, 1] });
+window.__island = { setOpen, OPEN, CLOSE, ENGINE };
+</script>
+</body>
+</html>
