@@ -260,14 +260,38 @@ Staff-facing apps follow [Harmony's product language](docs/research/harmony-ui.m
 
 ## Measured results
 
-Development tuning runs recorded in [docs/DECISIONS.md](docs/DECISIONS.md) (separate from the held-out test set):
+The test set holds 23 requests. Each runs twice from scratch, then its follow-up change. It goes through the real builder: real Gemini, the spend ledger, and the sealed preview in a real browser. **Every run is published, including the spoiled ones.** Details are in [evaluation-runs/](evaluation-runs/).
 
-| Measurement | Recorded result |
-| --- | --- |
-| Tuning round 1, planning at low thinking | 9 of 10 built first try; 12.8–28.7 s |
-| Go-live tracker probes (deadline lifted) | Planning: 15–27 s (medium), 6–8 s (low). Building: 9–15 s (low) |
+**Counted run:** 7 Dec 2026, on the final harness, one request at a time ([summary](evaluation-runs/live-2026-12-07T03-27-41/summary.md), [cause of every result](evaluation-runs/live-2026-12-07T03-27-41/causes.json)).
 
-"Built first try" means generation, schema, and compile checks passed; the tuning log also notes cases where status counts or logic functions needed follow-up fixes.
+| | Tuning cases: new app | Tuning cases: change | Held-out cases: new app | Held-out cases: change |
+|---|---|---|---|---|
+| Worked on the first try | 17 / 36 | 8 / 15 | 4 / 10 | 0 / 4 |
+| Worked after repairs | 18 / 36 | 8 / 15 | 4 / 10 | 1 / 4 |
+| Time to a working app (median / worst) | 23.1 s / 29.0 s | 8.1 s / 14.6 s | 25.8 s / 26.5 s | 14.2 s |
+
+**Why runs failed** (65 phases, $3.42):
+
+| Cause | Phases |
+|---|---|
+| Worked | 31 |
+| Over the time budget (30 s for a new app, 15 s for a change). Planning took 8–24 s that day, versus 5–8 s on earlier days. | 11 |
+| Gemini errors: a burst of rate limits at 03:39 UTC, then from 03:43 almost every call failed. Most of the tricky cases ran in that window and never reached the model. | 14 |
+| Our checks rejected the result, and there was no time left to repair it | 5 |
+| A different answer than the case allows. Twice: the data has no delivery-date field. Once: it declined to edit a read-only company query. Once: it asked a question. | 4 |
+
+What changed after this run:
+
+- An unexplained provider error is now retried once, as the locked busy-or-down rule says.
+- Each round's check problems are now kept in the job, so the next run can show *why* a check failed.
+
+The time budget was **not** changed. It is a locked decision.
+
+<!-- RERUN -->
+
+Earlier spoiled runs, kept but not counted, are in [evaluation-runs/spoiled/](evaluation-runs/spoiled/README.md).
+
+"Worked" means the app opened in the sealed preview without crashing, or the request ended with an allowed question or decline. Each case's meaning checks (for example "groups tasks by week") are judged from the saved app and its screenshot.
 
 ---
 
