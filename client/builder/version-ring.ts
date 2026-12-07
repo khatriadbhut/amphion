@@ -79,6 +79,7 @@ export class VersionRing {
     dial.addEventListener('pointerleave', () => { this.hover = -1; this.kick(); });
     this.reduce.addEventListener('change', () => this.kick());
   }
+  get visibleIds(): Set<string> { return new Set(this.visible.map(v => v.id)); }
   open() { this.root.classList.add('open'); this.root.querySelector('button')?.setAttribute('aria-expanded', 'true'); (this.root.querySelector('#dial') as HTMLElement).inert = false; }
   close() { this.root.classList.remove('open'); this.root.querySelector('button')?.setAttribute('aria-expanded', 'false'); (this.root.querySelector('#dial') as HTMLElement).inert = true; this.acc = 0; this.hover = -1; this.kick(); }
   update(versions: RingVersion[], selected: string, disabled: boolean, publishing: boolean) {

@@ -20,8 +20,12 @@
     <span class="led" id="appLed"></span><span id="appTitle">Go-live tracker</span><span class="appstate" id="appState">Draft</span>
   </div>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <div class="who"><span class="avatar" id="avatar"></span></div>
+  <div class="who">
+    <button type="button" class="top-icon" id="fullscreenBtn" hidden aria-label="Full-screen preview" title="Full-screen preview (F)"><svg viewBox="0 0 24 24"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg></button>
+    <span class="avatar" id="avatar"></span>
+  </div>
 </header>
+<button type="button" class="exit-full" id="exitFull" hidden aria-label="Exit full-screen preview">Exit preview · Esc</button>
 
 <div class="dock-shell" id="dockShell">
   <div class="dock-bg" id="dockBg" aria-hidden="true"></div>
@@ -87,11 +91,12 @@
     <span id="ringName" class="ring-name"></span>
     <svg id="ringSvg" viewBox="0 0 260 260" role="group" aria-label="Version slices"></svg>
     <button class="ring-hub" id="knob" aria-label="Versions" aria-expanded="false" aria-controls="dial"><span id="knobNum"></span><small id="ringCounter"></small></button>
+    <button type="button" class="ring-live-jump" id="ringLiveJump" hidden></button>
   </div>
   <div class="ring-card" id="dial" inert role="group" aria-label="Version history">
     <div class="ring-card-head"><span>Version history</span><button id="ringClose" class="x" aria-label="Close versions">×</button></div>
     <div id="disc"></div>
-    <details><summary id="versionCount">All versions</summary><div id="versionList" class="version-list"></div></details>
+    <details id="versionMore"><summary id="versionCount">All versions</summary><input id="versionSearch" class="version-search" type="search" placeholder="Search what changed…" aria-label="Search versions"><div id="versionList" class="version-list"></div></details>
   </div>
 </div>
 

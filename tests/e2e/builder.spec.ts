@@ -346,6 +346,43 @@ test('dock magnifies with transforms only, grows into its panel without covering
   await expect(shell).not.toHaveClass(/open/);
 });
 
+test('full-screen preview (F / expand button, Esc returns), / focuses bar, and crowded ring Live jump + search',async({page})=>{
+  await signIn(page);const id=await build(page);
+  // 1) `/` focuses the chat bar from anywhere
+  await page.locator('#appTitle').click();
+  await page.keyboard.press('/');
+  await expect(page.locator('#prompt')).toBeFocused();
+  // 2) `F` (or expand button) hides chrome and expands #canvas to full viewport; Esc returns
+  await page.locator('#fullscreenBtn').click();
+  await expect(page.locator('body')).toHaveClass(/full-preview/);
+  const fullBox=(await page.locator('#canvas').boundingBox())!;
+  const vp=page.viewportSize()!;
+  expect(fullBox.x).toBe(0);expect(fullBox.y).toBe(0);expect(fullBox.width).toBe(vp.width);expect(fullBox.height).toBe(vp.height);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('body')).not.toHaveClass(/full-preview/);
+  // 3) Crowded ring: 18 versions with v2 published Live -> Live is outside the visible 12 slices at v18
+  await seedVersions(page,id,18);
+  const vs=await versions(page,id);
+  const v2=vs.find((x:any)=>x.n===2);
+  await page.request.post(`/api/apps/${id}/publish`,{headers,data:{versionId:v2.id}});
+  await page.reload();
+  await expect(page.locator('#knobNum')).toHaveText('v18');
+  await page.locator('#knob').hover();
+  // Live v2 jump mark appears on the hub edge and jumps straight to v2
+  const jump=page.locator('#ringLiveJump');
+  await expect(jump).toBeVisible();
+  await expect(jump).toContainText('Live v2');
+  // Search filters the "All 18 versions" list
+  await page.locator('#versionCount').click();
+  await page.locator('#versionSearch').fill('Saved note 14');
+  await expect(page.locator('#versionList .version-row')).toHaveCount(1);
+  await expect(page.locator('#versionList .version-row').first()).toContainText('v14');
+  await page.locator('#versionSearch').fill('');
+  await jump.click();
+  await expect(page.locator('#knobNum')).toHaveText('v2');
+  await expect(jump).toBeHidden();
+});
+
 // Use saved, healthy fixture versions so the ring tests exercise the real frame API
 // without spending time building the same note a dozen times.
 async function seedVersions(page: Page, id: string, count: number) {

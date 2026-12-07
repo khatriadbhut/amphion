@@ -3,7 +3,7 @@
   --bg:#09090a;--ink:#ececee;--muted:#76767e;--line:#1f1f23;--panel:#0f0f11;--panel-2:#16161a;
   --accent:#f2a24b;--accent-ink:#140c03;--ok:#7fd39a;--warn:#e7b85a;--bad:#ff6b57;
   --font:Geist,system-ui,sans-serif;--mono:"Geist Mono",ui-monospace,monospace;
-  --bar-r:12px;--bar-h:52px;--card-r:12px;--frame-r:12px;--dock-r:14px;
+  --bar-r:12px;--bar-h:46px;--card-r:12px;--frame-r:12px;--dock-r:14px;
   --shadow:0 0 0 1px #ffffff05,0 24px 60px #00000080;--bar-shadow:0 0 0 1px #ffffff06,0 20px 50px #000000a0;
   --seg:#1d1d22;--seg-empty:#141418;--seg-draft:#d9d9dd;--seg-live:#7fd39a;--seg-sel:#f2a24b
 }

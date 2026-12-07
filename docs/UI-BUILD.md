@@ -20,6 +20,6 @@ Each item: built by Claude, checked side by side against the decision/reference 
        presets, Tidy up (preview + one-step undo), adding at the top with Undo, sticky bars, fill remaining height.
 8. [x] Dock: a thin always-visible rail; smooth magnification (design-library dock-magnification-spring); small panels
        grow out of the dock as a compact column.
-9. [ ] Full-screen layout: the app nearly full screen (no frame margins), slim bar, Draft/Live chip, ring chip; `/`
+9. [x] Full-screen layout: the app nearly full screen (no frame margins), slim bar, Draft/Live chip, ring chip; `/`
        focuses the bar; `F` / expand icon = everything hidden to use the app as staff will, Esc returns.
 10. [ ] Code and Data as a split view beside the live app (draggable divider); hover a piece ↔ its code highlights.

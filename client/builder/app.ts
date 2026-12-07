@@ -43,17 +43,17 @@ function toast(line: string) { $('toast').textContent = line; $('toast').classNa
 function setStatus(line: string) { status.textContent = line; bar.classList.toggle('has-status', !!line); }
 function phase(value: string) { document.body.dataset.phase = value; placeBar(); }
 function chat(state: string) { thread.dataset.state = state; placeFloating(); }
-function placeBar() { bar.style.top = `${document.body.dataset.phase === 'empty' ? Math.round(innerHeight * .47 - bar.offsetHeight / 2) : innerHeight - bar.offsetHeight - 26}px`; placeFloating(); }
+function placeBar() { bar.style.top = `${document.body.dataset.phase === 'empty' ? Math.round(innerHeight * .47 - bar.offsetHeight / 2) : innerHeight - bar.offsetHeight - 14}px`; placeFloating(); }
 function placeFloating() {
-  const bottom = innerHeight - parseFloat(bar.style.top || '0') + 12;
-  thread.style.bottom = `${bottom - 12}px`;
-  for (const id of ['ask', 'warn']) $(id).style.bottom = `${bottom + (thread.hidden ? 0 : 30)}px`;
+  const bottom = innerHeight - parseFloat(bar.style.top || '0') + 6;
+  thread.style.bottom = `${bottom - 6}px`;
+  for (const id of ['ask', 'warn']) $(id).style.bottom = `${bottom + (thread.hidden ? 0 : 28)}px`;
   $('hintline').style.top = `${parseFloat(bar.style.top || '0') + bar.offsetHeight + 16}px`;
 }
 async function moveBar() {
   if (document.body.dataset.phase !== 'empty') return;
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) { phase('working'); return; }
-  const w = bar.offsetWidth, h = bar.offsetHeight, from = parseFloat(bar.style.top), to = innerHeight - 52 - 26;
+  const w = bar.offsetWidth, h = bar.offsetHeight, from = parseFloat(bar.style.top), to = innerHeight - 46 - 14;
   bar.classList.add('morphing');
   const animate = async (frames: Keyframe[], duration: number, easing: string) => { const a = bar.animate(frames, { duration, easing, fill: 'forwards' }); await a.finished; a.commitStyles(); a.cancel(); };
   try {
@@ -121,8 +121,15 @@ async function openApp(id: string) {
   await openVersion(S.viewing!, !app.canEdit);
   closePanel();
 }
+function setFullPreview(on: boolean) {
+  const next = on && !!S.app && !S.arranging;
+  document.body.classList.toggle('full-preview', next);
+  $('exitFull').hidden = !next;
+  $('fullscreenBtn').setAttribute('aria-pressed', next ? 'true' : 'false');
+}
 function renderApp() {
-  const a = S.app; $('appline').hidden = !a; if (!a) return;
+  const a = S.app; $('appline').hidden = !a; $('fullscreenBtn').hidden = !a;
+  if (!a) { setFullPreview(false); return; }
   $('appTitle').textContent = a.title;
   const draft = S.versions.find(v => v.id === a.draftVersionId), live = S.versions.find(v => v.id === a.publishedVersionId);
   $('appState').textContent = live?.health === 'crashed' ? `Live v${live.n} has a problem` : live ? draft?.id === live.id ? `Live v${live.n}` : `Draft v${draft?.n} · Live v${live.n}` : 'Draft · only you';
@@ -163,6 +170,16 @@ function renderRing() {
   versionRing.update(S.versions, S.viewing ?? '', S.busy || !!S.arranging || !!S.publishing, !!S.publishing);
   if (!ring.hidden) renderVersionCard(S.viewing ?? S.versions[0].id);
 }
+function renderVersionList(selectedId: string) {
+  const blocked = S.busy || !!S.arranging || !!S.publishing;
+  const q = ($<HTMLInputElement>('versionSearch')?.value ?? '').trim().toLowerCase();
+  const shown = q
+    ? S.versions.filter(x => `v${x.n} ${x.summary} ${x.prompt} ${x.who} ${x.kind} ${x.tags.join(' ')} ${x.health}`.toLowerCase().includes(q))
+    : S.versions;
+  $('versionCount').textContent = q ? `${shown.length} of ${S.versions.length} versions` : `All ${S.versions.length} versions`;
+  $('versionList').innerHTML = shown.map(x => `<button class="version-row ${x.id === selectedId ? 'on' : ''}" data-v="${x.id}" aria-pressed="${x.id === selectedId}"><b>v${x.n}</b> ${x.tags.map(t=>`<span class="t ${t.toLowerCase()}">${t}</span>`).join('')}<span>${esc(x.summary)}</span><small>${esc(x.who)} · ${esc(new Date(x.when).toLocaleString())} · ${esc(x.kind)}${x.based_on ? ` · based on v${x.based_on}` : ''}${x.health === 'crashed' ? ' · Crashed' : ''}</small></button>`).join('') || '<p class="hint" style="margin:8px 4px">No matching versions.</p>';
+  buttons($('versionList'), '[data-v]', b => { b.disabled = blocked; b.onclick = () => versionRing.turn(b.dataset.v!); });
+}
 function renderVersionCard(id: string) {
   const v = S.versions.find(x => x.id === id); if (!v) return;
   $('knobNum').textContent = `v${v.n}`;
@@ -174,9 +191,18 @@ function renderVersionCard(id: string) {
   $('disc').innerHTML = `<div class="tags">${v.tags.map(t => `<b class="t ${t.toLowerCase()}">${t}</b>`).join('')}${v.health === 'crashed' ? '<b class="t bad">Crashed</b>' : ''}</div><p class="version-summary" title="${esc(v.summary)}">${esc(v.summary)}</p><p class="ring-help" ${S.publishing ? 'hidden' : ''}>Scroll to turn · arrow keys work too</p>${S.publishing ? '<span class="publish-state" role="status">Publishing…</span>' : isDraft ? v.tags.includes('Live') ? '<span class="ok">The team sees this</span>' : '<button class="act" data-publish>Publish</button>' : '<button class="act" data-restore>Restore</button>'}<p id="publishError" class="publish-error" role="alert" ${S.publishError ? '' : 'hidden'}>${esc(S.publishError)}</p>`;
   buttons($('disc'), '[data-restore]', b => { b.disabled = blocked || id !== S.viewing; b.onclick = () => action(restore); });
   buttons($('disc'), '[data-publish]', b => { b.disabled = blocked || id !== S.viewing; b.onclick = () => action(() => publishVersion(v.id)); });
-  $('versionCount').textContent = `All ${S.versions.length} versions`;
-  $('versionList').innerHTML = S.versions.map(x => `<button class="version-row ${x.id === id ? 'on' : ''}" data-v="${x.id}" aria-pressed="${x.id === id}"><b>v${x.n}</b> ${x.tags.map(t=>`<span class="t ${t.toLowerCase()}">${t}</span>`).join('')}<span>${esc(x.summary)}</span><small>${esc(x.who)} · ${esc(new Date(x.when).toLocaleString())} · ${esc(x.kind)}${x.based_on ? ` · based on v${x.based_on}` : ''}${x.health === 'crashed' ? ' · Crashed' : ''}</small></button>`).join('');
-  buttons($('versionList'), '[data-v]', b => { b.disabled = blocked; b.onclick = () => versionRing.turn(b.dataset.v!); });
+  // Crowded ring (L12915): if the Live version is outside the 12 visible slices, show a one-click "Live vN" jump mark on the hub's edge.
+  const live = S.versions.find(x => x.id === S.app?.publishedVersionId);
+  const liveJump = $<HTMLButtonElement>('ringLiveJump');
+  if (live && !versionRing.visibleIds.has(live.id)) {
+    liveJump.hidden = false;
+    liveJump.innerHTML = `<i></i>Live v${live.n}`;
+    liveJump.disabled = blocked;
+    liveJump.onclick = () => versionRing.turn(live.id);
+  } else {
+    liveJump.hidden = true;
+  }
+  renderVersionList(id);
 }
 async function restore() {
   if (!S.app || S.busy || S.arranging || S.publishing) return;
@@ -352,7 +378,24 @@ $('histBtn').onclick=()=>{$('history').hidden=!$('history').hidden;renderMessage
 $('historyClose').onclick=()=>{$('history').hidden=true;$('histBtn').focus();};
 buttons(dock,'button',b=>{b.onclick=()=>action(()=>panel(b.dataset.panel!));});
 window.addEventListener('resize',placeBar);
-document.addEventListener('keydown',e=>{if(e.key==='Escape'){closePanel();closeVersions();$('history').hidden=true;$('forcePublish').hidden=true;chat('collapsed');if(S.arranging){S.frame?.host.command('arrange');S.arranging=false;S.arrangement=undefined;S.arrangeState=undefined;renderArrangeTools();$('arrangeBtn').textContent='Arrange';$('arrangeBtn').setAttribute('aria-pressed','false');if(S.app)action(()=>openVersion(S.app!.draftVersionId));}input.focus();}});
+$('versionSearch').addEventListener('input', () => renderVersionList(S.viewing ?? S.versions[0]?.id ?? ''));
+$('fullscreenBtn').onclick = () => setFullPreview(!document.body.classList.contains('full-preview'));
+$('exitFull').onclick = () => setFullPreview(false);
+document.addEventListener('keydown', e => {
+  const tag = (document.activeElement as HTMLElement | null)?.tagName;
+  const typing = tag === 'INPUT' || tag === 'TEXTAREA' || (document.activeElement as HTMLElement | null)?.isContentEditable;
+  if (e.key === 'Escape') {
+    if (document.body.classList.contains('full-preview')) { setFullPreview(false); return; }
+    closePanel(); closeVersions(); $('history').hidden = true; $('forcePublish').hidden = true; chat('collapsed');
+    if (S.arranging) { S.frame?.host.command('arrange'); S.arranging = false; S.arrangement = undefined; S.arrangeState = undefined; renderArrangeTools(); $('arrangeBtn').textContent = 'Arrange'; $('arrangeBtn').setAttribute('aria-pressed', 'false'); if (S.app) action(() => openVersion(S.app!.draftVersionId)); }
+    input.focus();
+    return;
+  }
+  if (!typing && !e.metaKey && !e.ctrlKey && !e.altKey) {
+    if (e.key === '/' && !input.disabled) { e.preventDefault(); setFullPreview(false); input.focus(); return; }
+    if (e.key.toLowerCase() === 'f' && S.app && !S.arranging) { e.preventDefault(); setFullPreview(!document.body.classList.contains('full-preview')); return; }
+  }
+});
 function renderArrangeTools() {
   const host = $('arrangeTools');
   if (!S.arranging) { host.hidden = true; host.replaceChildren(); return; }
