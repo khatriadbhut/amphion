@@ -5,6 +5,7 @@ import { GoogleGenAI } from '@google/genai';
 import { GeminiProvider } from './ai/gemini.js';
 import { ClaudeProvider } from './ai/claude.js';
 import { mountModelChoice } from './ai/model-choice.js';
+import { mountUsage } from './ai/usage.js';
 import { MeasuredAiProvider } from './ai/measured-provider.js';
 import { SpendLedger } from './ai/ledger.js';
 import { Harness, type HarnessOptions } from './harness/jobs.js';
@@ -106,6 +107,7 @@ export function createBuilderApp(db: DB, harnessOptions?: HarnessOptions, connec
     'claude-sonnet-5-5': Number(process.env.CLAUDE_SONNET_RPM ?? 50),
   }), ...harnessOptions, provider, claude });
   mountModelChoice(app, db, (p) => (p === 'gemini' ? !!provider : !!claude));
+  mountUsage(app, db);
   app.locals.harness = harness;
   mountHarness(app, harness);
   mountAppRoutes(app, db);

@@ -16,7 +16,8 @@
     "sessions:snapshot": "tsx scripts/sessions-snapshot.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p client/tsconfig.json",
     "test": "vitest run",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "usage": "tsx scripts/usage.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.12.0",

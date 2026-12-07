@@ -57,6 +57,11 @@ export class Harness {
     // A process restart cannot resume an in-flight request safely or accept an old ready signal.
     db.prepare("UPDATE jobs SET state = 'failed', error = ?, pending_revision = NULL, updated_at = ? WHERE state NOT IN ('done','failed','cancelled')")
       .run('The build was interrupted. Your request is kept. [Try again]', now());
+    // A reservation whose process died never settles. No call outlives ~2 min (SDK timeout 90 s, job budget 30 s), so one
+    // older than 10 min is settled as failed at its FULL reservation: the cap is unchanged (the real cost is unknown),
+    // only the "in flight" label stops lying.
+    db.prepare("UPDATE ai_calls SET status = 'failed', error = 'aborted', cost_usd = reserved_usd WHERE status = 'reserved' AND created_at < ?")
+      .run(new Date(Date.now() - 10 * 60_000).toISOString());
     db.prepare('DELETE FROM job_frames').run();
   }
   get(id: string): JobRow {
