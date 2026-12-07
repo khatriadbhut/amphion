@@ -137,8 +137,19 @@ tools.addEventListener('click', (e) => { const b = e.target.closest('button'); i
 document.getElementById('dim').addEventListener('click', () => setOpen(null));
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && current) setOpen(null); });
 if (matchMedia('(prefers-reduced-motion: reduce)').matches) { OPEN.duration = CLOSE.duration = 1; }
+// each panel hugs its content: measure every panel's natural height once (content is invisible at rest)
+for (const k of Object.keys(PANELS)) { content.innerHTML = PANELS[k].html; PANELS[k].h = PH + content.offsetHeight + 14; }
+content.innerHTML = '';
 animateShape(box(false), box(false), { duration: 1, easing: 'linear', stops: [0, 1] });
 window.__island = { setOpen, OPEN, CLOSE, ENGINE };
+// side-by-side comparison (compare.html): a click in one copy plays the same morph in all three
+if (params.has('sync')) {
+  const local = setOpen;
+  // every action (tool click, dim click, Esc) goes through setOpen, so wrapping it syncs them all
+  setOpen = (k) => { local(k); parent.postMessage({ island: true, k }, '*'); };
+  window.__island.setOpen = setOpen;
+  addEventListener('message', (e) => { if (e.data && 'islandPlay' in e.data && e.data.islandPlay !== current) local(e.data.islandPlay); });
+}
 </script>
 </body>
 </html>
