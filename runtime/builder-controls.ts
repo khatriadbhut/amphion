@@ -306,11 +306,27 @@ export function builderControls(send: (message: unknown) => void) {
       const el = document.createElement('div');
       el.className = `k-arrange-sec${empty ? ' empty' : ''}${selectedSectionId === sec.id ? ' on' : ''}`;
       el.dataset.sec = sec.id;
+      const memberAreas = !empty ? sec.pieceIds.map((id) => area(id)).filter((a): a is HTMLElement => !!a && !a.hidden) : [];
       const liveFrame = !empty ? grid()?.querySelector<HTMLElement>(`.k-sec-frame[data-section="${sec.id}"]`) : null;
-      const left = liveFrame ? parseFloat(liveFrame.style.left) : sec.x * u - 8;
-      const top = liveFrame ? parseFloat(liveFrame.style.top) : sec.y * u - 28;
-      const w = liveFrame ? parseFloat(liveFrame.style.width) : sec.w * u - gp + 16;
-      const h = sec.collapsed ? 32 : liveFrame ? parseFloat(liveFrame.style.height) : sec.h * u - gp + 36;
+      let left = sec.x * u - 8;
+      let top = sec.y * u - 28;
+      let w = sec.w * u - gp + 16;
+      let h = sec.collapsed ? 32 : sec.h * u - gp + 36;
+      if (liveFrame) {
+        left = parseFloat(liveFrame.style.left);
+        top = parseFloat(liveFrame.style.top);
+        w = parseFloat(liveFrame.style.width);
+        h = sec.collapsed ? 32 : parseFloat(liveFrame.style.height);
+      } else if (memberAreas.length) {
+        const minL = Math.min(...memberAreas.map((a) => parseFloat(a.style.left) || 0));
+        const minT = Math.min(...memberAreas.map((a) => parseFloat(a.style.top) || 0));
+        const maxR = Math.max(...memberAreas.map((a) => (parseFloat(a.style.left) || 0) + (parseFloat(a.style.width) || 0)));
+        const maxB = Math.max(...memberAreas.map((a) => (parseFloat(a.style.top) || 0) + (parseFloat(a.style.height) || 0)));
+        left = minL - 8;
+        top = minT - 28;
+        w = maxR - minL + 16;
+        h = sec.collapsed ? 32 : maxB - minT + 36;
+      }
       Object.assign(el.style, { left: `${left}px`, top: `${top}px`, width: `${w}px`, height: `${h}px` });
       el.innerHTML =
         `<div class="k-arrange-sec-bar">` +
@@ -1249,6 +1265,8 @@ export function builderControls(send: (message: unknown) => void) {
     }
   }
 
+  const onLayoutRendered = () => { if (L && layer) requestAnimationFrame(place); };
+
   function end() {
     clearTimeout(settleTimer); clearTimeout(offerTimer); clearTimeout(orderTimer); clearTimeout(emptyNoticeTimer);
     finePinned = false; tidyCandidate = null; pendingSection = null; emptyRemovedNotice = false;
@@ -1257,6 +1275,7 @@ export function builderControls(send: (message: unknown) => void) {
     grid()?.removeAttribute('data-arranging'); grid()?.removeAttribute('data-fine');
     publish(null); document.removeEventListener('keydown', onKey);
     window.removeEventListener('resize', place);
+    window.removeEventListener('amphion:layout-rendered', onLayoutRendered);
   }
 
   return (msg: any) => {
@@ -1282,6 +1301,7 @@ export function builderControls(send: (message: unknown) => void) {
       L = next; undo = []; redo = []; finePinned = false;
       grid()?.setAttribute('data-arranging', '');
       publish(L); document.addEventListener('keydown', onKey); window.addEventListener('resize', place);
+      window.addEventListener('amphion:layout-rendered', onLayoutRendered);
       requestAnimationFrame(() => requestAnimationFrame(build));
     }
   };

@@ -371,7 +371,7 @@ function SquareGrid({ layout: saved, render }: { layout: Layout; render: (id: st
   useLayoutEffect(() => {
     if (!arranged) { measure(); return; }
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) { measure(); return; }
-    const t = window.setTimeout(measure, 250);
+    const t = window.setTimeout(measure, 370);
     return () => clearTimeout(t);
   }, [measure, layout, arranged]);
 
@@ -386,6 +386,8 @@ function SquareGrid({ layout: saved, render }: { layout: Layout; render: (id: st
 
   // Stored heights are minimums. Pieces that start on the same row share one height, so neighbours'
   // bottoms line up when one grows; the engine then moves auto pieces below (pinned ones never move).
+  // Sections also reserve clean top clearance for their 28 px header bar so a section frame never
+  // cuts across a piece above it when content grows.
   const effective = useMemo(() => {
     const rows = new Map<number, string[]>();
     for (const p of Object.values(layout.placed)) rows.set(p.y, [...(rows.get(p.y) ?? []), p.id]);
@@ -394,8 +396,55 @@ function SquareGrid({ layout: saved, render }: { layout: Layout; render: (id: st
       const tallest = Math.max(...ids.map((id) => Math.max(need[id] ?? 0, layout.placed[id].h)));
       for (const id of ids) if (tallest > layout.placed[id].h) grown[id] = tallest;
     }
-    return Object.keys(grown).length ? applyContentHeights(layout, grown).layout : layout;
-  }, [layout, need]);
+    let next = Object.keys(grown).length ? applyContentHeights(layout, grown).layout : layout;
+    if (visibleSections.length) {
+      const placed = Object.fromEntries(Object.entries(next.placed).map(([k, v]) => [k, { ...v }]));
+      const orderedSecs = [...visibleSections].sort((a, b) => a.y - b.y);
+      const HEADER_CLEARANCE = 2; // 2 quarter-cell units (~36–48 px) for the 28 px section header + gap
+      for (const s of orderedSecs) {
+        const memberSet = new Set(s.pieceIds);
+        const members = s.pieceIds.map((id) => placed[id]).filter(Boolean);
+        if (!members.length) continue;
+        // Align members that started on the same baseline row (so one pushed member shifts its section partner too)
+        const baseTop = Math.min(...s.pieceIds.map((id) => layout.placed[id]?.y ?? Infinity));
+        const topRowIds = s.pieceIds.filter((id) => layout.placed[id]?.y === baseTop);
+        const maxTopRowY = Math.max(...topRowIds.map((id) => placed[id]?.y ?? 0));
+        for (const id of topRowIds) {
+          if (placed[id] && placed[id].y < maxTopRowY) placed[id].y = maxTopRowY;
+        }
+        const sx = Math.min(...members.map((p) => p.x));
+        const sr = Math.max(...members.map((p) => p.x + p.w));
+        const sy = Math.min(...members.map((p) => p.y));
+        const oldBottom = Math.max(...members.map((p) => p.y + p.h));
+        let minTop = sy;
+        for (const other of Object.values(placed)) {
+          if (memberSet.has(other.id)) continue;
+          const overlapsX = other.x < sr && other.x + other.w > sx;
+          if (!overlapsX) continue;
+          const origOther = layout.placed[other.id];
+          const wasAbove = origOther ? origOther.y < baseTop : other.y < sy;
+          if (wasAbove) minTop = Math.max(minTop, other.y + other.h + HEADER_CLEARANCE);
+        }
+        const dy = minTop - sy;
+        if (dy > 0) {
+          for (const id of s.pieceIds) if (placed[id]) placed[id].y += dy;
+          const newBottom = oldBottom + dy;
+          for (const other of Object.values(placed)) {
+            if (memberSet.has(other.id)) continue;
+            if (other.x < sr && other.x + other.w > sx && other.y >= oldBottom && other.y < newBottom) {
+              other.y += newBottom - other.y;
+            }
+          }
+        }
+      }
+      next = { ...next, placed };
+    }
+    return next;
+  }, [layout, need, visibleSections]);
+
+  useEffect(() => {
+    window.dispatchEvent(new CustomEvent('amphion:layout-rendered'));
+  }, [effective, width]);
 
   const stickyIds = useMemo(() => new Set(!arranged ? (layout.sticky ?? []) : []), [arranged, layout.sticky]);
 
@@ -459,7 +508,7 @@ function SquareGrid({ layout: saved, render }: { layout: Layout; render: (id: st
           const fillPx = isFill && !arranged ? Math.max(p.h * u - gap, Math.max(320, window.innerHeight - (boxTop + p.y * u) - 24)) : undefined;
           return (
             <div key={id} data-area={id} data-fill={isFill ? 'true' : undefined} hidden={collapsed}
-              style={{ position: 'absolute', left: p.x * u, top: p.y * u, width: p.w * u - gap, height: fillPx ?? (p.h * u - gap), display: collapsed ? 'none' : 'flex', flexDirection: 'column', transition: 'top 230ms cubic-bezier(.22,1,.36,1), left 230ms cubic-bezier(.22,1,.36,1), width 230ms cubic-bezier(.22,1,.36,1), height 230ms cubic-bezier(.22,1,.36,1), transform 160ms cubic-bezier(.22,1,.36,1)' }}>
+              style={{ position: 'absolute', left: p.x * u, top: p.y * u, width: p.w * u - gap, height: fillPx ?? (p.h * u - gap), display: collapsed ? 'none' : 'flex', flexDirection: 'column', transition: 'top 340ms cubic-bezier(.16,1,.3,1), left 340ms cubic-bezier(.16,1,.3,1), width 340ms cubic-bezier(.16,1,.3,1), height 340ms cubic-bezier(.16,1,.3,1), transform 180ms cubic-bezier(.16,1,.3,1)' }}>
               {render(id)}
             </div>
           );
