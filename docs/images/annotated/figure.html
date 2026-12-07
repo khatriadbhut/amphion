@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<!--
+Annotated UI figure coordinates (computed from docs/images/annotated/boxes.json)
+Canvas: 2120 x 1160 CSS px
+Screenshot: 1440 x 900 CSS px placed at content origin (400, 110) -> (1840, 1010)
+Transform: page_x = 400 + x, page_y = 110 + y
+
+1.  Which version        (viewing)       box=(491, 171)-(596, 188)   target=(491, 179.5)   tip=(488, 179.5)   leader=(378,179.5)->(482,179.5)
+2.  My apps              (dock_apps)     box=(417, 395)-(457, 435)   target=(417, 415)     tip=(414, 415)     leader=(378,415)->(408,415)
+3.  About this app       (dock_about)    box=(417, 441)-(457, 481)   target=(417, 461)     tip=(414, 461)     leader=(378,461)->(408,461)
+4.  Data                 (dock_data)     box=(417, 487)-(457, 527)   target=(417, 507)     tip=(414, 507)     leader=(378,507)->(408,507)
+5.  Code                 (dock_code)     box=(417, 533)-(457, 573)   target=(417, 553)     tip=(414, 553)     leader=(378,553)->(408,553)
+6.  Share                (dock_share)    box=(417, 579)-(457, 619)   target=(417, 599)     tip=(414, 599)     leader=(378,599)->(408,599)
+7.  Connections          (dock_connect)  box=(417, 640)-(457, 680)   target=(417, 660)     tip=(414, 660)     leader=(378,660)->(408,660)
+8.  Settings             (dock_settings) box=(417, 686)-(457, 726)   target=(417, 706)     tip=(414, 706)     leader=(378,706)->(408,706)
+9.  Draft or live        (appline)       box=(570, 120)-(863, 147)   target=(716.5, 120)   tip=(716.5, 117)   leader=(1862,80)->(716.5,80)->(716.5,111)
+10. Full screen          (fullscreen)    box=(1760, 119)-(1788, 147) target=(1774, 147)    tip=(1774, 150)    leader=(1862,159)->(1774,159)->(1774,156)
+11. Arrange              (arrange)       box=(1718, 164)-(1814, 194) target=(1766, 194)    tip=(1766, 197)    leader=(1862,236)->(1766,236)->(1766,203)
+12. Your app             (app)           box=(475, 201)-(1825, 917)  target=(1825, 559)    tip=(1828, 559)    leader=(1862,559)->(1834,559)
+13. Version ring         (ring)          box=(1728, 904)-(1824,1000) target=(1824, 952)    tip=(1827, 952)    leader=(1862,952)->(1833,952)
+14. Last change          (caption)       box=(800, 912)-(1440, 950)  target=(800, 931)     tip=(797, 931)     leader=(786,1024)->(786,931)->(791,931)
+15. Ask in plain English (prompt)        box=(838, 961)-(1343, 985)  target=(1055, 985)    tip=(1055, 988)    leader=(1055,1024)->(1055,994)
+16. History              (history)       box=(1353, 957)-(1385, 989) target=(1369, 989)    tip=(1369, 992)    leader=(1369,1024)->(1369,998)
+17. Send                 (send)          box=(1395, 955)-(1431, 991) target=(1413, 991)    tip=(1413, 994)    leader=(1413,1024)->(1413,1000)
+
+Notes:
+- Screenshot img uses box-sizing: content-box at left: 399px, top: 109px with 1px border so the 1440x900 image content aligns at exact (400, 110).
+- Left column spans x=24..370 (346px wide) so every left-column explanation stays on a single line without colliding across the 46px dock pitch.
+- Full screen routes beneath the avatar button (y=159) and turns up to fullscreen's bottom edge (1774, 150) so no leader crosses the NA avatar or Arrange.
+- Your app enters horizontally from the right column at app's vertical center (y=559), stopping at x=1828 (3px outside app's right edge 1825, inside screenshot edge 1840).
+- Last change routes outside the input bar (bar left edge = 800) at x = 800 - 14 = 786 up to caption vertical center y = 931, then right to tip (797, 931), 3px before caption's left edge.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Builder overview</title>
+<style>
+  @font-face {
+    font-family: 'Geist';
+    src: url('../../../runtime/assets/fonts/geist-latin-wght-normal.woff2') format('woff2');
+    font-weight: 100 900;
+    font-style: normal;
+    font-display: block;
+  }
+
+  @font-face {
+    font-family: 'Geist Mono';
+    src: url('../../../runtime/assets/fonts/geist-mono-latin-wght-normal.woff2') format('woff2');
+    font-weight: 100 900;
+    font-style: normal;
+    font-display: block;
+  }
+
+  * {
+    box-sizing: border-box;
+  }
+
+  html,
+  body {
+    margin: 0;
+    padding: 0;
+    width: 2120px;
+    height: 1160px;
+    background: #09090a;
+    overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  .canvas {
+    position: relative;
+    width: 2120px;
+    height: 1160px;
+    background: #09090a;
+  }
+
+  .screenshot {
+    position: absolute;
+    left: 399px;
+    top: 109px;
+    width: 1440px;
+    height: 900px;
+    box-sizing: content-box;
+    border: 1px solid #1f1f23;
+    border-radius: 10px;
+    display: block;
+  }
+
+  .leaders {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 2120px;
+    height: 1160px;
+    pointer-events: none;
+  }
+
+  .leader {
+    fill: none;
+    stroke: #ececee;
+    stroke-opacity: 0.45;
+    stroke-width: 1;
+    stroke-linecap: butt;
+    stroke-linejoin: miter;
+  }
+
+  .head {
+    fill: #f2a24b;
+    stroke: none;
+  }
+
+  .label {
+    position: absolute;
+  }
+
+  .label.col-left {
+    left: 24px;
+    width: 346px;
+    text-align: right;
+  }
+
+  .label.col-left .desc {
+    white-space: nowrap;
+  }
+
+  .label.col-right {
+    left: 1870px;
+    width: 226px;
+    text-align: left;
+  }
+
+  .label.col-bottom {
+    top: 1032px;
+  }
+
+  .name {
+    margin: 0;
+    font-family: 'Geist', -apple-system, BlinkMacSystemFont, sans-serif;
+    font-weight: 500;
+    font-size: 14px;
+    line-height: 18px;
+    color: #ececee;
+  }
+
+  .desc {
+    margin: 4px 0 0;
+    font-family: 'Geist Mono', ui-monospace, SFMono-Regular, monospace;
+    font-weight: 400;
+    font-size: 12px;
+    line-height: 1.45;
+    letter-spacing: 0.01em;
+    color: #8a8a92;
+  }
+
+  .label.dock .desc {
+    margin-top: 2px;
+  }
+</style>
+</head>
+<body>
+  <div class="canvas">
+    <img class="screenshot" src="builder.png" width="1440" height="900" alt="Builder workspace screenshot">
+
+    <!-- Left column (x 24–370, right-aligned) -->
+    <div class="label col-left" style="top: 170.5px;">
+      <p class="name">Which version</p>
+      <p class="desc">You're looking at your draft, v2.</p>
+    </div>
+
+    <div class="label col-left dock" style="top: 406px;">
+      <p class="name">My apps</p>
+      <p class="desc">Everything you've built.</p>
+    </div>
+
+    <div class="label col-left dock" style="top: 452px;">
+      <p class="name">About this app</p>
+      <p class="desc">What it's for, and what you said no to.</p>
+    </div>
+
+    <div class="label col-left dock" style="top: 498px;">
+      <p class="name">Data</p>
+      <p class="desc">The records it saves, beside the app.</p>
+    </div>
+
+    <div class="label col-left dock" style="top: 544px;">
+      <p class="name">Code</p>
+      <p class="desc">The generated source, beside the app.</p>
+    </div>
+
+    <div class="label col-left dock" style="top: 590px;">
+      <p class="name">Share</p>
+      <p class="desc">Team access and prospect links.</p>
+    </div>
+
+    <div class="label col-left dock" style="top: 651px;">
+      <p class="name">Connections</p>
+      <p class="desc">Approved sites and sends (admins).</p>
+    </div>
+
+    <div class="label col-left dock" style="top: 697px;">
+      <p class="name">Settings</p>
+      <p class="desc">AI model and usage.</p>
+    </div>
+
+    <!-- Right column (x 1870–2096, left-aligned) -->
+    <div class="label col-right" style="top: 71px;">
+      <p class="name">Draft or live</p>
+      <p class="desc">Only you see a draft; your team sees what you publish.</p>
+    </div>
+
+    <div class="label col-right" style="top: 150px;">
+      <p class="name">Full screen</p>
+      <p class="desc">Press F to see it as your team will.</p>
+    </div>
+
+    <div class="label col-right" style="top: 227px;">
+      <p class="name">Arrange</p>
+      <p class="desc">Move and resize pieces yourself on the dot grid.</p>
+    </div>
+
+    <div class="label col-right" style="top: 550px;">
+      <p class="name">Your app</p>
+      <p class="desc">Runs in a sealed frame: no cookies, no network, data only through the bridge.</p>
+    </div>
+
+    <div class="label col-right" style="top: 943px;">
+      <p class="name">Version ring</p>
+      <p class="desc">Hover to open, scroll through versions, restore or publish.</p>
+    </div>
+
+    <!-- Bottom strip (y 1030–1140) -->
+    <div class="label col-bottom" style="left: 666px; width: 240px; text-align: center;">
+      <p class="name">Last change</p>
+      <p class="desc">What you asked, and what changed (v2 · …).</p>
+    </div>
+
+    <div class="label col-bottom" style="left: 948px; width: 214px; text-align: center;">
+      <p class="name">Ask in plain English</p>
+      <p class="desc">Describe a tool, or a change to this one.</p>
+    </div>
+
+    <div class="label col-bottom" style="left: 1186px; width: 196px; text-align: right;">
+      <p class="name">History</p>
+      <p class="desc">Every request and answer.</p>
+    </div>
+
+    <div class="label col-bottom" style="left: 1406px; width: 240px; text-align: left;">
+      <p class="name">Send</p>
+      <p class="desc">While it builds, the outline counts down 30 s.</p>
+    </div>
+
+    <!-- Overlay SVG for all 17 leaders and arrowheads -->
+    <svg class="leaders" viewBox="0 0 2120 1160" width="2120" height="1160" xmlns="http://www.w3.org/2000/svg">
+      <!-- 1. Which version -> viewing -->
+      <line class="leader" x1="378" y1="179.5" x2="482" y2="179.5"/>
+      <polygon class="head" points="488,179.5 482,176.5 482,182.5"/>
+
+      <!-- 2. My apps -> dock_apps -->
+      <line class="leader" x1="378" y1="415" x2="408" y2="415"/>
+      <polygon class="head" points="414,415 408,412 408,418"/>
+
+      <!-- 3. About this app -> dock_about -->
+      <line class="leader" x1="378" y1="461" x2="408" y2="461"/>
+      <polygon class="head" points="414,461 408,458 408,464"/>
+
+      <!-- 4. Data -> dock_data -->
+      <line class="leader" x1="378" y1="507" x2="408" y2="507"/>
+      <polygon class="head" points="414,507 408,504 408,510"/>
+
+      <!-- 5. Code -> dock_code -->
+      <line class="leader" x1="378" y1="553" x2="408" y2="553"/>
+      <polygon class="head" points="414,553 408,550 408,556"/>
+
+      <!-- 6. Share -> dock_share -->
+      <line class="leader" x1="378" y1="599" x2="408" y2="599"/>
+      <polygon class="head" points="414,599 408,596 408,602"/>
+
+      <!-- 7. Connections -> dock_connect -->
+      <line class="leader" x1="378" y1="660" x2="408" y2="660"/>
+      <polygon class="head" points="414,660 408,657 408,663"/>
+
+      <!-- 8. Settings -> dock_settings -->
+      <line class="leader" x1="378" y1="706" x2="408" y2="706"/>
+      <polygon class="head" points="414,706 408,703 408,709"/>
+
+      <!-- 9. Draft or live -> appline -->
+      <polyline class="leader" points="1862,80 716.5,80 716.5,111"/>
+      <polygon class="head" points="716.5,117 713.5,111 719.5,111"/>
+
+      <!-- 10. Full screen -> fullscreen -->
+      <polyline class="leader" points="1862,159 1774,159 1774,156"/>
+      <polygon class="head" points="1774,150 1771,156 1777,156"/>
+
+      <!-- 11. Arrange -> arrange -->
+      <polyline class="leader" points="1862,236 1766,236 1766,203"/>
+      <polygon class="head" points="1766,197 1763,203 1769,203"/>
+
+      <!-- 12. Your app -> app -->
+      <line class="leader" x1="1862" y1="559" x2="1834" y2="559"/>
+      <polygon class="head" points="1828,559 1834,556 1834,562"/>
+
+      <!-- 13. Version ring -> ring -->
+      <line class="leader" x1="1862" y1="952" x2="1833" y2="952"/>
+      <polygon class="head" points="1827,952 1833,949 1833,955"/>
+
+      <!-- 14. Last change -> caption -->
+      <polyline class="leader" points="786,1024 786,931 791,931"/>
+      <polygon class="head" points="797,931 791,928 791,934"/>
+
+      <!-- 15. Ask in plain English -> prompt -->
+      <line class="leader" x1="1055" y1="1024" x2="1055" y2="994"/>
+      <polygon class="head" points="1055,988 1052,994 1058,994"/>
+
+      <!-- 16. History -> history -->
+      <line class="leader" x1="1369" y1="1024" x2="1369" y2="998"/>
+      <polygon class="head" points="1369,992 1366,998 1372,998"/>
+
+      <!-- 17. Send -> send -->
+      <line class="leader" x1="1413" y1="1024" x2="1413" y2="1000"/>
+      <polygon class="head" points="1413,994 1410,1000 1416,1000"/>
+    </svg>
+  </div>
+</body>
+</html>

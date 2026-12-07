@@ -14,6 +14,14 @@ Named after Amphion, who built the walls of Thebes by playing music: the stones 
 
 <br>
 
+<p align="center">
+  <img src="docs/images/builder-annotated.png" alt="The Amphion builder with a DME go-live tracker open, every part labelled: the version you're viewing, the dock (My apps, About this app, Data, Code, Share, Connections, Settings), draft or live, full screen, Arrange, the app in its sealed frame, the version ring, the last change, the request bar, history and the Send button" width="100%">
+</p>
+
+<p align="center">
+  <sub>The builder with one app open. Regenerate after UI changes: <code>npx tsx scripts/readme-shot.ts</code>, then <code>npx tsx scripts/readme-figure.ts</code>.</sub>
+</p>
+
 ## Demo
 
 <p align="center">
