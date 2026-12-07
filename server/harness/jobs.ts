@@ -10,6 +10,7 @@ import { getApp, getVersion, createApp, addVersion } from '../apps/store.js';
 import { guardSeedRows, sampleRows, type SeedReport } from '../apps/sample-data.js';
 import { GENERATOR_VERSION, SpecError } from '../apps/generator.js';
 import { choiceOf, MODELS, type ModelChoice } from '../ai/model-choice.js';
+import { modelNotes } from './text/model-notes.js';
 import { applyAliases, type AliasFix } from './aliases.js';
 import { checkAll, type Checked } from './assemble.js';
 import { ModelLimiter, delay } from './limiter.js';
@@ -102,7 +103,7 @@ export class Harness {
   }
   arm(c: JobContext) {
     clearTimeout(c.deadline);
-    c.deadline = setTimeout(() => this.fail(c), c.budget.remainingActiveMs());
+    c.deadline = setTimeout(() => { this.note(c, `the ${c.budget.activeLimitMs / 1000} s budget ran out during ${c.row.state}`); this.fail(c); }, c.budget.remainingActiveMs());
     c.deadline.unref();
   }
   alive(c: JobContext) { return !c.disposed && !TERMINAL.has(c.row.state) && !c.controller.signal.aborted && c.budget.hasRemainingActiveMs(); }
@@ -178,6 +179,8 @@ export class Harness {
     const resume = c.resume; c.resume = undefined;
     void this.guard(c, resume);
   }
+  /** Why a job ended without an app, for the job meta (design/timing words only, never row content). */
+  note(c: JobContext, why: string) { (c.problemLog ??= []).push({ stage: 'final', problems: [why] }); }
   canRepair(c: JobContext, task: Task) {
     return this.alive(c) && c.budget.hasAttemptCapacity('repair') && c.budget.remainingActiveMs() > Math.max(1, task.duration);
   }
@@ -196,7 +199,7 @@ export class Harness {
       try {
         const result = await provider.execute({ requestId: c.row.id, appId: c.row.app_id, purpose: repair ? 'repair' : task.purpose,
           model, thinking: task.thinking, maxInputTokens: 100_000, maxOutputTokens: 12_000,
-          payload: { ...prompt, responseSchema: geminiSchema(task.schema) } }, { budget: c.budget, signal: c.controller.signal });
+          payload: { ...prompt, system: prompt.system + modelNotes(model), responseSchema: geminiSchema(task.schema) } }, { budget: c.budget, signal: c.controller.signal });
         task.duration = result.durationMs;
         task.totalMs = (task.totalMs ?? 0) + result.durationMs;
         if (!this.alive(c)) throw new Error('expired');
@@ -244,17 +247,17 @@ export class Harness {
     this.db.prepare('DELETE FROM job_frames WHERE job_id = ?').run(c.row.id);
     this.event(c, 'checking', 'Checking it opens…');
     clearTimeout(c.previewTimer);
-    c.previewTimer = setTimeout(() => this.fail(c), this.options.previewTimeoutMs ?? 10_000);
+    c.previewTimer = setTimeout(() => { this.note(c, `the sealed preview didn't report within ${(this.options.previewTimeoutMs ?? 10_000) / 1000} s`); this.fail(c); }, this.options.previewTimeoutMs ?? 10_000);
     c.previewTimer.unref();
   }
   preview(id: string, revisionId: string, ok: boolean, error?: string, pieceId?: string) {
     const c = this.context(id);
     pieceId ??= error?.match(/piece \"([a-z][a-z0-9_]{0,47})\"/)?.[1];
     if (!c.pending || c.pending.id !== revisionId || c.row.state !== 'checking') throw new JobError(409, 'This preview is no longer current.');
-    if (!this.alive(c) || Date.now() >= c.pending.expiresAt) { this.fail(c); return; }
+    if (!this.alive(c) || Date.now() >= c.pending.expiresAt) { this.note(c, `time ran out before the preview reported (${ok ? 'it opened' : 'it crashed'})`); this.fail(c); return; }
     clearTimeout(c.previewTimer);
     if (ok) {
-      try { this.save(c); } catch (e) { this.fail(c, e instanceof JobError ? e.message : undefined); throw e; }
+      try { this.save(c); } catch (e) { this.note(c, `saving failed: ${String((e as Error).message).slice(0, 200)}`); this.fail(c, e instanceof JobError ? e.message : undefined); throw e; }
       return;
     }
     c.pending = undefined;

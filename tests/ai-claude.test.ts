@@ -93,3 +93,11 @@ describe('Settings → AI model', () => {
     db.close();
   });
 });
+
+describe('model notes', () => {
+  it('only Claude calls get the notes; Gemini prompts stay byte-identical to the measured ones', async () => {
+    const { modelNotes } = await import('../server/harness/text/model-notes.js');
+    expect(modelNotes('gemini-3.8-flash')).toBe(''); expect(modelNotes('gemini-3.5-flash-lite')).toBe('');
+    expect(modelNotes('claude-haiku-5-5')).toMatch(/LIVE company numbers/); expect(modelNotes('claude-sonnet-5-5')).toBe(modelNotes('claude-haiku-5-5'));
+  });
+});
