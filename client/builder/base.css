@@ -410,10 +410,10 @@ textarea{font:inherit;color:var(--ink);background:var(--panel-2);border:1px soli
 .send-confirmation button{margin-right:8px}.send-confirmation [role=status]{color:var(--warn,#e9ac69)}
 
 /* the held send's full message: field / value rows, Geist Mono, hairlines (Obsidian) */
-.send-confirmation .send-payload{display:grid;grid-template-columns:max-content 1fr;gap:0 16px;margin:0 0 18px;max-height:40vh;overflow:auto;
+.send-confirmation .send-payload{display:grid;grid-template-columns:max-content 1fr;gap:0;margin:0 0 18px;max-height:40vh;overflow:auto;
   border-top:1px solid var(--line,#1f1f23);font:11.5px/1.5 var(--mono,'Geist Mono',ui-monospace,monospace);letter-spacing:.01em}
 .send-confirmation .send-payload dt,.send-confirmation .send-payload dd{margin:0;padding:8px 0;border-bottom:1px solid var(--line,#1f1f23)}
-.send-confirmation .send-payload dt{color:var(--muted,#76767e)}
+.send-confirmation .send-payload dt{color:var(--muted,#76767e);padding-right:16px}
 .send-confirmation .send-payload dd{color:var(--ink,#ececee);white-space:pre-wrap;overflow-wrap:anywhere}
 /* selects in panels: no native chrome — page colour, hairline, small chevron */
 .sheet select{appearance:none;-webkit-appearance:none;background:#0c0c0e url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%2376767e' stroke-width='1.3'/%3E%3C/svg%3E") no-repeat right 10px center;
