@@ -150,3 +150,13 @@ export function requestSitesAtPublish(db: DB, appId: string, version: VersionRow
   for (const domain of missing) db.prepare('INSERT INTO site_requests(app_id,domain,requested_at) VALUES (?,?,?) ON CONFLICT(app_id,domain) DO UPDATE SET requested_at = excluded.requested_at').run(appId, domain, now());
   return missing;
 }
+
+/** What the AI may use, as plain text for the request (never keys): approved sites and send connections. */
+export function availableForAi(db: DB): string {
+  const sites = db.prepare('SELECT domain, mode FROM connection_sites WHERE approved = 1 ORDER BY domain').all() as { domain: string; mode: string }[];
+  const sends = db.prepare('SELECT id, destination FROM send_connections WHERE approved = 1 ORDER BY id').all() as { id: string; destination: string }[];
+  if (!sites.length && !sends.length) return 'Available outside sites and connections: none.';
+  return ['Available outside sites and connections (use only these names):',
+    ...sites.map((x) => `- site ${x.domain} (${x.mode === 'read' ? 'read only' : 'read and send'})`),
+    ...sends.map((x) => `- connection ${x.id}: sends to ${x.destination}`)].join('\n');
+}

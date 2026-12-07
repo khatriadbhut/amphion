@@ -284,7 +284,7 @@ export class Harness {
   }
   async checked(c: JobContext, spec: AppSpec) {
     this.event(c, 'checking', 'Checking it opens…');
-    return checkAll(spec);
+    return checkAll(spec, { connections: new Set(this.db.prepare('SELECT id FROM send_connections WHERE approved = 1').pluck().all() as string[]) });
   }
 }
 export function problemsOf(e: unknown): string[] {

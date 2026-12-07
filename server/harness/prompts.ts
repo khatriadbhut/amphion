@@ -44,20 +44,20 @@ const STAGE: Record<string, string> = {
 };
 
 // ---------------------------------------------------------------- calls
-export function planPrompt(i: { request: string; answers?: Answer[] }): PromptParts {
+export function planPrompt(i: { request: string; answers?: Answer[]; available?: string }): PromptParts {
   return {
     system: RULES,
     stablePrefix: stablePrefix(),
-    request: [STAGE.plan, '', 'What the person asked for:', i.request,
+    request: [STAGE.plan, i.available ?? 'Available outside sites and connections: none.', '', 'What the person asked for:', i.request,
       ...(i.answers?.length ? ['', 'They answered your questions (ask nothing more; build with these):', ...i.answers.map((a) => `- ${a.question} → ${a.answer}`)] : [])].join('\n'),
   };
 }
 
-export function buildPrompt(i: { request: string; plan: Plan; answers?: Answer[] }): PromptParts {
+export function buildPrompt(i: { request: string; plan: Plan; answers?: Answer[]; available?: string }): PromptParts {
   return {
     system: RULES,
     stablePrefix: stablePrefix(),
-    request: [STAGE.build, `Today is ${DATA_CLOCK} (write sample rows around this date).`, '', 'What the person asked for:', i.request,
+    request: [STAGE.build, `Today is ${DATA_CLOCK} (write sample rows around this date).`, i.available ?? 'Available outside sites and connections: none.', '', 'What the person asked for:', i.request,
       ...(i.answers?.length ? ['', 'Their answers:', ...i.answers.map((a) => `- ${a.question} → ${a.answer}`)] : [])].join('\n'),
     // the plan is OUR earlier output, but it was shaped by the person's words: pass it as labelled data
     untrusted: { source: 'your_plan', plan: i.plan },
@@ -83,11 +83,11 @@ export function repairPrompt(i: { stage: 'plan' | 'build' | 'custom' | 'edit'; o
   };
 }
 
-export function editPrompt(i: { app: AppSpec; dataShape: unknown; exchanges: Exchange[]; keeperNote?: string; request: string }): PromptParts {
+export function editPrompt(i: { app: AppSpec; dataShape: unknown; exchanges: Exchange[]; keeperNote?: string; request: string; available?: string }): PromptParts {
   return {
     system: RULES,
     stablePrefix: stablePrefix(),
-    request: [STAGE.edit, '', 'What the person asked for now:', i.request].join('\n'),
+    request: [STAGE.edit, i.available ?? 'Available outside sites and connections: none.', '', 'What the person asked for now:', i.request].join('\n'),
     // decision: whole app (brief + structure), data shape, recent exchanges, then the request last (it is in `request`)
     untrusted: { source: 'the_current_app', app: i.app, data_shape: i.dataShape, recent_exchanges: i.exchanges, memory_note: i.keeperNote ?? '' },
   };

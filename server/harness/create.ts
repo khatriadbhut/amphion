@@ -1,3 +1,4 @@
+import { availableForAi } from '../connections/service.js';
 import { intentOnly } from './memory.js';
 import { BuildSchema, CustomPieceSchema, PlanSchema, type Build, type Plan } from './contract.js';
 import { planPrompt, buildPrompt, customPiecePrompt } from './prompts.js';
@@ -22,7 +23,7 @@ function checkPlan(plan: Plan) {
 }
 export async function runCreate(h: Harness, c: JobContext) {
   h.event(c, 'planning', 'Planning the screen…');
-  const task: Task = { stage: 'plan', purpose: 'plan', thinking: THINKING.plan, prompt: planPrompt({ request: c.row.request }), schema: PlanSchema, duration: 0 };
+  const task: Task = { stage: 'plan', purpose: 'plan', thinking: THINKING.plan, prompt: planPrompt({ available: availableForAi(h.db), request: c.row.request }), schema: PlanSchema, duration: 0 };
   c.tasks.push(task);
   let plan: Plan = await h.parsed(c, task);
   for (;;) {
@@ -43,7 +44,7 @@ export async function runCreate(h: Harness, c: JobContext) {
 async function buildCreate(h: Harness, c: JobContext) {
   const plan = c.plan!;
   h.event(c, 'building', `Building ${plan.outline[0].does}…`);
-  const buildTask: Task = { stage: 'build', purpose: 'build', thinking: THINKING.build, prompt: buildPrompt({ request: c.row.request, plan, answers: c.answers }), schema: BuildSchema, duration: 0 };
+  const buildTask: Task = { stage: 'build', purpose: 'build', thinking: THINKING.build, prompt: buildPrompt({ available: availableForAi(h.db), request: c.row.request, plan, answers: c.answers }), schema: BuildSchema, duration: 0 };
   c.tasks.push(buildTask);
   let build: Build = await h.parsed(c, buildTask);
   const custom: Record<string, string> = {};

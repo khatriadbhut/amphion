@@ -51,6 +51,40 @@ export function useQuery(name: string | undefined, params?: Record<string, any>)
   return { ...result, error, reload: load };
 }
 
+/** An approved outside site as rows (connections): fetched once per source through the builder's proxy, stale results
+ *  ignored, a plain message on failure, and rows only when the site really returns a list of records. */
+export function useSite(src: { site: string; path: string; params?: Record<string, string | number> } | undefined) {
+  const [rows, setRows] = useState<Row[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const key = src ? JSON.stringify(src) : '';
+  const load = useCallback(() => {
+    if (!src) return () => {};
+    let live = true; setError(null);
+    const query = src.params ? Object.fromEntries(Object.entries(src.params).map(([k, v]) => [k, String(v)])) : undefined;
+    app.fetch(src.site, src.path, query ? { query } : undefined).then((r: any) => {
+      if (!live) return;
+      if (!r || r.status >= 400) { setError('This site is unavailable right now.'); return; }
+      const d = r.data, list = Array.isArray(d) ? d : d && typeof d === 'object' ? (Object.values(d).find(Array.isArray) as unknown[] | undefined) : undefined;
+      if (!list || !list.every((x) => x && typeof x === 'object' && !Array.isArray(x))) { setError('This site sent data this app can’t read.'); return; }
+      setRows((list as Row[]).slice(0, 2000).map((x, i) => ({ id: String((x as any).id ?? i), ...x })));
+    }, () => { if (live) setError('This site is unavailable right now.'); });
+    return () => { live = false; };
+  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(load, [load]);
+  return { rows, error, columns: [] as QueryColumn[], reload: () => { load(); } };
+}
+
+/** A send, only ever from a click: copies only the named fields (or the message), returns a plain result line. */
+async function sendOnClick(send: { connection: string; fields?: string[]; message?: string }, row: Row | undefined, fill: (t?: string) => string | undefined): Promise<string> {
+  const payload: Record<string, unknown> = {};
+  for (const f of send.fields ?? []) if (row && f in row) payload[f] = row[f];
+  if (send.message) payload.text = fill(send.message);
+  try {
+    const r: any = await app.send(send.connection, payload);
+    return r?.status === 'cancelled' ? 'Not sent.' : 'Sent.';
+  } catch (e) { return (e as Error).message || 'Couldn’t send.'; }
+}
+
 /** Runs a logic function safely: a throw becomes a visible error (and a crash-check report), never a blank app. */
 function runLogic(fns: Record<string, LogicFn>, name: string, ctx: any): { value: any; error?: string } {
   try {
@@ -148,6 +182,10 @@ export function SpecApp({ spec, logic, custom = {} }: { spec: Spec; logic: Recor
   const data: Record<string, ReturnType<typeof useCollection> | ReturnType<typeof useQuery>> = {};
   colIds.forEach((c, i) => { data[c] = colData[i]; });
   queryIds.forEach((q, i) => { data[q] = qData[i]; });
+  // approved outside sites, named so formulas read ctx.rows.<name> (one hook per site source, fixed order)
+  const siteSrcs: any[] = [...new Map(spec.pieces.filter((p: any) => p.source?.site).map((p: any) => [p.source.name, p.source])).values()];
+  const sData = siteSrcs.map((src) => useSite(src)); // eslint-disable-line react-hooks/rules-of-hooks
+  siteSrcs.forEach((src, i) => { (data as any)[src.name] = sData[i]; });
 
   const ctx = { inputs, rows: Object.fromEntries(Object.entries(data).map(([k, d]) => [k, d.rows ?? []])), today: DATA_TODAY };
   // The generic mount's early ready signal must not precede data/example validation.
@@ -167,7 +205,7 @@ export function SpecApp({ spec, logic, custom = {} }: { spec: Spec; logic: Recor
   const L = (name: string) => runLogic(logic, name, ctx);
   const fill = (k: string) => k.startsWith('logic:') ? L(k.slice(6)).value : k.startsWith('inputs.') ? inputs[k.slice(7)] : undefined;
 
-  const sourceOf = (p: any) => (p.source?.collection ? data[p.source.collection] : p.source?.query ? data[p.source.query] : p.collection ? data[p.collection] : undefined);
+  const sourceOf = (p: any) => (p.source?.collection ? data[p.source.collection] : p.source?.query ? data[p.source.query] : p.source?.site ? (data as any)[p.source.name] : p.collection ? data[p.collection] : undefined);
   const fieldsOf = (p: any): Record<string, any> => {
     if (p.source?.query) {
       const query = data[p.source.query] as ReturnType<typeof useQuery> | undefined;
@@ -237,6 +275,7 @@ export function SpecApp({ spec, logic, custom = {} }: { spec: Spec; logic: Recor
         return <Piece {...common}><div style={{ maxWidth: '68ch' }}>{p.markdown.split(/\n{2,}/).map((para: string, i: number) => <p key={i} style={{ margin: '0 0 10px' }}>{para.split(/(\*\*[^*]+\*\*)/).map((s, j) => s.startsWith('**') ? <b key={j} style={{ color: 'var(--ink)', fontWeight: 510 }}>{s.slice(2, -2)}</b> : s)}</p>)}</div></Piece>;
       case 'progress':
         return <Piece {...common}><div style={{ display: 'grid', gap: 18 }}>{p.items.map((it: any) => { const v = L(it.logic).value ?? { value: 0, max: 1 }; return <Progress key={it.label} label={it.label} value={v.value} max={v.max} />; })}</div></Piece>;
+      case 'button': return <SendButton p={p} common={common} enabled={p.enabledWhen ? L(p.enabledWhen).value === true : true} fill={(t?: string) => template(t, fill)} />;
       case 'custom': { const C = custom[p.id]; return C ? <Piece {...common}><C ctx={ctx} inputs={inputs} setInputs={setInputs} /></Piece> : <Piece {...common} state={{ error: { message: 'This custom piece is missing its code.' } }} />; }
     }
     return null;
@@ -436,9 +475,13 @@ function QueueFromSpec({ p, common, rows, F, label, save, state }: any) {
   const tabs = p.tabs ?? [];
   const shown = tabs.length ? rows.filter((r: Row) => matches(r, tabs[tab]?.where)) : rows;
   const late = (r: Row) => (p.overdueWhen ? matches(r, p.overdueWhen) : false);
-  const act = (a: any, r: Row) => save?.(a.set, r);
+  const [sendNote, setSendNote] = useState<string>('');
+  const act = async (a: any, r: Row) => {
+    if (a.set && Object.keys(a.set).length) await save?.(a.set, r);
+    if (a.send) setSendNote(await sendOnClick(a.send, r, (t) => t));
+  };
   return (
-    <QueuePiece {...common} state={state} rows={shown.map((r: Row) => ({
+    <QueuePiece {...common} status={sendNote || common.status} state={state} rows={shown.map((r: Row) => ({
       id: r.id, raw: r, overdue: late(r),
       // Harmony's "Type · Subject" line
       title: <span>{fmtField(r[p.titleField], F[p.titleField], undefined, true)}{p.subtitleField && r[p.subtitleField] ? <> <span className="muted">·</span> {fmtField(r[p.subtitleField], F[p.subtitleField])}</> : null}</span>,
@@ -500,4 +543,16 @@ function FormFromSpec({ p, common, collection, save }: any) {
     </Piece>;
   }
   return <Piece {...common} status={footer}><ErrorSummary errors={errors} />{groups.map(group)}<Button kind="primary" busy={busy} onClick={submit}>{p.submitLabel}</Button></Piece>;
+}
+
+/** The button piece: one click sends to an approved connection; enabledWhen keeps it inactive until the condition holds. */
+function SendButton({ p, common, enabled, fill }: { p: any; common: any; enabled: boolean; fill: (t?: string) => string | undefined }) {
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState('');
+  return <Piece {...common} status={note || common.status}>
+    <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+      <Button kind="primary" busy={busy} disabled={!enabled || busy} onClick={async () => { setBusy(true); setNote(await sendOnClick(p.send, undefined, fill)); setBusy(false); }}>{p.label}</Button>
+      {!enabled && <span className="muted">Not needed right now.</span>}
+    </div>
+  </Piece>;
 }

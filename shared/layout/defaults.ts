@@ -25,6 +25,7 @@ export const PIECE_DEFAULTS: Readonly<Record<PieceKind, Defaults>> = {
   queue: { small: [8, 5], medium: [12, 5], large: [12, 5], full: [12, 5], min: [8, 4] },
   form: general, detail: general, checklist: general, result: general,
   search: general, text: general, progress: general, custom: general,
+  button: { small: [3, 1], medium: [4, 1], large: [6, 1], full: [12, 1], min: [2, 1] }, // one action; content grows it
 };
 
 export function minimumSize(piece?: PieceIn): Size {

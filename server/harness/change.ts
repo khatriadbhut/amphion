@@ -1,3 +1,4 @@
+import { availableForAi } from '../connections/service.js';
 import { intentOnly } from './memory.js';
 import type { AppSpec } from '../../shared/app-spec.js';
 import { AppSpecSchema } from '../../shared/app-spec.js';
@@ -75,7 +76,7 @@ export async function runChange(h: Harness, c: JobContext) {
   const selected = [...new Set(keeper.show)].map(n => exchanges[n]);
   // Always retain refusals/manual edits in the brief/current app. Skipped messages are supplied to the
   // keeper on its next call along with every intervening exchange; Flash gets the default last two.
-  const task: Task = { stage: 'edit', purpose: 'build', thinking: THINKING.edit, prompt: editPrompt({ app: original, dataShape: dataShape(h, c, original), exchanges: selected, keeperNote: keeper.note, request: c.row.request }), schema: EditSchema, duration: 0 };
+  const task: Task = { stage: 'edit', purpose: 'build', thinking: THINKING.edit, prompt: editPrompt({ available: availableForAi(h.db), app: original, dataShape: dataShape(h, c, original), exchanges: selected, keeperNote: keeper.note, request: c.row.request }), schema: EditSchema, duration: 0 };
   if (keeper.type === 'question') task.prompt.request += '\nThis is a question about the app. Answer in note. Return empty ops, code and custom arrays; make no changes.';
   c.tasks.push(task);
   h.event(c, 'building', `Building ${original.pieces[0].title ?? original.pieces[0].kind}…`);

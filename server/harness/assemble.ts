@@ -11,7 +11,11 @@ export function capabilitiesFor(collections: AppSpec['collections'], pieces: Pie
   const queries = [...new Set(pieces.flatMap(p => 'source' in p && 'query' in p.source ? [p.source.query] : []))];
   const unknown = queries.filter(q => !QUERIES.some(known => known.name === q));
   if (unknown.length) throw new SpecError(unknown.map(q => `source.query "${q}": unknown company query; use a name from the catalogue`));
-  return { collections: collections.map(c => c.id), queries, actions: [], connections: [], files: false };
+  // sites and connections come only from what pieces actually use (a site source; a send on a click), never from the
+  // model; whether each is approved is enforced by the bridge at run time and turned into admin requests at Publish
+  const sites = [...new Set(pieces.flatMap(p => 'source' in p && 'site' in p.source ? [p.source.site] : []))];
+  const connections = [...new Set(pieces.flatMap(p => p.kind === 'button' ? [p.send.connection] : p.kind === 'queue' ? p.actions.flatMap(a => a.send ? [a.send.connection] : []) : []))];
+  return { collections: collections.map(c => c.id), queries, actions: [], connections, ...(sites.length ? { sites } : {}), files: false };
 }
 export function fromBuild(build: Build, plan: Plan, customCode: Record<string, string>): AppSpec {
   const { sample: _sample, ...app } = build;
@@ -35,7 +39,7 @@ export function fromBuild(build: Build, plan: Plan, customCode: Record<string, s
     brief: { purpose: [plan.brief.purpose], askedFor: [plan.understood.slice(0, 200)], saidNoTo: [] } });
 }
 export interface Checked { spec?: AppSpec; source?: string; bundle?: string; problems: string[] }
-export async function checkAll(input: unknown): Promise<Checked> {
+export async function checkAll(input: unknown, known?: { connections: Set<string> }): Promise<Checked> {
   const parsed = AppSpecSchema.safeParse(input);
   if (!parsed.success) return { problems: parsed.error.issues.map(i => `${i.path.join('.')}: ${i.message}`) };
   const spec = parsed.data;
@@ -46,6 +50,9 @@ export async function checkAll(input: unknown): Promise<Checked> {
       if (JSON.stringify([...spec.capabilities[k]].sort()) !== JSON.stringify([...expected[k]].sort())) problems.push(`capabilities.${k}: must be derived from the app's own collections and piece sources; do not grant extra capabilities`);
     }
     if (spec.capabilities.files) problems.push('capabilities.files: file access is not available');
+    // a send must name a connection an admin set up (fixed destinations); unknown sites are fine in a draft and
+    // become admin requests at Publish, but a made-up connection can never work, so the model must remove it
+    if (known) for (const c of spec.capabilities.connections) if (!known.connections.has(c)) problems.push(`send connection "${c}": no such approved connection; remove the send, or decline and say an admin needs to add it`);
   } catch (e) { problems.push(...(e as SpecError).problems); }
   const unique = (ids: string[], where: string) => {
     const seen = new Set<string>();

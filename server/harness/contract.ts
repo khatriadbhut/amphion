@@ -38,7 +38,7 @@ export const PlanSchema = z.object({
    *  Empty only when `decline` is set (a refusal needs no pretend app; Codex review note). */
   outline: z.array(z.object({
     id,
-    kind: z.enum(['table', 'queue', 'list', 'detail', 'stats', 'number', 'chart', 'form', 'inputs', 'result', 'checklist', 'timeline', 'text', 'progress', 'custom']),
+    kind: z.enum(['table', 'queue', 'list', 'detail', 'stats', 'number', 'chart', 'form', 'inputs', 'result', 'checklist', 'timeline', 'text', 'progress', 'button', 'custom']),
     size: z.enum(['small', 'medium', 'large', 'full']),
     does: line(160),
   }).strict()).max(24),

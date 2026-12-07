@@ -1,7 +1,7 @@
 export type PieceKind =
   | 'table' | 'list' | 'detail' | 'number' | 'chart' | 'form' | 'result'
   | 'search' | 'checklist' | 'text' | 'timeline' | 'cardlist' | 'queue'
-  | 'progress' | 'custom';
+  | 'progress' | 'button' | 'custom';
 export type SizeClass = 'small' | 'medium' | 'large' | 'full';
 
 export interface PieceIn {

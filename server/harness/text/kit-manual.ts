@@ -6,7 +6,9 @@ export const KIT_MANUAL = `# The kit
 
 Every piece takes: id, size (small | medium | large | full), and optionally title, icon, scope (a short
 time or filter note shown beside the title, like "Last 7 days"), hero, status (one sentence; placeholders allowed).
-Sources are { collection: id } or { query: name, params?: {…} }.
+Sources are { collection: id }, { query: name, params?: {…} }, or an approved outside site
+{ site: "api.example.com", path: "/v1/items", name: id, params?: {…} } whose rows formulas read as ctx.rows.<name>
+(only sites listed as available in the request; never put a key or password anywhere).
 
 ## Pieces
 - stats: a strip of 2–4 headline numbers. items[{ label, logic → number, unit?, digits?, note? }]. Usually full width, first.
@@ -18,7 +20,8 @@ Sources are { collection: id } or { query: name, params?: {…} }.
   the right, keyboard J/K to move. source (usually its own collection), titleField, subtitleField?, metaFields[≤4],
   dueField? (shows how long each item has waited), overdueWhen?{ condition }, tabs?[{ label, where }] (e.g.
   Waiting / Done), actions[{ label, key? (one lowercase letter), set{ field: value } }] (each action saves those
-  values on the item), detail[{ title?, fields[] }]. Full width; it fills the screen. Use it whenever people work
+  values on the item; add send{ connection, fields[], message? } to also send those fields of the item to an available
+connection when the person clicks), detail[{ title?, fields[] }]. Full width; it fills the screen. Use it whenever people work
   through items one by one.
 - list: a short list of names with one value each (top 5, below target, due soon). source, where?{ condition },
   titleField, subtitleField?, pillField? (a status field with tones), timeField? (shows age), valueField? + valueFormat? (number | percent),
@@ -40,6 +43,9 @@ Sources are { collection: id } or { query: name, params?: {…} }.
 - progress: a few labelled progress bars. items[{ label, logic → { value, max } }].
 - text: a short paragraph that people truly need (a policy line, a how-to step). markdown with **bold** only.
   Never used to describe the app itself.
+- button: one action a person clicks to send a message to an available connection. label, send{ connection, message
+  (placeholders allowed) }, enabledWhen? (logic → true/false: the button is only active then, e.g. "over 50 waiting").
+  Sends happen ONLY on a click, never automatically. Small, next to what it acts on.
 - custom: anything no kit piece can show. purpose (one sentence saying exactly what it shows and does),
   minW?, minH?. Its code is written separately. Prefer kit pieces; use custom only when they truly cannot do it.
 

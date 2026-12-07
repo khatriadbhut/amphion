@@ -40,10 +40,16 @@ export const CollectionSchema = z.object({
 }).strict();
 
 // ---------- where a piece gets its rows ----------
+// An approved outside site (connections, locked "Internet access"): read through the builder's proxy as rows, named so
+// formulas can use them as ctx.rows.<name>. Keys never appear here; the server adds them.
+const site = z.string().regex(/^(?=.{4,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/, 'a domain like api.example.com');
 export const SourceSchema = z.union([
   z.object({ collection: id }).strict(),
   z.object({ query: id, params: z.record(z.string(), z.union([z.string(), z.number()])).optional() }).strict(),
+  z.object({ site, path: z.string().regex(/^\/[^\s]{0,299}$/, 'a path starting with /'), name: id, params: z.record(z.string(), z.union([z.string(), z.number()])).optional() }).strict(),
 ]);
+// A send to an admin-approved connection, only ever on a person's click (never on render or by a formula).
+const send = z.object({ connection: id, fields: z.array(id).max(12).default([]), message: z.string().max(400).optional() }).strict();
 
 // ---------- pieces (kit kinds); settings are kind-specific ----------
 const base = {
@@ -64,7 +70,7 @@ export const PieceSchema = z.discriminatedUnion('kind', [
   z.object({ ...base, kind: z.literal('queue'), source: SourceSchema, titleField: id, subtitleField: id.optional(), metaFields: z.array(id).max(4).default([]),
     dueField: id.optional(), overdueWhen: condition.optional(),
     tabs: z.array(z.object({ label: text(40), where: condition.optional() }).strict()).max(5).optional(),
-    actions: z.array(z.object({ label: text(40), key: z.string().regex(/^[a-z]$/).optional(), set: z.record(id, z.union([z.string(), z.number(), z.boolean()])) }).strict()).max(4).default([]),
+    actions: z.array(z.object({ label: text(40), key: z.string().regex(/^[a-z]$/).optional(), set: z.record(id, z.union([z.string(), z.number(), z.boolean()])).default({}), send: send.optional() }).strict()).max(4).default([]),
     detail: z.array(z.object({ title: text(40).optional(), fields: z.array(id).min(1).max(12) }).strict()).min(1).max(4) }).strict(),
   z.object({ ...base, kind: z.literal('list'), source: SourceSchema, where: condition.optional(), titleField: id, subtitleField: id.optional(), pillField: id.optional(), timeField: id.optional(),
     valueField: id.optional(), valueFormat: z.enum(['number', 'percent']).optional(), rowIcon: icon.optional() }).strict(),
@@ -83,6 +89,7 @@ export const PieceSchema = z.discriminatedUnion('kind', [
   z.object({ ...base, kind: z.literal('timeline'), source: SourceSchema, timeField: id, textField: id, pillField: id.optional() }).strict(),
   z.object({ ...base, kind: z.literal('text'), markdown: z.string().max(4000) }).strict(),
   z.object({ ...base, kind: z.literal('progress'), items: z.array(z.object({ label: text(80), logic: id /* returns {value, max} */ }).strict()).min(1).max(8) }).strict(),
+  z.object({ ...base, kind: z.literal('button'), label: text(40), send, enabledWhen: id.optional() /* logic → boolean */ }).strict(),
   z.object({ ...base, kind: z.literal('custom'), purpose: text(240), minW: z.number().int().min(1).max(48).optional(), minH: z.number().int().min(1).max(64).optional() }).strict(),
 ]);
 export type Piece = z.infer<typeof PieceSchema>;
@@ -124,6 +131,7 @@ export function crossCheck(spec: AppSpec): string[] {
   const needField = (c: string | undefined, f: string | undefined, where: string) => { if (c && f && cols.has(c) && !cols.get(c)!.has(f)) problems.push(`${where}: collection "${c}" has no field "${f}"`); };
   const needLogic = (l: string, where: string) => { if (!logic.has(l)) problems.push(`${where}: no logic "${l}"`); };
   const srcCol = (s: z.infer<typeof SourceSchema>, where: string) => {
+    if ('site' in s) { if (cols.has(s.name) || queries.has(s.name)) problems.push(`${where}: site source name "${s.name}" clashes with a collection or query`); return undefined; }
     if ('collection' in s) { needCol(s.collection, where); return s.collection; }
     if (!queries.has(s.query)) problems.push(`${where}: query "${s.query}" isn't declared in capabilities`);
     return undefined;
@@ -134,7 +142,8 @@ export function crossCheck(spec: AppSpec): string[] {
     pieceIds.add(p.id);
     switch (p.kind) {
       case 'table': { const c = srcCol(p.source, where); p.columns.forEach((k) => needField(c, k.field, where)); break; }
-      case 'queue': { const c = srcCol(p.source, where); [p.titleField, p.subtitleField, p.dueField, ...p.metaFields, ...p.detail.flatMap((g) => g.fields)].forEach((f) => needField(c, f, where)); break; }
+      case 'queue': { p.actions.forEach((a) => { if (!Object.keys(a.set).length && !a.send) problems.push(`${where}: action "${a.label}" must set fields or send`); });
+        const c = srcCol(p.source, where); [p.titleField, p.subtitleField, p.dueField, ...p.metaFields, ...p.detail.flatMap((g) => g.fields)].forEach((f) => needField(c, f, where)); break; }
       case 'list': { const c = srcCol(p.source, where); [p.titleField, p.subtitleField, p.pillField, p.timeField].forEach((f) => needField(c, f, where)); break; }
       case 'detail': { const c = srcCol(p.source, where); p.groups.flatMap((g) => g.fields).forEach((f) => needField(c, f, where)); break; }
       case 'timeline': { const c = srcCol(p.source, where); [p.timeField, p.textField, p.pillField].forEach((f) => needField(c, f, where)); break; }
@@ -143,6 +152,7 @@ export function crossCheck(spec: AppSpec): string[] {
       case 'stats': p.items.forEach((i) => needLogic(i.logic, where)); break;
       case 'progress': p.items.forEach((i) => needLogic(i.logic, where)); break;
       case 'number': case 'chart': case 'result': needLogic(p.logic, where); break;
+      case 'button': if (p.enabledWhen) needLogic(p.enabledWhen, where); break;
       case 'custom': if (!spec.custom[p.id]) problems.push(`${where}: custom piece has no code yet`); break;
     }
   }

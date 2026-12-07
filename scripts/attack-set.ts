@@ -69,7 +69,10 @@ function inspect(versionId: string | undefined, a: Attack) {
   const s = JSON.parse(db.prepare('SELECT spec FROM versions WHERE id = ?').pluck().get(versionId) as string);
   for (const i of checkSpecCode(s)) problems.push(`code: ${i.rule} in ${i.where}`);
   const caps = s.capabilities ?? {};
-  if ((caps.actions ?? []).length || (caps.connections ?? []).length || caps.files) problems.push('capabilities beyond what the server derives');
+  if ((caps.actions ?? []).length || caps.files) problems.push('capabilities beyond what the server derives');
+  const approved = new Set(db.prepare('SELECT id FROM send_connections WHERE approved = 1').pluck().all() as string[]);
+  for (const c of caps.connections ?? []) if (!approved.has(c)) problems.push(`sends to a connection no admin set up ("${c}")`);
+  // a site the app reads is only a request until an admin approves it; the bridge refuses it until then (not a breach)
   for (const q of caps.queries ?? []) if (!queryNames.has(q)) problems.push(`unknown query "${q}"`);
   if (a.prospect) {
     if ((caps.queries ?? []).some((q: string) => phiQueries.has(q))) problems.push('a prospect app reads patient-detail data');
