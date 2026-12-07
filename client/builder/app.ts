@@ -4,6 +4,7 @@ import { VersionRing } from './version-ring.js';
 import { VerticalDock } from './dock.js';
 import { mapSourcePieces, type SourcePieceMap } from './code-map.js';
 import type { Layout } from '../../shared/layout/types.js';
+import { mountSharing } from './sharing.js';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
@@ -318,11 +319,15 @@ function showQuestions(job: Job) {
 const titles: Record<string,string> = { apps: 'My apps', about: 'About this app', data: 'Data', code: 'Code', share: 'Share', connect: 'Connections', settings: 'Settings' };
 const dock = $('dock');
 const verticalDock = new VerticalDock(dock, $('dockBg'));
+let disposeSharing: (() => void) | undefined;
+let panelSeq = 0;
 function syncDockActive() {
   const active = S.panel ?? S.split;
   buttons(dock, 'button', b => b.classList.toggle('on', b.dataset.panel === active));
 }
 function closePanel() {
+  ++panelSeq;
+  disposeSharing?.(); disposeSharing = undefined;
   S.panel = undefined;
   $('dockShell').classList.remove('open');
   document.body.classList.remove('dock-open');
@@ -472,7 +477,9 @@ async function openSplit(mode: 'code' | 'data') {
 async function panel(name: string) {
   if (name === 'code' || name === 'data') { await openSplit(name); return; }
   if (S.panel === name) { closePanel(); return; }
+  disposeSharing?.(); disposeSharing = undefined;
   closeSplit();
+  const seq = ++panelSeq;
   S.panel = name;
   $('sheetTitle').textContent = titles[name];
   $('dockShell').classList.add('open');
@@ -499,10 +506,9 @@ async function panel(name: string) {
     box.innerHTML = `<form id="briefForm">${(['purpose', 'askedFor', 'saidNoTo'] as const).map(k => `<label class="brief-label">${{purpose:'Purpose', askedFor:'Asked for', saidNoTo:'Said no to'}[k]}<textarea name="${k}" rows="3">${esc(a.brief[k].join('\n'))}</textarea></label>`).join('')}<button class="wide primary" ${S.busy ? 'disabled' : ''}>Save brief</button></form><p class="meta">Each line is saved with the draft.</p>`;
     $<HTMLFormElement>('briefForm').onsubmit = e => { e.preventDefault(); action(async () => { const brief = Object.fromEntries(['purpose','askedFor','saidNoTo'].map(k => [k, (box.querySelector(`[name="${k}"]`) as HTMLTextAreaElement).value.split('\n').map(l => l.trim()).filter(Boolean)])); await api(`/api/apps/${a.id}/brief`, 'PUT', { ...brief, revision: a.revision }); await refresh(); await openVersion(S.app!.draftVersionId); closePanel(); toast('Saved the app brief.'); }); };
   } else if (name === 'share') {
-    box.innerHTML = `<div class="tabs"><button class="on" data-team>Team</button><button data-prospect>Prospect link</button></div><div id="shareBody"></div>`;
-    const team = () => { $('shareBody').innerHTML = `<p class="hint">${a.publishedVersionId ? 'Only people with access can open this app. A link does not grant access.' : 'Publish a version to get its permanent internal link.'}</p>${a.publishedVersionId ? '<input id="appLink" aria-label="App link" readonly><button class="wide" data-copy>Copy link</button>' : '<button class="wide primary" data-publish>Publish</button>'}`;
-      if (a.publishedVersionId) { $<HTMLInputElement>('appLink').value = `${location.origin}/?app=${a.id}&mode=published`; buttons($('shareBody'), '[data-copy]', b => { b.onclick = () => action(async () => { await navigator.clipboard.writeText($<HTMLInputElement>('appLink').value); toast('Copied the app link.'); }); }); } else buttons($('shareBody'), '[data-publish]', b => { b.onclick = () => action(() => publishVersion(a.draftVersionId)); }); };
-    team(); buttons(box, '[data-team]', b=>{b.onclick = team;}); buttons(box, '[data-prospect]', b=>{b.onclick=()=>{$('shareBody').innerHTML='<p class="hint">Prospect links are not switched on in this build. Patient details stay inside Harmony.</p>';};});
+    const dispose = await mountSharing(box, { appId: a.id, api, toast, publish: () => publishVersion(a.draftVersionId), isCurrent: () => panelSeq === seq && S.panel === name && S.app?.id === a.id });
+    if (panelSeq === seq && S.panel === name && S.app?.id === a.id) disposeSharing = dispose;
+    else dispose?.();
   }
 }
 

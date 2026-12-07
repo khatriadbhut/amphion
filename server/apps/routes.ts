@@ -5,7 +5,7 @@ import { json, newId, now } from '../db/index.js';
 import { requirePerson } from '../auth/sessions.js';
 import { audit } from '../audit.js';
 import { AppSpecSchema, type AppSpec } from '../../shared/app-spec.js';
-import { canEdit, canUse, type AppRow } from './access.js';
+import { accessOf, canEdit, canUse, type AppRow } from './access.js';
 import { getApp, getVersion, addVersion, publish, type VersionRow } from './store.js';
 import { generateSource } from './generator.js';
 import { layoutForPieces } from '../../shared/layout/for-spec.js';
@@ -13,6 +13,7 @@ import { validate, type Layout } from '../../shared/layout/index.js';
 import { compileApp } from './compile.js';
 import { intentOnly } from '../harness/memory.js';
 import { QUERIES } from '../company/queries.js';
+import { checkSharing, SharingError } from './sharing.js';
 
 class AppError extends Error { constructor(public status: number, message: string) { super(message); } }
 const specOf = (v: VersionRow) => json<Partial<AppSpec>>(v.spec, {});
@@ -52,7 +53,7 @@ export function dataFit(db: DB, appId: string, version: VersionRow): string | un
 export function mountAppRoutes(app: Express, db: DB) {
   const wrap = (fn: (req: Request, res: Response) => unknown) => (req: Request, res: Response, next: NextFunction) => {
     Promise.resolve().then(() => fn(req, res)).catch(e => {
-      if (e instanceof AppError) return res.status(e.status).json({ error: e.message });
+      if (e instanceof AppError || e instanceof SharingError) return res.status(e.status).json({ error: e.message });
       if (e instanceof z.ZodError) return res.status(400).json({ error: e.issues.map(i => i.message).join('; ') });
       next(e);
     });
@@ -132,6 +133,7 @@ export function mountAppRoutes(app: Express, db: DB) {
     const a = access(req), body = z.object({ versionId: z.string().optional(), force: z.boolean().optional() }).strict().parse(req.body ?? {}), v = version(a, body.versionId ?? a.draft_version_id);
     if (v.health === 'crashed' && !body.force) return res.status(409).json({ error: `v${v.n} crashed. Publish anyway?`, code: 'crashed', canForce: true });
     const reason = dataFit(db, a.id, v); if (reason) return res.status(409).json({ error: reason, code: 'data_fit' });
+    checkSharing(db, a, accessOf(a), [v]);
     db.transaction(() => {
       publish(db, a.id, v.id);
       audit(db, { userId: req.person!.id, appId: a.id, action: body.force ? 'app.force_publish' : 'app.publish', detail: { versionId: v.id, health: v.health } });

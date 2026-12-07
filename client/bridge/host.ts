@@ -11,6 +11,9 @@
 
 export interface HostOptions {
   frameId: string;
+  /** Prospect pages use the same private-port bridge, with a token-bound, read-only endpoint. */
+  bridgeUrl?: string;
+  closeUrl?: string | null;
   onReady?: () => void;
   onPointer?: (kind: 'move' | 'down') => void;
   onHoverPiece?: (id: string | null) => void;
@@ -66,7 +69,7 @@ export class BridgeHost {
     this.iframe.removeEventListener('load', this.onLoad);
     try { this.port?.close(); } catch { /* already closed */ }
     this.port = undefined;
-    fetch(`/api/frames/${encodeURIComponent(this.opts.frameId)}`, { method: 'DELETE', credentials: 'same-origin' }).catch(() => {});
+    if (this.opts.closeUrl !== null) fetch(this.opts.closeUrl ?? `/api/frames/${encodeURIComponent(this.opts.frameId)}`, { method: 'DELETE', credentials: 'same-origin' }).catch(() => {});
     this.opts.onDead?.(reason);
   }
 
@@ -157,7 +160,7 @@ export class BridgeHost {
     if (body.length > MAX_MESSAGE_BYTES) return this.reply(m.id, false, undefined, { code: 'bad_request', message: 'Request too large.' });
     this.log(true, 'call', m.op);
     this.inFlight += 1;
-    fetch('/api/bridge', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body })
+    fetch(this.opts.bridgeUrl ?? '/api/bridge', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body })
       .then(async (r) => {
         const out = await r.json().catch(() => ({ ok: false, error: { code: 'server_error', message: 'Bad response' } }));
         if (out?.error?.code === 'frame_dead') this.kill('This app view has closed. Reload to continue.');

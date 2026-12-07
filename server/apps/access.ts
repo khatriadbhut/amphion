@@ -1,5 +1,5 @@
 // Who may use or edit an app. Groups come from the company directory (stand-in: server/auth/people.ts).
-// access = { use: [...], edit: [...] } where each entry is a group name or a person id.
+// access = { use: [...], edit: [...] } where every entry is a directory group.
 
 import type { Person } from '../auth/sessions.js';
 import { json } from '../db/index.js';
@@ -23,7 +23,7 @@ export function accessOf(app: AppRow): Access {
   return { use: a.use ?? [], edit: a.edit ?? [] };
 }
 
-const matches = (person: Person, list: string[]) => list.some((x) => x === person.id || person.groups.includes(x));
+const matches = (person: Person, list: string[]) => list.some((x) => person.groups.includes(x));
 
 export function canEdit(person: Person, app: AppRow): boolean {
   if (app.archived) return false;

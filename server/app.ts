@@ -20,6 +20,7 @@ import { FrameError, frameForCall, killFrame, openFrame } from './apps/frames.js
 import { mountAppsHost } from './apps/host.js';
 import { ensureLabApps, mountProbe, probeHits } from './apps/lab.js';
 import { canEdit, canUse, type AppRow } from './apps/access.js';
+import { mountSharingRoutes } from './apps/sharing.js';
 
 const DEV = process.env.NODE_ENV !== 'production';
 
@@ -97,6 +98,7 @@ export function createBuilderApp(db: DB, harnessOptions?: HarnessOptions): Expre
   app.locals.harness = harness;
   mountHarness(app, harness);
   mountAppRoutes(app, db);
+  mountSharingRoutes(app, db, () => company('published'));
 
   app.get('/api/health', (_req, res) => res.json({ ok: true }));
 
@@ -150,7 +152,7 @@ export function createBuilderApp(db: DB, harnessOptions?: HarnessOptions): Expre
   return app;
 }
 
-/** The apps host: serves sealed app pages and nothing else. It has no access to people's sessions. */
+/** The apps host: sealed pages, code, and frozen prospect snapshots. No access to people's sessions. */
 export function createAppsApp(db: DB): Express {
   const app = express();
   app.disable('x-powered-by');
