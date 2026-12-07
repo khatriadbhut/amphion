@@ -38,7 +38,48 @@ interface ArrangeState {
   promptSection?: { ids: string[]; extra: { id: string; title: string }[] } | null;
   emptyRemoved?: boolean;
 }
-const S: { app?: App; versions: Version[]; messages: Message[]; viewing?: string; frame?: ReturnType<typeof mountSealedFrame>; frameKey?: string; mountSeq: number; job?: string; busy: boolean; request: string; panel?: string; split?: 'code' | 'data'; splitSource?: string; splitMap?: SourcePieceMap; hotPiece?: string | null; jobState?: string; awaiting: boolean; ready: boolean; arranging?: boolean; arrangement?: Layout; arrangeState?: ArrangeState; focusPiece?: string; crashNotified?: string; publishing?: string; publishError?: string } = { versions: [], messages: [], busy: false, request: '', mountSeq: 0, awaiting: false, ready: false };
+const S: { app?: App; versions: Version[]; messages: Message[]; viewing?: string; frame?: ReturnType<typeof mountSealedFrame>; frameKey?: string; mountSeq: number; job?: string; busy: boolean; request: string; panel?: string; split?: 'code' | 'data'; splitSource?: string; splitMap?: SourcePieceMap; hotPiece?: string | null; jobState?: string; awaiting: boolean; ready: boolean; arranging?: boolean; arrangement?: Layout; arrangeState?: ArrangeState; focusPiece?: string; crashNotified?: string; publishing?: string; publishError?: string; theme: 'dark' | 'light' } = { versions: [], messages: [], busy: false, request: '', mountSeq: 0, awaiting: false, ready: false, theme: (() => { try { return localStorage.getItem('amphionTheme') === 'light' ? 'light' : 'dark'; } catch { return 'dark'; } })() };
+const SUN_ICON = '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/>';
+const MOON_ICON = '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>';
+function drawWires() {
+  const svg = $('wires');
+  if (S.theme !== 'light' || document.body.classList.contains('full-preview')) { svg.innerHTML = ''; return; }
+  const pt = (el: Element, side: 'top' | 'bottom' | 'left' | 'right') => {
+    const r = el.getBoundingClientRect();
+    return side === 'top' ? [r.left + r.width / 2, r.top] : side === 'bottom' ? [r.left + r.width / 2, r.bottom] : side === 'left' ? [r.left, r.top + r.height / 2] : [r.right, r.top + r.height / 2];
+  };
+  const curve = ([x0, y0]: number[], [x1, y1]: number[]) => `M${x0} ${y0} C${x0} ${(y0 + y1) / 2} ${x1} ${(y0 + y1) / 2} ${x1} ${y1}`;
+  const paths: string[] = [];
+  if (document.body.dataset.phase !== 'empty') {
+    const frameEl = document.querySelector('.frame');
+    if (frameEl) paths.push(curve(pt(bar, 'top'), pt(frameEl, 'bottom')));
+    if (!ring.hidden) {
+      const br = pt(bar, 'right'), k = pt($('knob'), 'left');
+      paths.push(`M${br[0]} ${br[1]} L${k[0]} ${k[1]}`);
+    }
+  }
+  svg.setAttribute('viewBox', `0 0 ${innerWidth} ${innerHeight}`);
+  svg.innerHTML = paths.map(d => `<path d="${d}"/>`).join('');
+}
+function syncThemeUI() {
+  document.documentElement.dataset.theme = S.theme;
+  const light = S.theme === 'light';
+  const btn = $('themeBtn');
+  btn.setAttribute('aria-label', light ? 'Switch to dark mode (Smoked glass)' : 'Switch to light mode (Schematic)');
+  btn.title = light ? 'Switch to Dark · Smoked glass' : 'Switch to Light · Schematic';
+  $('themeIcon').innerHTML = light ? MOON_ICON : SUN_ICON;
+  document.querySelectorAll<HTMLButtonElement>('[data-set-theme]').forEach(b => b.setAttribute('aria-pressed', b.dataset.setTheme === S.theme ? 'true' : 'false'));
+  requestAnimationFrame(drawWires);
+}
+function applyTheme(next: 'dark' | 'light', reloadFrame = true) {
+  if (S.theme === next && document.documentElement.dataset.theme === next) return;
+  S.theme = next;
+  try { localStorage.setItem('amphionTheme', next); } catch { /* ignore */ }
+  syncThemeUI();
+  if (reloadFrame && S.app && S.viewing && !S.busy && !S.arranging && !S.publishing) {
+    void openVersion(S.viewing, !S.app.canEdit);
+  }
+}
 const bar = $('bar'), input = $<HTMLInputElement>('prompt'), thread = $('thread'), status = $('status'), ring = $('ring'), preview = $('preview');
 const versionRing = new VersionRing(ring, $('ringSvg') as unknown as SVGSVGElement, id => action(() => openVersion(id)), id => { ++S.mountSeq; renderVersionCard(id); });
 let toastTimer: ReturnType<typeof setTimeout>;
@@ -46,7 +87,7 @@ function toast(line: string) { $('toast').textContent = line; $('toast').classNa
 function setStatus(line: string) { status.textContent = line; bar.classList.toggle('has-status', !!line); }
 function phase(value: string) { document.body.dataset.phase = value; placeBar(); }
 function chat(state: string) { thread.dataset.state = state; placeFloating(); }
-function placeBar() { bar.style.top = `${document.body.dataset.phase === 'empty' ? Math.round(innerHeight * .47 - bar.offsetHeight / 2) : innerHeight - bar.offsetHeight - 14}px`; placeFloating(); }
+function placeBar() { bar.style.top = `${document.body.dataset.phase === 'empty' ? Math.round(innerHeight * .47 - bar.offsetHeight / 2) : innerHeight - bar.offsetHeight - 14}px`; placeFloating(); requestAnimationFrame(drawWires); }
 function placeFloating() {
   const bottom = innerHeight - parseFloat(bar.style.top || '0') + 6;
   thread.style.bottom = `${bottom - 6}px`;
@@ -76,7 +117,12 @@ function budget(job?: Job) {
   if (active) requestAnimationFrame(() => { circle.style.transition = `stroke-dashoffset ${job!.budget.remainingActiveMs}ms linear`; circle.style.strokeDashoffset = `${length}`; });
 }
 function closeFrame() { const old = S.frame; S.frame = undefined; S.frameKey = undefined; if (old) { old.iframe.remove(); old.host.kill('closed'); } preview.replaceChildren(); }
-function dark(src: string) { const url = new URL(src); url.searchParams.set('theme', 'dark'); return url.href; }
+function themedSrc(src: string) {
+  const url = new URL(src);
+  if (S.theme === 'dark') url.searchParams.set('theme', 'dark');
+  else url.searchParams.delete('theme');
+  return url.href;
+}
 async function openVersion(id: string, published = false) {
   if (!S.app || S.busy || S.arranging || S.publishing) return;
   if (S.arranging) { toast('Finish arranging your draft first.'); return; }
@@ -84,7 +130,7 @@ async function openVersion(id: string, published = false) {
   S.viewing = id; renderRing(); renderApp();
   const frame = await api(`/api/apps/${appId}/frames`, 'POST', { mode: published ? 'published' : 'draft', versionId: id, readOnly: !published && id !== S.app.draftVersionId });
   if (seq !== S.mountSeq) { await api(`/api/frames/${frame.frameId}`, 'DELETE'); return; }
-  closeFrame(); S.frameKey = id; frame.src = dark(frame.src);
+  closeFrame(); S.frameKey = id; frame.src = themedSrc(frame.src);
   S.frame = mountSealedFrame(preview, frame, {
     onReady: () => {
       document.body.dataset.ready = '1';
@@ -265,7 +311,7 @@ async function followJob(id: string) {
       phase('working');
       if (job.preview && S.frameKey !== job.preview.revisionId) {
         ++S.mountSeq; closeFrame(); S.frameKey = job.preview.revisionId;
-        S.frame = mountPendingPreview(preview, id, { ...job.preview, src: dark(job.preview.src) }, async body => { await api(`/api/jobs/${id}/preview`, 'POST', body); }, error => toast(String(error)));
+        S.frame = mountPendingPreview(preview, id, { ...job.preview, src: themedSrc(job.preview.src) }, async body => { await api(`/api/jobs/${id}/preview`, 'POST', body); }, error => toast(String(error)));
         $('building').hidden = true;
       }
     }
@@ -338,6 +384,7 @@ function closePanel() {
   $('sheet').inert = true;
   verticalDock.setOpen(false);
   syncDockActive();
+  setTimeout(drawWires, 300);
 }
 function closeSplit() {
   if (!S.split) return;
@@ -353,6 +400,7 @@ function closeSplit() {
   S.frame?.host.command('inspect', { on: false });
   S.frame?.host.command('hover_piece', {});
   syncDockActive();
+  requestAnimationFrame(drawWires);
 }
 function setSplitMeta(text: string, hot = false) {
   const el = $('splitMeta');
@@ -475,6 +523,7 @@ async function openSplit(mode: 'code' | 'data') {
   $('splitPane').hidden = false;
   $('splitHandle').hidden = false;
   syncDockActive();
+  requestAnimationFrame(drawWires);
   await renderSplitContent();
 }
 async function panel(name: string) {
@@ -491,6 +540,7 @@ async function panel(name: string) {
   $('sheet').inert = false;
   verticalDock.setOpen(true);
   syncDockActive();
+  setTimeout(drawWires, 300);
   const box = $('sheetBody'), a = S.app;
   box.textContent = 'Loading…';
   if (name === 'apps') {
@@ -516,7 +566,9 @@ async function panel(name: string) {
       <p class="usage-note">${usage.scope === 'company' ? `${money(usage.total.measuredUsd)} measured · ${money(usage.total.worstCaseUsd)} charged at worst case for calls that failed without reporting usage (the real bill is likely lower)` : `Your builds: ${money(usage.total.costUsd)}. The cap is shared by everyone.`}</p>
       <table class="usage-table"><thead><tr><th>Model</th><th>Calls</th><th>Charged</th><th>Typical</th></tr></thead><tbody>${rows(usage.byModel, 'model') || '<tr><td colspan="4">No AI calls yet.</td></tr>'}</tbody></table>
       ${usage.byPerson ? `<table class="usage-table"><thead><tr><th>Person</th><th>Calls</th><th>Charged</th><th>Typical</th></tr></thead><tbody>${rows(usage.byPerson, 'person')}</tbody></table>` : ''}</div>` : '';
-    box.innerHTML = `<p>Signed in as ${esc(me.name)}</p>${models ? `<div class="model-choice"><p class="lbl" id="modelLbl">AI model for your builds and changes</p><div role="radiogroup" aria-labelledby="modelLbl" id="modelGroup">${modelRows(models)}</div></div>` : ''}${usageHtml}<p class="hint">Obsidian preview. Apps opened by the team use their own theme.</p><button class="wide" data-logout>Sign out</button>`;
+    const themeHtml = `<div class="theme-choice"><p class="lbl" id="themeLbl">Appearance</p><div class="theme-seg" role="group" aria-labelledby="themeLbl"><button type="button" data-set-theme="dark" aria-pressed="${S.theme === 'dark'}"><b>Dark</b><small>Smoked glass</small></button><button type="button" data-set-theme="light" aria-pressed="${S.theme === 'light'}"><b>Light</b><small>Schematic</small></button></div></div>`;
+    box.innerHTML = `<p>Signed in as ${esc(me.name)}</p>${themeHtml}${models ? `<div class="model-choice"><p class="lbl" id="modelLbl">AI model for your builds and changes</p><div role="radiogroup" aria-labelledby="modelLbl" id="modelGroup">${modelRows(models)}</div></div>` : ''}${usageHtml}<p class="hint">Dark uses Smoked glass with dark previews. Light uses Schematic with Harmony’s staff theme.</p><button class="wide" data-logout>Sign out</button>`;
+    buttons(box, '[data-set-theme]', b => { b.onclick = () => applyTheme(b.dataset.setTheme as 'dark' | 'light'); });
     buttons(box, '[data-logout]', b => { b.onclick = () => action(async () => { if (S.job) await api(`/api/jobs/${S.job}/cancel`, 'POST', {}); await api('/api/logout', 'POST', {}); sessionStorage.removeItem('builderJob'); location.assign('/'); }); });
     const group = box.querySelector<HTMLElement>('#modelGroup');
     if (group) buttons(group, '[data-model]', b => { b.onclick = () => action(async () => {
@@ -565,6 +617,7 @@ buttons($('splitPane'), '.split-tabs button', b => {
     if (!dragging) return;
     const rect = split.getBoundingClientRect();
     pane.style.setProperty('--split-w', `${clampWidth(rect.right - e.clientX)}px`);
+    drawWires();
   });
   const endDrag = () => {
     if (!dragging) return;
@@ -598,8 +651,9 @@ $('historyClose').onclick=()=>{$('history').hidden=true;$('histBtn').focus();};
 buttons(dock,'button',b=>{b.onclick=()=>action(()=>panel(b.dataset.panel!));});
 window.addEventListener('resize',placeBar);
 $('versionSearch').addEventListener('input', () => renderVersionList(S.viewing ?? S.versions[0]?.id ?? ''));
-$('fullscreenBtn').onclick = () => setFullPreview(!document.body.classList.contains('full-preview'));
-$('exitFull').onclick = () => setFullPreview(false);
+$('themeBtn').onclick = () => applyTheme(S.theme === 'dark' ? 'light' : 'dark');
+$('fullscreenBtn').onclick = () => { setFullPreview(!document.body.classList.contains('full-preview')); requestAnimationFrame(drawWires); };
+$('exitFull').onclick = () => { setFullPreview(false); requestAnimationFrame(drawWires); };
 document.addEventListener('keydown', e => {
   const tag = (document.activeElement as HTMLElement | null)?.tagName;
   const typing = tag === 'INPUT' || tag === 'TEXTAREA' || (document.activeElement as HTMLElement | null)?.isContentEditable;
@@ -702,6 +756,7 @@ $('arrangeBtn').onclick=()=>action(async()=>{
   }
 });
 async function main() {
+  syncThemeUI();
   placeBar();
   try {
     let me;

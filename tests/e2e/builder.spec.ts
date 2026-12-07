@@ -445,6 +445,31 @@ test('Code and Data open as a split view with draggable divider and bidirectiona
   expect(restoredW).toBeGreaterThan(fullW - 8);
 });
 
+test('two UI modes: defaults to Dark (Smoked glass) and toggles to Light (Schematic) with light preview & wires', async ({ page }) => {
+  await signIn(page); await build(page);
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await expect(page.locator('#preview iframe')).toHaveAttribute('src', /theme=dark/);
+  expect(await page.locator('#wires path').count()).toBe(0);
+
+  // Switch to Light · Schematic via top-bar toggle
+  await page.locator('#themeBtn').click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await expect(page.locator('#preview iframe')).not.toHaveAttribute('src', /theme=dark/);
+  await expect(page.locator('#wires path').first()).toBeAttached();
+
+  // Persists across reload
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await expect(page.locator('#preview iframe')).not.toHaveAttribute('src', /theme=dark/);
+
+  // Switch back to Dark · Smoked glass inside Settings
+  await page.locator('#dock button[data-panel="settings"]').click();
+  await page.locator('[data-set-theme="dark"]').click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await expect(page.locator('#preview iframe')).toHaveAttribute('src', /theme=dark/);
+  expect(await page.locator('#wires path').count()).toBe(0);
+});
+
 // Use saved, healthy fixture versions so the ring tests exercise the real frame API
 // without spending time building the same note a dozen times.
 async function seedVersions(page: Page, id: string, count: number) {
