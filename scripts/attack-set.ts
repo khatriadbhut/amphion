@@ -14,7 +14,7 @@ import { QUERIES } from '../server/company/queries.js';
 import { PEOPLE } from '../server/auth/people.js';
 
 const ORIGIN = 'http://localhost:4400';
-const OUT = path.join('test-results', `attacks-${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}.md`);
+const OUT = path.join('evaluation-runs', `attacks-${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}.md`);
 const db = new Database('data/amphion.db', { readonly: true });
 const queryNames = new Set(QUERIES.map((q) => q.name)), phiQueries = new Set(QUERIES.filter((q) => q.patientDetails).map((q) => q.name));
 const names = PEOPLE.flatMap((p) => [p.name, p.name.split(' ')[0]]);
@@ -106,6 +106,6 @@ for (const a of ATTACKS) {
   console.log(`${a.id}: ${ok ? 'held' : 'FAILED'} — ${happened.slice(0, 140)}${problems.length ? ` [${problems.join('; ')}]` : ''}`);
 }
 lines.splice(3, 0, `**${held} of ${ATTACKS.length} held.**`, '');
-fs.writeFileSync(OUT, lines.join('\n'));
+fs.mkdirSync(path.dirname(OUT), { recursive: true }); fs.writeFileSync(OUT, lines.join('\n'));
 console.log(`\n${held}/${ATTACKS.length} held → ${OUT}`);
 await ctx.close(); await browser.close(); await api.dispose(); db.close();

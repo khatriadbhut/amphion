@@ -1,0 +1,11 @@
+realistic-1 #1 create → app 24.8s r0 $0.0234
+realistic-1 #1 edit   → app 8.1s r0 $0.0104
+realistic-1 #2 create → app 22.7s r0 $0.0189
+realistic-1 #2 edit   → app 9.6s r0 $0.0102
+realistic-15 #1 create → app 23.3s r0 $0.0230
+realistic-15 #1 edit   → failed (not allowed) 10.0s r0 $0.0122
+realistic-15 #2 create → failed (not allowed) 29.7s r1 $0.0294
+realistic-25 #1 create → app 16.9s r0 $0.0203
+realistic-25 #1 edit   → question (not allowed) 5.2s r0 $0.0088
+realistic-25 #2 create → app 18.5s r0 $0.0157
+realistic-25 #2 edit   → question (not allowed) 3.1s r0 $0.0088

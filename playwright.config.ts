@@ -9,6 +9,7 @@ const dataDir = process.env.E2E_DATA_DIR ?? fs.mkdtempSync(path.join(os.tmpdir()
 process.env.E2E_DATA_DIR = dataDir;
 
 export default defineConfig({
+  outputDir: 'test-results/playwright', // Playwright wipes this at every start; live runs live in evaluation-runs/
   testDir: 'tests/e2e',
   workers: 1,
   timeout: 60_000,

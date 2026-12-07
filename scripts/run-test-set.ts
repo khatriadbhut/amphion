@@ -14,7 +14,7 @@ import type { EvaluationCase, EvaluationOutcome } from '../server/evaluation/typ
 const arg = (k: string, d: string) => (process.argv.includes(`--${k}`) ? process.argv[process.argv.indexOf(`--${k}`) + 1] : d);
 const RUNS = Number(arg('runs', '2')), SPLIT = arg('split', 'all'), ONLY = arg('only', ''), CONC = Number(arg('concurrency', '2'));
 const ORIGIN = 'http://localhost:4400';
-const OUT = path.join('test-results', `live-${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}`);
+const OUT = path.join('evaluation-runs', `live-${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}`);
 fs.mkdirSync(OUT, { recursive: true });
 const held = new Set<string>(HELD_OUT_CASE_IDS);
 const cases = EVALUATION_CASES.filter((c) => (ONLY ? ONLY.split(',').includes(c.id) : SPLIT === 'all' || (SPLIT === 'held_out') === held.has(c.id)));
