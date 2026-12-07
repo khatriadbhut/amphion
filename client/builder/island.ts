@@ -116,19 +116,29 @@ export function parseClip(c: string, shapeH: number): ShapeBox | null {
   return { w: SHAPE_W - 2 * r, h: shapeH - b - t, r: +m[2] };
 }
 
+/** Whether the user prefers reduced motion. */
+export function isReducedMotion(): boolean {
+  return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
 /** 1px hollow rounded-rect path (outer CW + inner CCW) for a crisp hairline that tracks clip-path. */
-function hairlinePath(w: number, h: number, r: number): string {
-  const x = (SHAPE_W - w) / 2;
+export function roundedHairlinePath(boxW: number, w: number, h: number, r: number, topOffset = 0): string {
+  const x = (boxW - w) / 2;
+  const y = topOffset;
   const cr = Math.max(0, Math.min(r, w / 2, h / 2));
   const f = (n: number) => n.toFixed(2);
-  const outer = `M${f(x + cr)} 0H${f(x + w - cr)}A${f(cr)} ${f(cr)} 0 0 1 ${f(x + w)} ${f(cr)}V${f(h - cr)}A${f(cr)} ${f(cr)} 0 0 1 ${f(x + w - cr)} ${f(h)}H${f(x + cr)}A${f(cr)} ${f(cr)} 0 0 1 ${f(x)} ${f(h - cr)}V${f(cr)}A${f(cr)} ${f(cr)} 0 0 1 ${f(x + cr)} 0Z`;
+  const outer = `M${f(x + cr)} ${f(y)}H${f(x + w - cr)}A${f(cr)} ${f(cr)} 0 0 1 ${f(x + w)} ${f(y + cr)}V${f(y + h - cr)}A${f(cr)} ${f(cr)} 0 0 1 ${f(x + w - cr)} ${f(y + h)}H${f(x + cr)}A${f(cr)} ${f(cr)} 0 0 1 ${f(x)} ${f(y + h - cr)}V${f(y + cr)}A${f(cr)} ${f(cr)} 0 0 1 ${f(x + cr)} ${f(y)}Z`;
   const ix = x + 1;
-  const iy = 1;
+  const iy = y + 1;
   const iw = Math.max(0, w - 2);
   const ih = Math.max(0, h - 2);
   const ir = Math.max(0, Math.min(cr - 1, iw / 2, ih / 2));
   const inner = `M${f(ix + ir)} ${f(iy)}A${f(ir)} ${f(ir)} 0 0 0 ${f(ix)} ${f(iy + ir)}V${f(iy + ih - ir)}A${f(ir)} ${f(ir)} 0 0 0 ${f(ix + ir)} ${f(iy + ih)}H${f(ix + iw - ir)}A${f(ir)} ${f(ir)} 0 0 0 ${f(ix + iw)} ${f(iy + ih - ir)}V${f(iy + ir)}A${f(ir)} ${f(ir)} 0 0 0 ${f(ix + iw - ir)} ${f(iy)}Z`;
   return `path("${outer} ${inner}")`;
+}
+
+function hairlinePath(w: number, h: number, r: number): string {
+  return roundedHairlinePath(SHAPE_W, w, h, r, 0);
 }
 
 export interface IslandOptions {

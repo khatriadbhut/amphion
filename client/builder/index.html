@@ -12,10 +12,10 @@
 <body data-phase="empty">
 <div class="bgfx" aria-hidden="true"><i></i><i></i></div>
 <svg class="wires" id="wires" aria-hidden="true"></svg>
-<div class="changed" id="changed" hidden><span id="changedNote"></span></div>
+<div class="changed" id="changed" role="status" aria-live="polite" hidden><span id="changedNote"></span></div>
 
 <header class="top">
-  <div class="mark"><span class="mark-tile"><svg viewBox="0 0 24 24"><path d="M5 19L19 5M9 5h10v10"/></svg></span><span class="mark-word">harmony<b>.</b> builder</span></div>
+  <div class="mark" aria-label="Amphion builder"><span class="mark-tile"><svg viewBox="0 0 24 24"><path d="M5 19L19 5M9 5h10v10"/></svg></span></div>
   <div class="appline" id="appline" hidden>
     <span class="led" id="appLed"></span><span id="appTitle">Go-live tracker</span><span class="appstate" id="appState">Draft</span>
   </div>
@@ -79,16 +79,13 @@
   </div>
 </main>
 
-<div class="thread chat" id="thread" data-state="collapsed" aria-live="polite" hidden>
-  <div class="chat-card" id="chatCard">
-    <div class="chat-tools"><button type="button" class="chat-btn" id="chatExpand">More room</button><button type="button" class="x" id="chatMin" aria-label="Minimise">–</button></div>
-    <div class="chat-body" id="chatBody"></div>
-  </div>
-  <button type="button" class="chat-line" id="chatLine"></button>
-</div>
 <div class="history" id="history" role="dialog" aria-label="Conversation history" hidden>
-  <div class="sheet-head"><h2>Conversation</h2><button class="x" id="historyClose" aria-label="Close">×</button></div>
-  <div class="history-body" id="historyBody"></div>
+  <div class="history-shape" id="historyShape" aria-hidden="true"></div>
+  <div class="history-ring" id="historyRing" aria-hidden="true"></div>
+  <div class="history-inner" id="historyInner">
+    <div class="sheet-head"><h2>Conversation</h2><button type="button" class="x" id="historyClose" aria-label="Close">×</button></div>
+    <div class="history-body" id="historyBody"></div>
+  </div>
 </div>
 <div class="ask" id="ask" hidden></div>
 <div class="warn" id="warn" hidden></div>
@@ -97,7 +94,7 @@
   <span class="bar-glyph" aria-hidden="true"></span>
   <input id="prompt" placeholder="Describe a tool your team needs" aria-label="Describe what to build or change">
   <span class="status" id="status" aria-live="polite"></span>
-  <button type="button" class="histbtn" id="histBtn" aria-label="Conversation history" title="Conversation"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.3-5.6M4 4v4h4M12 8v4l3 2"/></svg></button>
+  <button type="button" class="histbtn" id="histBtn" aria-label="Conversation history" aria-expanded="false" aria-controls="history" title="Conversation"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.3-5.6M4 4v4h4M12 8v4l3 2"/></svg></button>
   <button class="send" id="send" aria-label="Send">
     <svg class="budget" viewBox="0 0 36 36" aria-hidden="true"><rect x="1.25" y="1.25" width="33.5" height="33.5" rx="7.75" pathLength="100"/></svg>
     <svg class="arrow" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg>
