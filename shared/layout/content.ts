@@ -1,9 +1,10 @@
+import { GRID_WIDTH } from './defaults.js';
 import { cloneLayout, inside, overlaps } from './geometry.js';
 import type { ContentHeightResult, Layout, Placed } from './types.js';
 
 const sharesColumns = (a: Placed, b: Placed): boolean => a.x < b.x + b.w && b.x < a.x + a.w;
 
-export function applyContentHeights(layout: Layout, heights: Record<string, number>): ContentHeightResult {
+export function applyContentHeights(layout: Layout, heights: Record<string, number>, maxW = GRID_WIDTH): ContentHeightResult {
   let rendered = cloneLayout(layout);
   const conflicts: ContentHeightResult['conflicts'] = [];
   const baseline = Object.values(layout.placed).sort((a, b) => a.y - b.y || a.x - b.x);
@@ -12,7 +13,7 @@ export function applyContentHeights(layout: Layout, heights: Record<string, numb
     if (!Number.isSafeInteger(height) || height <= source.h) continue;
     const trial = cloneLayout(rendered);
     trial.placed[source.id].h = height;
-    if (!inside(trial.placed[source.id])) continue;
+    if (!inside(trial.placed[source.id], maxW)) continue;
     // Original vertical order defines the dependency chain; independent columns stay put.
     for (const original of baseline) {
       const current = trial.placed[original.id];
@@ -40,7 +41,7 @@ export function applyContentHeights(layout: Layout, heights: Record<string, numb
       // Roll back the entire growth chain: the renderer scrolls this source instead.
       conflicts.push({ id: source.id, blockers: [...blockers],
         message: `${source.id} cannot grow because ${[...blockers].join(', ')} is pinned.` });
-    } else if (Object.values(trial.placed).every(inside)) rendered = trial;
+    } else if (Object.values(trial.placed).every(p => inside(p, maxW))) rendered = trial;
   }
   return { layout: rendered, savedLayout: cloneLayout(layout), conflicts };
 }

@@ -53,6 +53,9 @@ import {
 
 const ID = /^[a-z][a-z0-9_]{0,47}$/;
 interface Rect { x: number; y: number; w: number; h: number }
+interface ScrollPtr { clientX: number; clientY: number; altKey: boolean }
+const SCROLL_EDGE = 64;
+const SCROLL_MAX_SPEED = 18;
 
 export function builderControls(send: (message: unknown) => void) {
   const report = (event: string, value: unknown) => send({ amphion: 1, kind: 'report', event, value });
@@ -121,8 +124,58 @@ export function builderControls(send: (message: unknown) => void) {
   const selected = () => (selectedIds.length === 1 ? selectedIds[0] : undefined);
   const grid = () => document.querySelector<HTMLElement>('.k-grid-squares');
   const unit = () => Number(grid()?.dataset.unit) || 0;
-  const gap = () => Number(grid()?.dataset.gap) || 16;
+  const gap = () => Number(grid()?.dataset.gap) || 12;
   const area = (id: string) => grid()?.querySelector<HTMLElement>(`[data-area="${id}"]`) ?? document.querySelector<HTMLElement>(`[data-area="${id}"]`);
+
+  // Single-loop auto-scroll while dragging, resizing or drawing near the top/bottom viewport edge (point 5).
+  let scrollRaf = 0;
+  let scrollPtr: ScrollPtr | null = null;
+  let scrollOnTick: ((ptr: ScrollPtr) => void) | null = null;
+
+  function autoScrollDelta(clientY: number): number {
+    const vh = window.innerHeight;
+    if (vh <= 0) return 0;
+    if (clientY < SCROLL_EDGE) {
+      const t = Math.min(1, Math.max(0, (SCROLL_EDGE - clientY) / SCROLL_EDGE));
+      return -Math.min(SCROLL_MAX_SPEED, Math.max(1, Math.round(t * t * (SCROLL_MAX_SPEED - 1) + 1)));
+    }
+    if (clientY > vh - SCROLL_EDGE) {
+      const t = Math.min(1, Math.max(0, (clientY - (vh - SCROLL_EDGE)) / SCROLL_EDGE));
+      return Math.min(SCROLL_MAX_SPEED, Math.max(1, Math.round(t * t * (SCROLL_MAX_SPEED - 1) + 1)));
+    }
+    return 0;
+  }
+
+  function stepAutoScroll() {
+    scrollRaf = 0;
+    if (!scrollPtr || !scrollOnTick) return;
+    const dy = autoScrollDelta(scrollPtr.clientY);
+    if (!dy) return;
+    const before = window.scrollY;
+    window.scrollBy(0, dy);
+    if (window.scrollY !== before) {
+      scrollOnTick(scrollPtr);
+      scrollRaf = requestAnimationFrame(stepAutoScroll);
+    }
+  }
+
+  function updateAutoScroll(ptr: ScrollPtr, onTick: (p: ScrollPtr) => void) {
+    scrollPtr = { clientX: ptr.clientX, clientY: ptr.clientY, altKey: ptr.altKey };
+    scrollOnTick = onTick;
+    const dy = autoScrollDelta(ptr.clientY);
+    if (dy && !scrollRaf) {
+      scrollRaf = requestAnimationFrame(stepAutoScroll);
+    } else if (!dy && scrollRaf) {
+      cancelAnimationFrame(scrollRaf);
+      scrollRaf = 0;
+    }
+  }
+
+  function stopAutoScroll() {
+    if (scrollRaf) { cancelAnimationFrame(scrollRaf); scrollRaf = 0; }
+    scrollPtr = null;
+    scrollOnTick = null;
+  }
   // piece titles come from the builder (the spec), so pieces with no visible title (stats strips) still get their name
   let titles: Record<string, string> = {};
   const titleOf = (id: string) => titles[id] || area(id)?.querySelector('.k-title')?.textContent?.trim() || id.replaceAll('_', ' ').replace(/^./, (c) => c.toUpperCase());
@@ -687,19 +740,25 @@ export function builderControls(send: (message: unknown) => void) {
     const sec = L.sections?.find((s) => s.id === secId); if (!sec) return;
     const bar = e.currentTarget as HTMLElement;
     bar.setPointerCapture(e.pointerId);
-    const u = unit(), sx = e.clientX, sy = e.clientY;
+    const u = unit(), sx = e.clientX, sy = e.clientY, startScrollY = window.scrollY;
     let target: Result | undefined, at = { x: sec.x, y: sec.y };
-    const onMove = (ev: PointerEvent) => {
+    const updateSectionMove = (ev: ScrollPtr) => {
       syncFineAttr(ev.altKey);
       const fine = fineActive(ev.altKey), s = fine ? 1 : 4;
+      const dyPx = (ev.clientY - sy) + (window.scrollY - startScrollY);
       const nx = Math.max(0, Math.min(48 - sec.w, Math.round((sec.x + (ev.clientX - sx) / u) / s) * s));
-      const ny = Math.max(0, Math.round((sec.y + (ev.clientY - sy) / u) / s) * s);
+      const ny = Math.max(0, Math.round((sec.y + dyPx / u) / s) * s);
       at = { x: nx, y: ny };
       target = moveSection(L!, secId, at, { fine });
       const blockers = !target.ok ? target.blockers ?? [] : [];
       land(nx, ny, sec.w, sec.h, target.ok, target.ok ? `${sec.title || 'Section'} · ${cells(sec.w)} × ${cells(sec.h)}` : blockers.length ? `${titleOf(blockers[0])} is in the way` : target.message);
     };
+    const onMove = (ev: PointerEvent) => {
+      updateSectionMove(ev);
+      updateAutoScroll(ev, updateSectionMove);
+    };
     const cleanup = () => {
+      stopAutoScroll();
       bar.removeEventListener('pointermove', onMove); bar.removeEventListener('pointerup', onUp); bar.removeEventListener('pointercancel', onCancel);
       unland(); syncFineAttr(false);
     };
@@ -770,15 +829,16 @@ export function builderControls(send: (message: unknown) => void) {
 
     const box = e.currentTarget as HTMLElement; box.setPointerCapture(e.pointerId); box.classList.add('dragging');
     const drawBtn = layer?.querySelector<HTMLElement>('.k-arrange-draw'); if (drawBtn) drawBtn.hidden = true;
-    const p = { ...L.placed[id] }, u = unit(), sx = e.clientX, sy = e.clientY;
+    const p = { ...L.placed[id] }, u = unit(), sx = e.clientX, sy = e.clientY, startScrollY = window.scrollY;
     let target: Result | undefined, at = { x: p.x, y: p.y, w: p.w, h: p.h }, dxPx = 0, dyPx = 0, movedPx = 0, overPinned = false;
     let fitAt: Point | null = null, pause = 0;
     const clearFit = () => { clearTimeout(pause); if (fitAt) { fitAt = null; layer?.querySelector('.k-arrange-land')?.classList.remove('fit'); } };
-    const step = (ev: PointerEvent) => (fineActive(ev.altKey) ? 1 : 4);
+    const step = (ev: ScrollPtr) => (fineActive(ev.altKey) ? 1 : 4);
     const snap = (v: number, s: number) => Math.round(v / s) * s;
 
-    const onMove = (ev: PointerEvent) => {
-      dxPx = ev.clientX - sx; dyPx = ev.clientY - sy;
+    const updateMove = (ev: ScrollPtr) => {
+      dxPx = ev.clientX - sx;
+      dyPx = (ev.clientY - sy) + (window.scrollY - startScrollY);
       movedPx = Math.max(movedPx, Math.hypot(dxPx, dyPx));
       syncFineAttr(ev.altKey);
       const s = step(ev), dx = dxPx / u, dy = dyPx / u;
@@ -837,7 +897,13 @@ export function builderControls(send: (message: unknown) => void) {
       }
     };
 
+    const onMove = (ev: PointerEvent) => {
+      updateMove(ev);
+      updateAutoScroll(ev, updateMove);
+    };
+
     const onUp = () => {
+      stopAutoScroll();
       box.removeEventListener('pointermove', onMove); box.removeEventListener('pointerup', onUp); box.removeEventListener('pointercancel', onCancel);
       unland(); clearTimeout(pause); syncFineAttr(false);
 
@@ -911,6 +977,7 @@ export function builderControls(send: (message: unknown) => void) {
     };
 
     const onCancel = () => {
+      stopAutoScroll();
       clearFit(); box.style.transform = ''; box.classList.remove('dragging'); unland();
       for (const gid of selectedIds) {
         const gb = layer?.querySelector<HTMLElement>(`.k-arrange-box[data-id="${gid}"]`);
@@ -983,30 +1050,36 @@ export function builderControls(send: (message: unknown) => void) {
     if (!L || e.button !== 0) return;
     e.preventDefault();
     selectedSectionId = undefined;
-    const id = selected(), layerEl = layer!, sx = e.clientX, sy = e.clientY;
+    const id = selected(), layerEl = layer!, sx = e.clientX, sy = e.clientY, startScrollY = window.scrollY;
     kbdCursor = null;
     if (!id) { clearPinnedArea(); if (selectedIds.length > 1) deselect(); }
     const a = corner ?? pointAt(sx, sy, fineActive(e.altKey));
     let b = a, dragged = false;
     layerEl.setPointerCapture(e.pointerId); layerEl.style.cursor = 'crosshair';
-    const snapSecond = (ev: PointerEvent): Point => {
+    const snapSecond = (ev: ScrollPtr): Point => {
       const fine = fineActive(ev.altKey), s = fine ? 1 : 4;
       let pt = pointAt(ev.clientX, ev.clientY, fine);
       if (!corner && dragged) {
-        const dx = ev.clientX - sx, dy = ev.clientY - sy;
+        const dx = ev.clientX - sx, dy = (ev.clientY - sy) + (window.scrollY - startScrollY);
         if (pt.x === a.x && Math.abs(dx) >= 12) pt = { ...pt, x: Math.max(0, Math.min(48, a.x + (dx > 0 ? s : -s))) };
         if (pt.y === a.y && Math.abs(dy) >= 12) pt = { ...pt, y: Math.max(0, a.y + (dy > 0 ? s : -s)) };
       }
       return pt;
     };
-    const onMove = (ev: PointerEvent) => {
-      if (Math.hypot(ev.clientX - sx, ev.clientY - sy) >= 8) dragged = true;
+    const updateDraw = (ev: ScrollPtr) => {
+      const dx = ev.clientX - sx, dy = (ev.clientY - sy) + (window.scrollY - startScrollY);
+      if (Math.hypot(dx, dy) >= 8) dragged = true;
       syncFineAttr(ev.altKey);
       b = snapSecond(ev);
       if (id) evaluateRect(id, a, b);
       else evaluateAreaOnly(a, b);
     };
+    const onMove = (ev: PointerEvent) => {
+      updateDraw(ev);
+      updateAutoScroll(ev, updateDraw);
+    };
     const cleanup = () => {
+      stopAutoScroll();
       layerEl.removeEventListener('pointermove', onMove);
       layerEl.removeEventListener('pointerup', onUp);
       layerEl.removeEventListener('pointercancel', onCancel);
@@ -1268,6 +1341,7 @@ export function builderControls(send: (message: unknown) => void) {
   const onLayoutRendered = () => { if (L && layer) requestAnimationFrame(place); };
 
   function end() {
+    stopAutoScroll();
     clearTimeout(settleTimer); clearTimeout(offerTimer); clearTimeout(orderTimer); clearTimeout(emptyNoticeTimer);
     finePinned = false; tidyCandidate = null; pendingSection = null; emptyRemovedNotice = false;
     clearDrawState(); clearPinnedArea(); deselect();
