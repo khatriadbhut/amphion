@@ -18,9 +18,20 @@ export function inside(rect: Rect): boolean {
 }
 
 export function cloneLayout(layout: Layout): Layout {
-  return { order: [...layout.order],
+  return {
+    order: [...layout.order],
     placed: Object.fromEntries(Object.entries(layout.placed).map(([id, p]) => [id, { ...p }])),
     ...(layout.pieces ? { pieces: Object.fromEntries(Object.entries(layout.pieces).map(([id, p]) => [id, { ...p }])) } : {}),
+    ...(layout.spacing ? { spacing: layout.spacing } : {}),
+    ...(layout.sections ? {
+      sections: layout.sections.map((s) => ({
+        ...s,
+        pieceIds: [...s.pieceIds],
+        ...(s.original ? { original: { w: s.original.w, rel: Object.fromEntries(Object.entries(s.original.rel).map(([k, v]) => [k, { ...v }])) } } : {}),
+      })),
+    } : {}),
+    ...(layout.sticky ? { sticky: [...layout.sticky] } : {}),
+    ...(layout.fillHeight ? { fillHeight: layout.fillHeight } : {}),
   };
 }
 

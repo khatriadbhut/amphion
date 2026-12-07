@@ -118,14 +118,52 @@ export function mountAppRoutes(app: Express, db: DB) {
   app.put('/api/apps/:id/layout', requirePerson, wrap(async (req, res) => {
     const a = access(req);
     const geometry = z.object({ id: z.string(), x: z.number().int().min(0).max(48), y: z.number().int().min(0).max(1000), w: z.number().int().min(1).max(48), h: z.number().int().min(1).max(1000), pinned: z.boolean() }).strict();
-    const body = z.object({ revision: z.number().int(), layout: z.object({ order: z.array(z.string()).max(24), placed: z.record(z.string(), geometry), pieces: z.unknown().optional(), aiPlaced: z.array(z.string()).optional() }).strict() }).strict().parse(req.body);
+    const relRect = z.object({ x: z.number().int().min(0).max(48), y: z.number().int().min(0).max(1000), w: z.number().int().min(1).max(48), h: z.number().int().min(1).max(1000) }).strict();
+    const sectionSchema = z.object({
+      id: z.string().min(1).max(48),
+      title: z.string().max(60).optional(),
+      pieceIds: z.array(z.string()).max(24),
+      x: z.number().int().min(0).max(48),
+      y: z.number().int().min(0).max(1000),
+      w: z.number().int().min(1).max(48),
+      h: z.number().int().min(1).max(1000),
+      collapsed: z.boolean().optional(),
+      original: z.object({ w: z.number().int().min(1).max(48), rel: z.record(z.string(), relRect) }).strict().optional(),
+    }).strict();
+    const body = z.object({
+      revision: z.number().int(),
+      layout: z.object({
+        order: z.array(z.string()).max(24),
+        placed: z.record(z.string(), geometry),
+        pieces: z.unknown().optional(),
+        aiPlaced: z.array(z.string()).optional(),
+        spacing: z.enum(['tight', 'normal', 'roomy']).optional(),
+        sections: z.array(sectionSchema).max(16).optional(),
+        sticky: z.array(z.string()).max(12).optional(),
+        fillHeight: z.string().optional(),
+      }).strict(),
+    }).strict().parse(req.body);
     if (body.revision !== a.revision) throw new AppError(409, 'The draft changed. Reload before arranging it.');
     const v = version(a, a.draft_version_id), spec = AppSpecSchema.parse(JSON.parse(v.spec));
     const base = layoutForPieces(spec.pieces, spec.layout);
-    if (body.layout.order.length !== base.order.length || body.layout.order.some((id, i) => id !== base.order[i]) || Object.keys(body.layout.placed).length !== base.order.length) throw new AppError(400, 'Keep every piece in the layout.');
-    const layout: Layout = { ...base, placed: body.layout.placed };
+    const baseSet = new Set(base.order);
+    const sameOrderSet = body.layout.order.length === base.order.length && new Set(body.layout.order).size === base.order.length && body.layout.order.every(id => baseSet.has(id));
+    if (!sameOrderSet || Object.keys(body.layout.placed).length !== base.order.length) throw new AppError(400, 'Keep every piece in the layout.');
+    const sections = body.layout.sections?.filter(s => s.pieceIds.every(id => baseSet.has(id)));
+    const sticky = body.layout.sticky?.filter(id => baseSet.has(id));
+    const fillHeight = body.layout.fillHeight && baseSet.has(body.layout.fillHeight) ? body.layout.fillHeight : undefined;
+    const layout: Layout = {
+      ...base,
+      order: body.layout.order,
+      placed: body.layout.placed,
+      ...(body.layout.spacing ? { spacing: body.layout.spacing } : {}),
+      ...(sections?.length ? { sections } : {}),
+      ...(sticky?.length ? { sticky } : {}),
+      ...(fillHeight ? { fillHeight } : {}),
+    };
     const issues = validate(layout); if (issues.length) throw new AppError(400, issues.map(i => i.message).join(' '));
-    if (JSON.stringify(base.placed) === JSON.stringify(layout.placed)) return res.json({ versionId: v.id, unchanged: true });
+    const sig = (l: Layout) => JSON.stringify({ order: l.order, placed: l.placed, spacing: l.spacing, sections: l.sections, sticky: l.sticky, fillHeight: l.fillHeight });
+    if (sig(base) === sig(layout)) return res.json({ versionId: v.id, unchanged: true });
     const changed = Object.keys(layout.placed).filter(id => JSON.stringify(layout.placed[id]) !== JSON.stringify(base.placed[id]));
     for (const id of changed) layout.placed[id].pinned = true;
     spec.layout = { ...layout, aiPlaced: ((spec.layout as Layout & { aiPlaced?: string[] })?.aiPlaced ?? []).filter(id => !changed.includes(id)) };

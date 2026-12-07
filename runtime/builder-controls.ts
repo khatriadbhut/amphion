@@ -1,18 +1,55 @@
 // Builder → app commands, over the original private port only (never window messages).
-//   highlight {id}      scroll to a piece and outline it briefly (answers point at the app)
-//   arrange {layout}    start arranging with this layout; arrange {} ends it (the builder saves or discards)
+//   highlight {id}             scroll to a piece and outline it briefly (answers point at the app)
+//   arrange {layout}           start arranging with this layout; arrange {} ends it (the builder saves or discards)
+//   arrange_action {op,value}  contextual arrange actions from the builder's frame header strip
 //
-// Arranging (decided: layout engine item 11, ADOPTED dot grid; product view in docs/DECISIONS.md):
-//   - Piece first: pick a piece (it lifts slightly), drag it, resize edges/corner, or draw a new area on the dots
-//     (drag on empty dots, click "Draw new position", click two corners, or press D with keyboard).
-//   - Area first: drag or click two corners on empty dots with nothing selected to pin a target area on the grid,
-//     then click any piece (or drag a piece into it) to pop and squeeze it right in.
-//   - Smooth ~230 ms interruptible squeeze/fit animations (respecting reduced motion), exact column/row hints,
-//     validated Swap with dual-destination hover preview, Undo/Redo (⌘Z / ⇧⌘Z), and "Update reading order"
-//     when a move changes visual top-to-bottom order.
+// Arranging (items 4–7 in docs/UI-BUILD.md; locked decisions in docs/DECISIONS.md):
+//   - Piece first: click (lifts subtly), drag to move, drag edges/corner to resize, draw on empty dots or press D.
+//   - Area first: drag or click two corners on empty dots with nothing selected, then click or drag any piece in.
+//   - Multi-select (Shift+click): drag moves the whole group; header offers Align, Equal width, Even spacing, Make section.
+//   - Sections: make (asks before including unselected pieces inside), move together, shrink with reflow & restore on
+//     widen (auto pieces below shift; hand-placed blockers stop), collapse, rename, ungroup, drag pieces in/out,
+//     empty sections stay as a dotted outline until a separate click outside ("Empty section removed. Undo").
+//   - Spacing presets (tight/normal/roomy, live hover preview), Tidy up (live preview + Apply/Cancel + one-step Undo),
+//     persistent Fine grid toggle (synced with Alt), Sticky bars, Fill remaining height, Undo/Redo (⌘Z / ⇧⌘Z).
 // The kit's grid owns positions; this layer only sends it the arranging layout ('amphion:layout').
 
-import { findFit, minimumSize, move, resize, swap, validate, type Layout, type Point, type Result } from '../shared/layout/index.js';
+import {
+  addPieceToSection,
+  alignPieces,
+  autoPlace,
+  canBeSticky,
+  canFillHeight,
+  distributePieces,
+  equalWidths,
+  findFit,
+  inspectSectionCandidates,
+  makeSection,
+  minimumSize,
+  move,
+  moveGroup,
+  moveSection,
+  removeEmptySection,
+  removePieceFromSection,
+  renameSection,
+  resize,
+  resizeSection,
+  setSpacing,
+  swap,
+  syncSectionBounds,
+  tidyPreview,
+  toggleFillHeight,
+  toggleSectionCollapse,
+  toggleSticky,
+  ungroupSection,
+  validate,
+  type AlignEdge,
+  type Layout,
+  type Point,
+  type Result,
+  type Section,
+  type SpacingPreset,
+} from '../shared/layout/index.js';
 
 const ID = /^[a-z][a-z0-9_]{0,47}$/;
 interface Rect { x: number; y: number; w: number; h: number }
@@ -23,29 +60,62 @@ export function builderControls(send: (message: unknown) => void) {
   let undo: Layout[] = [];
   let redo: Layout[] = [];
   let layer: HTMLDivElement | undefined;
-  let selected: string | undefined;
+  let selectedIds: string[] = [];
+  let selectedSectionId: string | undefined;
+  let finePinned = false;
   let offerTimer = 0;
   let orderTimer = 0;
   let settleTimer = 0;
+  let emptyNoticeTimer = 0;
+  let emptyRemovedNotice = false;
 
-  // Draw-area state:
-  //   drawMode  = explicit "Draw new position" / keyboard D mode (draws over any dots, including own footprint)
-  //   corner    = corner 1 set in click-two-corners (for either a selected piece or area-first)
-  //   kbdCursor = active keyboard corner cursor
-  //   pinnedArea = area-first selection waiting for a piece to be clicked or dragged into it
+  // Draw-area & preview state
   let drawMode = false;
   let corner: Point | null = null;
   let kbdCursor: Point | null = null;
   let pinnedArea: Rect | null = null;
+  let tidyCandidate: Layout | null = null;
+  let pendingSection: { ids: string[]; extra: { id: string; title: string }[] } | null = null;
 
+  const selected = () => (selectedIds.length === 1 ? selectedIds[0] : undefined);
   const grid = () => document.querySelector<HTMLElement>('.k-grid-squares');
   const unit = () => Number(grid()?.dataset.unit) || 0;
   const gap = () => Number(grid()?.dataset.gap) || 16;
   const area = (id: string) => grid()?.querySelector<HTMLElement>(`[data-area="${id}"]`) ?? null;
   const titleOf = (id: string) => area(id)?.querySelector('.k-title')?.textContent?.trim() || id.replaceAll('_', ' ').replace(/^./, (c) => c.toUpperCase());
   const cells = (n: number) => { const q = Math.round(n) / 4; return Number.isInteger(q) ? String(q) : q.toFixed(2).replace(/0$/, ''); };
-  const publish = () => window.dispatchEvent(new CustomEvent('amphion:layout', { detail: L ? structuredClone(L) : null }));
+  const publish = (overrideLayout: Layout | null | undefined = L) =>
+    window.dispatchEvent(new CustomEvent('amphion:layout', { detail: overrideLayout ? structuredClone(overrideLayout) : null }));
   const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const fineActive = (altKey = false) => finePinned || altKey;
+
+  function syncFineAttr(altKey = false) {
+    grid()?.toggleAttribute('data-fine', fineActive(altKey));
+  }
+
+  function pushState(extra?: { status?: string; layout?: Layout }) {
+    if (!L) return;
+    const single = selected();
+    const sec = selectedSectionId ? L.sections?.find((s) => s.id === selectedSectionId) : undefined;
+    report('arrange_state', {
+      selected: selectedIds,
+      sectionId: sec?.id,
+      sectionCollapsed: sec?.collapsed ?? false,
+      fine: finePinned,
+      spacing: L.spacing ?? 'normal',
+      tidyActive: !!tidyCandidate,
+      sticky: single ? (L.sticky ?? []).includes(single) : false,
+      canSticky: single ? canBeSticky(L, single) : false,
+      fillHeight: single ? L.fillHeight === single : false,
+      canFillHeight: single ? canFillHeight(L, single) : false,
+      canUndo: undo.length > 0,
+      canRedo: redo.length > 0,
+      promptSection: pendingSection,
+      emptyRemoved: emptyRemovedNotice,
+      ...(extra?.status !== undefined ? { status: extra.status } : {}),
+      ...(extra?.layout !== undefined ? { layout: extra.layout } : {}),
+    });
+  }
 
   function sizeDeficit(id: string, w: number, h: number): string {
     const min = minimumSize(L?.pieces?.[id]);
@@ -98,13 +168,19 @@ export function builderControls(send: (message: unknown) => void) {
     r: Result,
     what: string,
     onFail?: (r: Extract<Result, { ok: false }>) => void,
-    opts?: { pulse?: string[]; skipOrderOffer?: boolean },
+    opts?: { pulse?: string[]; skipOrderOffer?: boolean; keepEmptyNotice?: boolean },
   ) {
     if (!r.ok) { onFail?.(r); return false; }
     undo.push(structuredClone(L!)); if (undo.length > 50) undo.shift();
     redo = [];
-    L = r.layout; publish(); report('arranged', L); say(what);
+    tidyCandidate = null;
+    pendingSection = null;
+    if (!opts?.keepEmptyNotice) { clearTimeout(emptyNoticeTimer); emptyRemovedNotice = false; }
+    L = r.layout; publish(L);
     hideSwap();
+    renderSections();
+    renderTags();
+    pushState({ status: what, layout: L });
     requestAnimationFrame(() => requestAnimationFrame(place));
     clearTimeout(settleTimer);
     settleTimer = window.setTimeout(place, 290);
@@ -113,12 +189,13 @@ export function builderControls(send: (message: unknown) => void) {
     return true;
   }
 
-  // ---------- the layer: piece handles, landing outlines, pinned target area, corner anchor, actions
+  // ---------- the layer: piece handles, section frames (incl. empty dotted outlines), landing outlines, actions
   function build() {
     const g = grid(); if (!g || !L) return;
     layer?.remove();
     layer = document.createElement('div'); layer.className = 'k-arrange'; layer.setAttribute('aria-label', 'Arranging');
     layer.innerHTML =
+      `<div class="k-arrange-secs"></div>` +
       `<div class="k-arrange-target" hidden><span></span></div>` +
       `<div class="k-arrange-land" hidden><span></span></div>` +
       `<div class="k-arrange-peer" hidden><span></span></div>` +
@@ -130,36 +207,152 @@ export function builderControls(send: (message: unknown) => void) {
       if (!L.placed[id] || !ID.test(id)) continue;
       const h = document.createElement('div');
       h.className = 'k-arrange-box'; h.dataset.id = id; h.tabIndex = 0; h.setAttribute('role', 'button');
-      h.setAttribute('aria-label', `${titleOf(id)}. Drag or use the arrow keys to move; Shift with arrows to resize; D to draw a new position; Alt for small steps.`);
-      h.innerHTML = `<span class="k-arrange-name">${escapeHtml(titleOf(id))}</span><i data-edge="e"></i><i data-edge="s"></i><i data-edge="se"></i>`;
+      h.setAttribute('aria-label', `${titleOf(id)}. Drag or use the arrow keys to move; Shift with arrows to resize; Shift+click to multi-select; D to draw a new position; Alt for small steps.`);
+      h.innerHTML = `<span class="k-arrange-name">${escapeHtml(titleOf(id))}</span><span class="k-arrange-tags"></span><i data-edge="e"></i><i data-edge="s"></i><i data-edge="se"></i>`;
       h.addEventListener('pointerdown', (e) => start(e, id, (e.target as HTMLElement).dataset.edge));
       h.addEventListener('pointerenter', () => onHoverPiece(id));
       h.addEventListener('pointerleave', () => onHoverPiece(null));
       h.addEventListener('keydown', (e) => key(e, id));
-      h.addEventListener('focus', () => { if (!pinnedArea) select(id); });
+      h.addEventListener('focus', () => { if (!pinnedArea && !selectedIds.includes(id)) selectOnly(id); });
       layer.append(h);
     }
     const drawBtn = layer.querySelector<HTMLButtonElement>('.k-arrange-draw')!;
     drawBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
     drawBtn.addEventListener('click', (e) => {
       e.stopPropagation();
-      if (!selected) return;
+      const id = selected(); if (!id) return;
       if (drawMode || corner) cancelDraw('Cancelled drawing.');
-      else enterDrawMode(selected, false);
+      else enterDrawMode(id, false);
     });
     const orderBtn = layer.querySelector<HTMLButtonElement>('.k-arrange-order')!;
     orderBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
-    layer.addEventListener('pointerdown', (e) => { if (e.target === layer || drawMode) draw(e); });
+    layer.addEventListener('pointerdown', (e) => {
+      if (e.target === layer || drawMode) {
+        if (dismissEmptySectionsOutside(e.clientX, e.clientY)) return;
+        draw(e);
+      }
+    });
     layer.addEventListener('pointermove', onHoverCorner);
-    g.append(layer); place();
+    g.append(layer);
+    renderSections();
+    renderTags();
+    place();
+    pushState();
+  }
+
+  function renderTags() {
+    if (!layer || !L) return;
+    const stickySet = new Set(L.sticky ?? []);
+    for (const h of layer.querySelectorAll<HTMLElement>('.k-arrange-box')) {
+      const id = h.dataset.id!;
+      const tags = h.querySelector<HTMLElement>('.k-arrange-tags'); if (!tags) continue;
+      const list: string[] = [];
+      if (stickySet.has(id)) list.push('Sticky');
+      if (L.fillHeight === id) list.push('Fill height');
+      tags.innerHTML = list.map((t) => `<span class="k-arrange-tag">${t}</span>`).join('');
+    }
+  }
+
+  function renderSections() {
+    const host = layer?.querySelector<HTMLElement>('.k-arrange-secs');
+    if (!host || !L) return;
+    host.replaceChildren();
+    const u = unit(), gp = gap();
+    for (const sec of L.sections ?? []) {
+      const empty = sec.pieceIds.length === 0;
+      const el = document.createElement('div');
+      el.className = `k-arrange-sec${empty ? ' empty' : ''}${selectedSectionId === sec.id ? ' on' : ''}`;
+      el.dataset.sec = sec.id;
+      const liveFrame = !empty ? grid()?.querySelector<HTMLElement>(`.k-sec-frame[data-section="${sec.id}"]`) : null;
+      const left = liveFrame ? parseFloat(liveFrame.style.left) : sec.x * u - 8;
+      const top = liveFrame ? parseFloat(liveFrame.style.top) : sec.y * u - 28;
+      const w = liveFrame ? parseFloat(liveFrame.style.width) : sec.w * u - gp + 16;
+      const h = sec.collapsed ? 32 : liveFrame ? parseFloat(liveFrame.style.height) : sec.h * u - gp + 36;
+      Object.assign(el.style, { left: `${left}px`, top: `${top}px`, width: `${w}px`, height: `${h}px` });
+      el.innerHTML =
+        `<div class="k-arrange-sec-bar">` +
+        `<span class="k-arrange-sec-title" title="Double-click to rename">${escapeHtml(sec.title || 'Section')}</span>` +
+        (empty
+          ? `<span class="k-arrange-sec-hint">Empty · drop a piece here, or click outside to remove</span>`
+          : sec.collapsed
+            ? `<span class="k-arrange-sec-hint">${sec.pieceIds.length} ${sec.pieceIds.length === 1 ? 'piece' : 'pieces'}</span>`
+            : '') +
+        `</div>` +
+        (empty ? '' : `<i data-sec-edge="e" title="Drag to resize section"></i>`);
+      const bar = el.querySelector<HTMLElement>('.k-arrange-sec-bar')!;
+      bar.addEventListener('pointerdown', (e) => {
+        if ((e.target as HTMLElement).tagName === 'INPUT') return;
+        startSectionDrag(e, sec.id);
+      });
+      const titleEl = el.querySelector<HTMLElement>('.k-arrange-sec-title')!;
+      titleEl.addEventListener('dblclick', (e) => {
+        e.stopPropagation();
+        startRenameSection(sec.id, titleEl);
+      });
+      const edge = el.querySelector<HTMLElement>('i[data-sec-edge="e"]');
+      edge?.addEventListener('pointerdown', (e) => startSectionResize(e, sec.id));
+      host.append(el);
+    }
+  }
+
+  function startRenameSection(secId: string, titleEl: HTMLElement) {
+    if (!L) return;
+    const sec = L.sections?.find((s) => s.id === secId); if (!sec) return;
+    const inp = document.createElement('input');
+    inp.value = sec.title ?? '';
+    inp.maxLength = 60;
+    inp.style.cssText = 'font:inherit;color:var(--ink);background:var(--page);border:1px solid var(--accent);border-radius:4px;padding:0 4px;height:18px;width:140px;outline:none;';
+    titleEl.replaceWith(inp);
+    inp.focus(); inp.select();
+    const commit = () => {
+      apply(renameSection(L!, secId, inp.value), `Renamed section to ${inp.value.trim() || 'Section'}.`, undefined, { skipOrderOffer: true });
+    };
+    inp.addEventListener('blur', commit, { once: true });
+    inp.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Enter') inp.blur();
+      if (ev.key === 'Escape') { inp.removeEventListener('blur', commit); renderSections(); }
+    });
+  }
+
+  // Empty-section rule (user L5021 + Astra review 24):
+  // Dragging/dropping NEVER removes an empty section. It disappears only on a separate click OUTSIDE it
+  // after the drag ends, showing "Empty section removed. Undo".
+  function dismissEmptySectionsOutside(cx: number, cy: number): boolean {
+    if (!L?.sections?.length) return false;
+    const empties = L.sections.filter((s) => s.pieceIds.length === 0);
+    if (!empties.length) return false;
+    const g = grid()!.getBoundingClientRect(), u = unit(), gp = gap();
+    const toRemove = empties.filter((s) => {
+      const lx = g.left + s.x * u - 8, ly = g.top + s.y * u - 28;
+      const lw = s.w * u - gp + 16, lh = s.h * u - gp + 36;
+      return !(cx >= lx && cx <= lx + lw && cy >= ly && cy <= ly + lh);
+    });
+    if (!toRemove.length) return false;
+    let cur = L;
+    for (const s of toRemove) {
+      const r = removeEmptySection(cur, s.id);
+      if (r.ok) cur = r.layout;
+    }
+    if (cur === L) return false;
+    emptyRemovedNotice = true;
+    clearTimeout(emptyNoticeTimer);
+    emptyNoticeTimer = window.setTimeout(() => { emptyRemovedNotice = false; pushState(); }, 7000);
+    apply({ ok: true, layout: cur }, 'Empty section removed. Undo restores it.', undefined, { skipOrderOffer: true, keepEmptyNotice: true });
+    return true;
   }
 
   function place() {
-    if (!layer) return;
+    if (!layer || !L) return;
+    const hidden = new Set<string>();
+    for (const s of L.sections ?? []) if (s.collapsed) s.pieceIds.forEach((id) => hidden.add(id));
     for (const h of layer.querySelectorAll<HTMLElement>('.k-arrange-box')) {
-      const a = area(h.dataset.id!); if (!a) continue;
+      const id = h.dataset.id!;
+      const a = area(id);
+      h.hidden = hidden.has(id);
+      if (!a || h.hidden) continue;
       Object.assign(h.style, { left: a.style.left, top: a.style.top, width: a.style.width, height: a.style.height || `${a.offsetHeight}px` });
     }
+    renderSections();
     placeDrawBtn();
     renderPinnedArea();
   }
@@ -167,8 +360,9 @@ export function builderControls(send: (message: unknown) => void) {
   function placeDrawBtn() {
     const btn = layer?.querySelector<HTMLButtonElement>('.k-arrange-draw');
     if (!btn) return;
-    const a = selected ? area(selected) : null;
-    if (!a || !selected || pinnedArea) { btn.hidden = true; return; }
+    const id = selected();
+    const a = id ? area(id) : null;
+    if (!a || !id || pinnedArea || a.hidden) { btn.hidden = true; return; }
     const left = parseFloat(a.style.left) || 0;
     const top = parseFloat(a.style.top) || 0;
     const width = parseFloat(a.style.width) || a.offsetWidth;
@@ -179,27 +373,61 @@ export function builderControls(send: (message: unknown) => void) {
     Object.assign(btn.style, { left: `${left + width - 10}px`, top: `${top - 10}px` });
   }
 
-  function setAreaLift(id: string | undefined) {
+  function syncSelectionVisuals(status?: string) {
     grid()?.querySelectorAll<HTMLElement>('[data-area][data-selected]').forEach((el) => el.removeAttribute('data-selected'));
-    if (id) area(id)?.setAttribute('data-selected', '');
+    const multi = selectedIds.length > 1;
+    const set = new Set(selectedIds);
+    layer?.querySelectorAll<HTMLElement>('.k-arrange-box').forEach((b) => {
+      const on = set.has(b.dataset.id!);
+      b.classList.toggle('on', on && !multi);
+      b.classList.toggle('multi', on && multi);
+    });
+    if (selectedIds.length === 1) area(selectedIds[0])?.setAttribute('data-selected', '');
+    layer?.querySelectorAll<HTMLElement>('.k-arrange-sec').forEach((s) => s.classList.toggle('on', s.dataset.sec === selectedSectionId));
+    placeDrawBtn();
+    pushState(status !== undefined ? { status } : undefined);
   }
 
-  function select(id: string) {
-    if (selected !== id) {
+  function selectOnly(id: string) {
+    selectedSectionId = undefined;
+    pendingSection = null;
+    let status: string | undefined;
+    if (selectedIds.length !== 1 || selectedIds[0] !== id) {
       clearDrawState();
-      say(`${titleOf(id)} selected · drag on empty dots or press D to draw its new place`);
+      status = `${titleOf(id)} selected · drag on empty dots or press D to draw its new place`;
     }
-    selected = id;
-    layer?.querySelectorAll('.k-arrange-box').forEach((b) => b.classList.toggle('on', (b as HTMLElement).dataset.id === id));
-    setAreaLift(id);
-    placeDrawBtn();
+    selectedIds = [id];
+    syncSelectionVisuals(status);
+  }
+
+  function toggleMultiSelect(id: string) {
+    selectedSectionId = undefined;
+    pendingSection = null;
+    clearDrawState();
+    clearPinnedArea();
+    if (selectedIds.includes(id)) selectedIds = selectedIds.filter((x) => x !== id);
+    else selectedIds = [...selectedIds, id];
+    const status = selectedIds.length > 1
+      ? `${selectedIds.length} pieces selected · drag together, align, or Make section`
+      : selectedIds.length === 1
+        ? `${titleOf(selectedIds[0])} selected · drag on empty dots or press D to draw its new place`
+        : 'Selection cleared.';
+    syncSelectionVisuals(status);
+  }
+
+  function selectSection(secId: string) {
+    clearDrawState(); clearPinnedArea();
+    selectedIds = [];
+    selectedSectionId = secId;
+    const sec = L?.sections?.find((s) => s.id === secId);
+    syncSelectionVisuals(`${sec?.title || 'Section'} selected · drag header to move, right edge to resize`);
   }
 
   function deselect() {
-    selected = undefined;
-    layer?.querySelectorAll('.k-arrange-box.on').forEach((b) => b.classList.remove('on'));
-    setAreaLift(undefined);
-    placeDrawBtn();
+    selectedIds = [];
+    selectedSectionId = undefined;
+    pendingSection = null;
+    syncSelectionVisuals();
   }
 
   // status goes to the builder's frame header (outside the app), never as text over the app's own content
@@ -251,15 +479,17 @@ export function builderControls(send: (message: unknown) => void) {
   function clearDrawState() {
     drawMode = false; corner = null; kbdCursor = null;
     layer?.removeAttribute('data-drawing');
-    grid()?.removeAttribute('data-fine');
+    syncFineAttr(false);
     unland(); showAnchor(null); placeDrawBtn();
   }
 
   function cancelDraw(msg?: string) {
-    const id = selected;
+    const id = selected();
     clearDrawState();
     clearPinnedArea();
+    if (tidyCandidate) { tidyCandidate = null; publish(L); requestAnimationFrame(() => requestAnimationFrame(place)); }
     if (msg) say(msg);
+    pushState();
     if (id) requestAnimationFrame(() => layer?.querySelector<HTMLElement>(`.k-arrange-box[data-id="${id}"]`)?.focus());
   }
 
@@ -290,7 +520,7 @@ export function builderControls(send: (message: unknown) => void) {
   function offerSwap(id: string, other: string, x: number, y: number) {
     if (!L) return;
     const sw = swap(L, id, other);
-    if (!sw.ok) return; // only offer Swap when both pieces actually fit their exchanged areas
+    if (!sw.ok) return;
     const b = layer?.querySelector<HTMLButtonElement>('.k-arrange-swap'); if (!b) return;
     const u = unit();
     b.hidden = false; b.textContent = `Swap with ${titleOf(other)}`;
@@ -301,10 +531,8 @@ export function builderControls(send: (message: unknown) => void) {
       showLandBox('.k-arrange-peer', o.x, o.y, o.w, o.h, true, `${titleOf(other)} → ${cells(o.w)} × ${cells(o.h)}`);
     };
     const clearPreview = () => unland();
-    b.onpointerenter = showPreview;
-    b.onfocus = showPreview;
-    b.onpointerleave = clearPreview;
-    b.onblur = clearPreview;
+    b.onpointerenter = showPreview; b.onfocus = showPreview;
+    b.onpointerleave = clearPreview; b.onblur = clearPreview;
     b.onclick = () => {
       clearPreview(); hideSwap();
       apply(sw, `Swapped ${titleOf(id)} and ${titleOf(other)}.`, undefined, { pulse: [id, other] });
@@ -317,7 +545,7 @@ export function builderControls(send: (message: unknown) => void) {
     next.placed[id] = { id, x: rect.x, y: rect.y, w: rect.w, h: rect.h, pinned: true };
     const issues = validate(next).filter((i) => i.ids.includes(id));
     const blockers = issues.filter((i) => i.reason === 'overlap').flatMap((i) => i.ids).filter((x2) => x2 !== id);
-    if (!issues.length) return { result: { ok: true, layout: next }, badge: `${cells(rect.w)} × ${cells(rect.h)}` };
+    if (!issues.length) return { result: { ok: true, layout: syncSectionBounds(next) }, badge: `${cells(rect.w)} × ${cells(rect.h)}` };
     const first = issues[0];
     if (first.reason === 'too_small') {
       const def = sizeDeficit(id, rect.w, rect.h);
@@ -349,8 +577,6 @@ export function builderControls(send: (message: unknown) => void) {
     return cx >= lx && cx <= lx + lw && cy >= ly && cy <= ly + lh;
   }
 
-  // Convert a dragged box's translate(dx, dy) into explicit left/top before clearing transform so the
-  // subsequent CSS transition glides straight from the release point with zero jump back to origin.
   function releaseDragSmooth(box: HTMLElement, startX: number, startY: number, dxPx: number, dyPx: number) {
     const u = unit();
     box.style.transition = 'none';
@@ -362,29 +588,159 @@ export function builderControls(send: (message: unknown) => void) {
     box.classList.remove('dragging');
   }
 
-  // ---------- pointer: click to squeeze into pinnedArea, drag to move, edges/corner to resize
+  /** Updates section membership when a piece is dragged into or out of a section. Never deletes an empty section on drop. */
+  function syncPieceSectionMembership(next: Layout, id: string): { layout: Layout; note?: string } {
+    const secs = next.sections ?? [];
+    if (!secs.length) return { layout: next };
+    const p = next.placed[id]; if (!p) return { layout: next };
+    const cx = p.x + p.w / 2, cy = p.y + p.h / 2;
+    const current = secs.find((s) => s.pieceIds.includes(id));
+    const landedIn = secs.find((s) => cx >= s.x && cx <= s.x + s.w && cy >= s.y && cy <= s.y + s.h);
+
+    if (current && (!landedIn || landedIn.id !== current.id)) {
+      const rem = removePieceFromSection(next, current.id, id);
+      if (rem.ok) {
+        next = rem.layout;
+        if (landedIn) {
+          const added = addPieceToSection(next, landedIn.id, id);
+          if (added.ok) return { layout: added.layout, note: `Moved ${titleOf(id)} into ${landedIn.title || 'section'}.` };
+        }
+        return {
+          layout: next,
+          note: rem.becameEmpty
+            ? `${current.title || 'Section'} is empty · drop a piece back in, or click outside to remove it.`
+            : `Removed ${titleOf(id)} from ${current.title || 'section'}.`,
+        };
+      }
+    } else if (!current && landedIn) {
+      const added = addPieceToSection(next, landedIn.id, id);
+      if (added.ok) return { layout: added.layout, note: `Added ${titleOf(id)} to ${landedIn.title || 'section'}.` };
+    }
+    return { layout: syncSectionBounds(next) };
+  }
+
+  // ---------- section drag-move & right-edge resize ----------
+
+  function startSectionDrag(e: PointerEvent, secId: string) {
+    if (!L || e.button !== 0) return;
+    e.preventDefault(); e.stopPropagation();
+    selectSection(secId);
+    const sec = L.sections?.find((s) => s.id === secId); if (!sec) return;
+    const bar = e.currentTarget as HTMLElement;
+    bar.setPointerCapture(e.pointerId);
+    const u = unit(), sx = e.clientX, sy = e.clientY;
+    let target: Result | undefined, at = { x: sec.x, y: sec.y };
+    const onMove = (ev: PointerEvent) => {
+      syncFineAttr(ev.altKey);
+      const fine = fineActive(ev.altKey), s = fine ? 1 : 4;
+      const nx = Math.max(0, Math.min(48 - sec.w, Math.round((sec.x + (ev.clientX - sx) / u) / s) * s));
+      const ny = Math.max(0, Math.round((sec.y + (ev.clientY - sy) / u) / s) * s);
+      at = { x: nx, y: ny };
+      target = moveSection(L!, secId, at, { fine });
+      const blockers = !target.ok ? target.blockers ?? [] : [];
+      land(nx, ny, sec.w, sec.h, target.ok, target.ok ? `${sec.title || 'Section'} · ${cells(sec.w)} × ${cells(sec.h)}` : blockers.length ? `${titleOf(blockers[0])} is in the way` : target.message);
+    };
+    const cleanup = () => {
+      bar.removeEventListener('pointermove', onMove); bar.removeEventListener('pointerup', onUp); bar.removeEventListener('pointercancel', onCancel);
+      unland(); syncFineAttr(false);
+    };
+    const onUp = () => {
+      cleanup();
+      if (!target || (at.x === sec.x && at.y === sec.y)) return;
+      apply(target, `Moved ${sec.title || 'section'}.`, (r) => say(r.blockers?.length ? `${titleOf(r.blockers[0])} is in the way.` : r.message), { pulse: sec.pieceIds });
+    };
+    const onCancel = () => cleanup();
+    bar.addEventListener('pointermove', onMove); bar.addEventListener('pointerup', onUp); bar.addEventListener('pointercancel', onCancel);
+  }
+
+  function startSectionResize(e: PointerEvent, secId: string) {
+    if (!L || e.button !== 0) return;
+    e.preventDefault(); e.stopPropagation();
+    selectSection(secId);
+    const sec = L.sections?.find((s) => s.id === secId); if (!sec) return;
+    const handle = e.currentTarget as HTMLElement;
+    handle.setPointerCapture(e.pointerId);
+    const u = unit(), sx = e.clientX;
+    let target: Result | undefined, targetW = sec.w;
+    const onMove = (ev: PointerEvent) => {
+      syncFineAttr(ev.altKey);
+      const fine = fineActive(ev.altKey), s = fine ? 1 : 4;
+      targetW = Math.max(4, Math.min(48 - sec.x, Math.round((sec.w + (ev.clientX - sx) / u) / s) * s));
+      target = resizeSection(L!, secId, targetW, { fine });
+      if (target.ok) {
+        const previewSec = target.layout.sections?.find((x) => x.id === secId) ?? sec;
+        publish(target.layout); // live preview of reflow + auto-placed pieces shifting below (Astra 21)
+        land(previewSec.x, previewSec.y, previewSec.w, previewSec.h, true, `${cells(previewSec.w)} × ${cells(previewSec.h)}`);
+      } else {
+        publish(L);
+        const blocker = target.blockers?.[0];
+        const msg = target.reason === 'too_small' && blocker ? `${titleOf(blocker)} needs more room` : blocker ? `${titleOf(blocker)} is in the way` : target.message;
+        land(sec.x, sec.y, targetW, sec.h, false, msg);
+      }
+    };
+    const cleanup = () => {
+      handle.removeEventListener('pointermove', onMove); handle.removeEventListener('pointerup', onUp); handle.removeEventListener('pointercancel', onCancel);
+      unland(); syncFineAttr(false);
+    };
+    const onUp = () => {
+      cleanup();
+      if (!target || targetW === sec.w) { publish(L); requestAnimationFrame(() => requestAnimationFrame(place)); return; }
+      if (!target.ok) {
+        publish(L);
+        const blocker = target.blockers?.[0];
+        say(blocker ? (target.reason === 'too_small' ? `${titleOf(blocker)} needs at least ${Math.ceil(minimumSize(L!.pieces?.[blocker]).w / 4)} columns.` : `${titleOf(blocker)} blocks resizing.`) : target.message);
+        requestAnimationFrame(() => requestAnimationFrame(place));
+        return;
+      }
+      apply(target, `${sec.title || 'Section'} is now ${cells(targetW)} columns wide.`, undefined, { pulse: sec.pieceIds });
+    };
+    const onCancel = () => { cleanup(); publish(L); requestAnimationFrame(() => requestAnimationFrame(place)); };
+    handle.addEventListener('pointermove', onMove); handle.addEventListener('pointerup', onUp); handle.addEventListener('pointercancel', onCancel);
+  }
+
+  // ---------- pointer: click/multi-select, drag piece or group, edges/corner resize ----------
   function start(e: PointerEvent, id: string, edge?: string) {
     if (!L || e.button !== 0 || drawMode) return;
     e.preventDefault();
+    if (dismissEmptySectionsOutside(e.clientX, e.clientY)) return;
+    if (e.shiftKey && !edge) { toggleMultiSelect(id); return; }
+
     const hadPinned = !!pinnedArea;
-    if (!hadPinned) select(id);
+    const isGroupDrag = !edge && !hadPinned && selectedIds.length > 1 && selectedIds.includes(id);
+    if (!hadPinned && !isGroupDrag) selectOnly(id);
+
     const box = e.currentTarget as HTMLElement; box.setPointerCapture(e.pointerId); box.classList.add('dragging');
     const drawBtn = layer?.querySelector<HTMLElement>('.k-arrange-draw'); if (drawBtn) drawBtn.hidden = true;
     const p = { ...L.placed[id] }, u = unit(), sx = e.clientX, sy = e.clientY;
     let target: Result | undefined, at = { x: p.x, y: p.y, w: p.w, h: p.h }, dxPx = 0, dyPx = 0, movedPx = 0, overPinned = false;
     let fitAt: Point | null = null, pause = 0;
     const clearFit = () => { clearTimeout(pause); if (fitAt) { fitAt = null; layer?.querySelector('.k-arrange-land')?.classList.remove('fit'); } };
-    const step = (ev: PointerEvent) => (ev.altKey ? 1 : 4);
+    const step = (ev: PointerEvent) => (fineActive(ev.altKey) ? 1 : 4);
     const snap = (v: number, s: number) => Math.round(v / s) * s;
 
     const onMove = (ev: PointerEvent) => {
       dxPx = ev.clientX - sx; dyPx = ev.clientY - sy;
       movedPx = Math.max(movedPx, Math.hypot(dxPx, dyPx));
-      grid()?.toggleAttribute('data-fine', ev.altKey);
+      syncFineAttr(ev.altKey);
       const s = step(ev), dx = dxPx / u, dy = dyPx / u;
       clearFit();
 
-      // Dragging a piece onto a pinned target area snaps directly into that drawn area
+      if (isGroupDrag) {
+        const ddx = snap(dx, s), ddy = snap(dy, s);
+        target = moveGroup(L!, selectedIds, { x: ddx, y: ddy }, { fine: s === 1 });
+        for (const gid of selectedIds) {
+          const gb = layer?.querySelector<HTMLElement>(`.k-arrange-box[data-id="${gid}"]`);
+          if (gb) gb.style.transform = `translate(${dxPx}px, ${dyPx}px)`;
+        }
+        const members = selectedIds.map((gid) => L!.placed[gid]).filter(Boolean);
+        const gx = Math.min(...members.map((m) => m.x)) + ddx, gy = Math.min(...members.map((m) => m.y)) + ddy;
+        const gw = Math.max(...members.map((m) => m.x + m.w)) - Math.min(...members.map((m) => m.x));
+        const gh = Math.max(...members.map((m) => m.y + m.h)) - Math.min(...members.map((m) => m.y));
+        const blockers = !target.ok ? target.blockers ?? [] : [];
+        land(gx, gy, gw, gh, target.ok, target.ok ? `${selectedIds.length} pieces` : blockers.length ? `${titleOf(blockers[0])} is in the way` : target.message);
+        return;
+      }
+
       if (!edge && pinnedArea && pointInsidePinned(ev.clientX, ev.clientY)) {
         overPinned = true;
         box.style.transform = `translate(${dxPx}px, ${dyPx}px)`;
@@ -424,9 +780,20 @@ export function builderControls(send: (message: unknown) => void) {
 
     const onUp = () => {
       box.removeEventListener('pointermove', onMove); box.removeEventListener('pointerup', onUp); box.removeEventListener('pointercancel', onCancel);
-      unland(); clearTimeout(pause); grid()?.removeAttribute('data-fine');
+      unland(); clearTimeout(pause); syncFineAttr(false);
 
-      // Area-first click OR drop into pinned target area
+      if (isGroupDrag) {
+        box.classList.remove('dragging');
+        for (const gid of selectedIds) {
+          const gb = layer?.querySelector<HTMLElement>(`.k-arrange-box[data-id="${gid}"]`);
+          if (gb) gb.style.transform = '';
+        }
+        if (movedPx < 6) { selectOnly(id); return; }
+        if (!target) return;
+        apply(target, `Moved ${selectedIds.length} pieces.`, (r) => say(r.blockers?.length ? `${titleOf(r.blockers[0])} is in the way.` : r.message), { pulse: selectedIds });
+        return;
+      }
+
       if (!edge && pinnedArea && (movedPx < 6 || overPinned)) {
         const areaRect = { ...pinnedArea };
         const check = checkPieceInRect(id, areaRect);
@@ -434,8 +801,9 @@ export function builderControls(send: (message: unknown) => void) {
         else { box.classList.remove('dragging'); box.style.transform = ''; }
         if (check.result.ok) {
           clearPinnedArea();
-          select(id);
-          apply(check.result, `${titleOf(id)} now fills the ${cells(areaRect.w)} × ${cells(areaRect.h)} area.`, undefined, { pulse: [id] });
+          selectOnly(id);
+          const synced = syncPieceSectionMembership(check.result.layout, id);
+          apply({ ok: true, layout: synced.layout }, synced.note ?? `${titleOf(id)} now fills the ${cells(areaRect.w)} × ${cells(areaRect.h)} area.`, undefined, { pulse: [id] });
         } else {
           renderPinnedArea({ ok: false, label: `${titleOf(id)}: ${check.badge}` });
           say(check.result.message);
@@ -449,7 +817,11 @@ export function builderControls(send: (message: unknown) => void) {
         const pt = fitAt; clearFit();
         releaseDragSmooth(box, p.x, p.y, dxPx, dyPx);
         clearPinnedArea();
-        apply(move(L!, id, pt, { fine: true }), `Fitted ${titleOf(id)} into the gap.`, undefined, { pulse: [id] });
+        const r = move(L!, id, pt, { fine: true });
+        if (r.ok) {
+          const synced = syncPieceSectionMembership(r.layout, id);
+          apply({ ok: true, layout: synced.layout }, synced.note ?? `Fitted ${titleOf(id)} into the gap.`, undefined, { pulse: [id] });
+        }
         return;
       }
 
@@ -463,21 +835,28 @@ export function builderControls(send: (message: unknown) => void) {
       if (!edge) releaseDragSmooth(box, p.x, p.y, dxPx, dyPx);
       else { box.classList.remove('dragging'); box.style.transform = ''; }
       clearPinnedArea();
-      apply(
-        target,
-        edge ? `${titleOf(id)} is now ${cells(at.w)} × ${cells(at.h)}.` : `Moved ${titleOf(id)}.`,
-        (r) => {
-          say(r.blockers?.length ? `${titleOf(r.blockers[0])} is in the way.` : r.reason === 'too_small' ? `${titleOf(id)} ${sizeDeficit(id, at.w, at.h).toLowerCase()}.` : r.message);
-          const other = r.swapOffer ?? (r.blockers?.length === 1 ? r.blockers[0] : undefined);
-          if (!edge && other) offerSwap(id, other, at.x, at.y);
-          place();
-        },
-        { pulse: [id] },
-      );
+      if (target.ok) {
+        const synced = edge ? { layout: syncSectionBounds(target.layout), note: undefined } : syncPieceSectionMembership(target.layout, id);
+        apply(
+          { ok: true, layout: synced.layout },
+          synced.note ?? (edge ? `${titleOf(id)} is now ${cells(at.w)} × ${cells(at.h)}.` : `Moved ${titleOf(id)}.`),
+          undefined,
+          { pulse: [id] },
+        );
+      } else {
+        say(target.blockers?.length ? `${titleOf(target.blockers[0])} is in the way.` : target.reason === 'too_small' ? `${titleOf(id)} ${sizeDeficit(id, at.w, at.h).toLowerCase()}.` : target.message);
+        const other = target.swapOffer ?? (target.blockers?.length === 1 ? target.blockers[0] : undefined);
+        if (!edge && other) offerSwap(id, other, at.x, at.y);
+        place();
+      }
     };
 
     const onCancel = () => {
       clearFit(); box.style.transform = ''; box.classList.remove('dragging'); unland();
+      for (const gid of selectedIds) {
+        const gb = layer?.querySelector<HTMLElement>(`.k-arrange-box[data-id="${gid}"]`);
+        if (gb) gb.style.transform = '';
+      }
       if (hadPinned) renderPinnedArea();
       placeDrawBtn();
       box.removeEventListener('pointermove', onMove); box.removeEventListener('pointerup', onUp);
@@ -485,7 +864,7 @@ export function builderControls(send: (message: unknown) => void) {
     box.addEventListener('pointermove', onMove); box.addEventListener('pointerup', onUp); box.addEventListener('pointercancel', onCancel);
   }
 
-  // ---------- draw a new place (works in BOTH orders: area-first → pick/drag piece, OR piece-first → draw area)
+  // ---------- draw a new place (area-first OR piece-first) ----------
   function pointAt(cx: number, cy: number, fine: boolean): Point {
     const g = grid()!.getBoundingClientRect(), u = unit(), s = fine ? 1 : 4;
     return {
@@ -499,7 +878,6 @@ export function builderControls(send: (message: unknown) => void) {
     return w >= 1 && h >= 1 ? { x, y, w, h } : undefined;
   }
 
-  // Validate an area drawn when NO piece is selected yet (checks only grid bounds & overlaps with existing pieces)
   function evaluateAreaOnly(a: Point, b: Point): { rect: Rect; ok: boolean; blocker?: string } | undefined {
     const rect = rectFromPoints(a, b);
     if (!rect) { unland(); return undefined; }
@@ -507,10 +885,7 @@ export function builderControls(send: (message: unknown) => void) {
       const p = L!.placed[id]; if (!p) return false;
       return rect.x < p.x + p.w && rect.x + rect.w > p.x && rect.y < p.y + p.h && rect.y + rect.h > p.y;
     });
-    if (hit) {
-      land(rect.x, rect.y, rect.w, rect.h, false, `${titleOf(hit)} is here`);
-      return { rect, ok: false, blocker: hit };
-    }
+    if (hit) { land(rect.x, rect.y, rect.w, rect.h, false, `${titleOf(hit)} is here`); return { rect, ok: false, blocker: hit }; }
     land(rect.x, rect.y, rect.w, rect.h, true, `${cells(rect.w)} × ${cells(rect.h)}`);
     return { rect, ok: true };
   }
@@ -527,39 +902,37 @@ export function builderControls(send: (message: unknown) => void) {
     const ev = evaluateRect(id, a, b);
     clearDrawState();
     if (!ev) return;
-    apply(
-      ev.result,
-      `${titleOf(id)} now fills the area you drew.`,
-      (fail) => {
-        say(fail.blockers?.length ? `${titleOf(fail.blockers[0])} is in the way.` : fail.message);
-        if (fail.blockers?.length === 1) offerSwap(id, fail.blockers[0], ev.rect.x, ev.rect.y);
-      },
-      { pulse: [id] },
-    );
+    if (ev.result.ok) {
+      const synced = syncPieceSectionMembership(ev.result.layout, id);
+      apply({ ok: true, layout: synced.layout }, synced.note ?? `${titleOf(id)} now fills the area you drew.`, undefined, { pulse: [id] });
+    } else {
+      say(ev.result.blockers?.length ? `${titleOf(ev.result.blockers[0])} is in the way.` : ev.result.message);
+      if (ev.result.blockers?.length === 1) offerSwap(id, ev.result.blockers[0], ev.rect.x, ev.rect.y);
+    }
   }
 
-  // Live preview between corner 1 and the pointer during click-two-corners
   function onHoverCorner(ev: PointerEvent) {
     if (!L || !corner || ev.buttons) return;
-    grid()?.toggleAttribute('data-fine', ev.altKey);
-    const b = pointAt(ev.clientX, ev.clientY, ev.altKey);
-    if (selected) evaluateRect(selected, corner, b);
+    syncFineAttr(ev.altKey);
+    const b = pointAt(ev.clientX, ev.clientY, fineActive(ev.altKey));
+    const id = selected();
+    if (id) evaluateRect(id, corner, b);
     else evaluateAreaOnly(corner, b);
   }
 
   function draw(e: PointerEvent) {
     if (!L || e.button !== 0) return;
-    e.preventDefault(); // prevent browser text selection on the landing size badge while dragging
-    const id = selected, layerEl = layer!, sx = e.clientX, sy = e.clientY;
+    e.preventDefault();
+    selectedSectionId = undefined;
+    const id = selected(), layerEl = layer!, sx = e.clientX, sy = e.clientY;
     kbdCursor = null;
-    if (!id) clearPinnedArea();
-    const a = corner ?? pointAt(sx, sy, e.altKey);
+    if (!id) { clearPinnedArea(); if (selectedIds.length > 1) deselect(); }
+    const a = corner ?? pointAt(sx, sy, fineActive(e.altKey));
     let b = a, dragged = false;
     layerEl.setPointerCapture(e.pointerId); layerEl.style.cursor = 'crosshair';
     const snapSecond = (ev: PointerEvent): Point => {
-      const s = ev.altKey ? 1 : 4;
-      let pt = pointAt(ev.clientX, ev.clientY, ev.altKey);
-      // Generous snapping: if the person clearly dragged (>= 12 px) but rounding collapsed one axis to zero, snap 1 step in the drag direction.
+      const fine = fineActive(ev.altKey), s = fine ? 1 : 4;
+      let pt = pointAt(ev.clientX, ev.clientY, fine);
       if (!corner && dragged) {
         const dx = ev.clientX - sx, dy = ev.clientY - sy;
         if (pt.x === a.x && Math.abs(dx) >= 12) pt = { ...pt, x: Math.max(0, Math.min(48, a.x + (dx > 0 ? s : -s))) };
@@ -569,7 +942,7 @@ export function builderControls(send: (message: unknown) => void) {
     };
     const onMove = (ev: PointerEvent) => {
       if (Math.hypot(ev.clientX - sx, ev.clientY - sy) >= 8) dragged = true;
-      grid()?.toggleAttribute('data-fine', ev.altKey);
+      syncFineAttr(ev.altKey);
       b = snapSecond(ev);
       if (id) evaluateRect(id, a, b);
       else evaluateAreaOnly(a, b);
@@ -579,7 +952,7 @@ export function builderControls(send: (message: unknown) => void) {
       layerEl.removeEventListener('pointerup', onUp);
       layerEl.removeEventListener('pointercancel', onCancel);
       layerEl.style.cursor = '';
-      grid()?.removeAttribute('data-fine');
+      syncFineAttr(false);
     };
     const onUp = (ev: PointerEvent) => {
       cleanup();
@@ -616,7 +989,147 @@ export function builderControls(send: (message: unknown) => void) {
     layerEl.addEventListener('pointercancel', onCancel);
   }
 
-  // ---------- keyboard: arrows move, Shift resizes, D draws new position, Alt = quarter steps
+  // ---------- header-strip actions (from client/builder/app.ts via arrange_action) ----------
+  function runAction(op: string, value: any) {
+    if (!L) return;
+    if (op === 'fine') {
+      finePinned = !finePinned;
+      syncFineAttr(false);
+      pushState({ status: finePinned ? 'Fine grid on · quarter-cell dots everywhere.' : 'Fine grid off · snapping to main dots.' });
+      return;
+    }
+    if (op === 'undo') { doUndo(); return; }
+    if (op === 'redo') { doRedo(); return; }
+    if (op === 'spacing_preview') {
+      const preset = value as SpacingPreset | null;
+      publish(preset ? setSpacing(L, preset) : L);
+      requestAnimationFrame(() => requestAnimationFrame(place));
+      return;
+    }
+    if (op === 'spacing') {
+      const preset = value as SpacingPreset;
+      apply({ ok: true, layout: setSpacing(L, preset) }, `Spacing set to ${preset}.`, undefined, { skipOrderOffer: true });
+      return;
+    }
+    if (op === 'tidy_preview') {
+      // Explicit opt-in preview: first try keeping pinned pieces; if nothing changed because all were pinned,
+      // preview a clean full repack (still NEVER applied unless the person clicks Apply, and one-step undoable).
+      let candidate = tidyPreview(L);
+      if (JSON.stringify(candidate.placed) === JSON.stringify(L.placed)) {
+        const unpinned = structuredClone(L);
+        for (const p of Object.values(unpinned.placed)) p.pinned = false;
+        candidate = autoPlace(L.order.map((id) => L!.pieces?.[id] ?? { id, kind: 'custom', size: 'medium' }), unpinned);
+        for (const p of Object.values(candidate.placed)) p.pinned = true;
+      }
+      tidyCandidate = candidate;
+      publish(tidyCandidate);
+      pushState({ status: 'Previewing Tidy up · Apply to keep, or Cancel.' });
+      requestAnimationFrame(() => requestAnimationFrame(place));
+      return;
+    }
+    if (op === 'tidy_apply') {
+      if (!tidyCandidate) return;
+      const next = tidyCandidate; tidyCandidate = null;
+      apply({ ok: true, layout: next }, 'Tidied up the layout. ⌘Z undoes.', undefined, { pulse: L.order });
+      return;
+    }
+    if (op === 'tidy_cancel') {
+      cancelDraw('Kept your layout.');
+      return;
+    }
+    if (op === 'align') {
+      const edge = value as AlignEdge;
+      const r = alignPieces(L, selectedIds, edge, { fine: finePinned });
+      apply(r, `Aligned ${selectedIds.length} pieces.`, (fail) => say(fail.blockers?.length ? `${titleOf(fail.blockers[0])} is in the way.` : fail.message), { pulse: selectedIds });
+      return;
+    }
+    if (op === 'equal_width') {
+      const r = equalWidths(L, selectedIds);
+      apply(r, 'Matched widths to the widest piece.', (fail) => say(fail.message), { pulse: selectedIds });
+      return;
+    }
+    if (op === 'distribute') {
+      const members = selectedIds.map((id) => L!.placed[id]).filter(Boolean);
+      const spanX = Math.max(...members.map((m) => m.x + m.w)) - Math.min(...members.map((m) => m.x));
+      const spanY = Math.max(...members.map((m) => m.y + m.h)) - Math.min(...members.map((m) => m.y));
+      const r = distributePieces(L, selectedIds, spanX >= spanY ? 'x' : 'y');
+      apply(r, 'Spaced pieces evenly.', (fail) => say(fail.message), { pulse: selectedIds });
+      return;
+    }
+    if (op === 'make_section') {
+      const ids = pendingSection && value?.includeExtra
+        ? [...pendingSection.ids, ...pendingSection.extra.map((x) => x.id)]
+        : selectedIds;
+      const cand = inspectSectionCandidates(L, ids);
+      if (!cand) { say('Select pieces first to make a section.'); return; }
+      if (cand.insideUnselected.length && !value?.includeExtra) {
+        pendingSection = { ids, extra: cand.insideUnselected.map((id) => ({ id, title: titleOf(id) })) };
+        const names = pendingSection.extra.map((x) => x.title).join(', ');
+        say(`Include ${names} in this section too?`);
+        pushState();
+        return;
+      }
+      const r = makeSection(L, ids);
+      if (apply(r, 'Made a section. Drag its title bar to move together, or double-click to rename.', (fail) => say(fail.message), { skipOrderOffer: true })) {
+        if (r.sectionId) selectSection(r.sectionId);
+      }
+      return;
+    }
+    if (op === 'cancel_section_prompt') {
+      pendingSection = null;
+      say('Cancelled making a section.');
+      pushState();
+      return;
+    }
+    if (op === 'section_collapse' && selectedSectionId) {
+      const sec = L.sections?.find((s) => s.id === selectedSectionId);
+      apply(toggleSectionCollapse(L, selectedSectionId), sec?.collapsed ? `Expanded ${sec.title || 'section'}.` : `Collapsed ${sec?.title || 'section'}.`, undefined, { skipOrderOffer: true });
+      return;
+    }
+    if (op === 'section_ungroup' && selectedSectionId) {
+      const sec = L.sections?.find((s) => s.id === selectedSectionId);
+      selectedSectionId = undefined;
+      apply(ungroupSection(L, sec?.id ?? ''), `Ungrouped ${sec?.title || 'section'}.`, undefined, { skipOrderOffer: true });
+      return;
+    }
+    if (op === 'sticky') {
+      const id = selected(); if (!id) return;
+      const was = (L.sticky ?? []).includes(id);
+      apply(toggleSticky(L, id), was ? `${titleOf(id)} will scroll normally.` : `${titleOf(id)} stays pinned at the top while scrolling.`, (fail) => say(fail.message), { skipOrderOffer: true });
+      return;
+    }
+    if (op === 'fill_height') {
+      const id = selected(); if (!id) return;
+      const was = L.fillHeight === id;
+      apply(toggleFillHeight(L, id), was ? `${titleOf(id)} uses its normal height.` : `${titleOf(id)} fills the remaining screen height.`, (fail) => say(fail.message), { skipOrderOffer: true });
+      return;
+    }
+  }
+
+  function doUndo() {
+    if (!L) return;
+    const prev = undo.pop(); if (!prev) { say('Nothing to undo.'); return; }
+    clearDrawState(); clearPinnedArea(); tidyCandidate = null; pendingSection = null;
+    clearTimeout(emptyNoticeTimer); emptyRemovedNotice = false;
+    redo.push(structuredClone(L));
+    L = prev; publish(L);
+    hideSwap(); renderSections(); renderTags(); syncReadingOrderOffer(); pushState({ status: 'Undone.', layout: L });
+    requestAnimationFrame(() => requestAnimationFrame(place));
+    clearTimeout(settleTimer); settleTimer = window.setTimeout(place, 290);
+  }
+
+  function doRedo() {
+    if (!L) return;
+    const next = redo.pop(); if (!next) { say('Nothing to redo.'); return; }
+    clearDrawState(); clearPinnedArea(); tidyCandidate = null; pendingSection = null;
+    undo.push(structuredClone(L));
+    L = next; publish(L);
+    hideSwap(); renderSections(); renderTags(); syncReadingOrderOffer(); pushState({ status: 'Redone.', layout: L });
+    requestAnimationFrame(() => requestAnimationFrame(place));
+    clearTimeout(settleTimer); settleTimer = window.setTimeout(place, 290);
+  }
+
+  // ---------- keyboard: arrows move, Shift resizes, D draws new position, Alt = quarter steps ----------
   function key(e: KeyboardEvent, id: string) {
     if (!L || drawMode) return;
     if (pinnedArea && (e.key === 'Enter' || e.key === ' ')) {
@@ -624,7 +1137,7 @@ export function builderControls(send: (message: unknown) => void) {
       const areaRect = { ...pinnedArea };
       const check = checkPieceInRect(id, areaRect);
       if (check.result.ok) {
-        clearPinnedArea(); select(id);
+        clearPinnedArea(); selectOnly(id);
         apply(check.result, `${titleOf(id)} now fills the ${cells(areaRect.w)} × ${cells(areaRect.h)} area.`, undefined, { pulse: [id] });
       } else {
         renderPinnedArea({ ok: false, label: `${titleOf(id)}: ${check.badge}` });
@@ -633,12 +1146,12 @@ export function builderControls(send: (message: unknown) => void) {
       return;
     }
     if (e.key.toLowerCase() === 'd' && !e.metaKey && !e.ctrlKey && !e.altKey) {
-      e.preventDefault(); select(id); enterDrawMode(id, true); return;
+      e.preventDefault(); selectOnly(id); enterDrawMode(id, true); return;
     }
     const d = ({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] } as Record<string, [number, number]>)[e.key];
     if (!d) return;
     e.preventDefault();
-    const s = e.altKey ? 1 : 4, p = L.placed[id];
+    const s = fineActive(e.altKey) ? 1 : 4, p = L.placed[id];
     const nw = Math.max(s, p.w + d[0] * s), nh = Math.max(s, p.h + d[1] * s);
     const r = e.shiftKey ? resize(L, id, { w: nw, h: nh }, { fine: s === 1 })
       : move(L, id, { x: Math.max(0, p.x + d[0] * s), y: Math.max(0, p.y + d[1] * s) }, { fine: s === 1 });
@@ -653,41 +1166,24 @@ export function builderControls(send: (message: unknown) => void) {
 
   function onKey(e: KeyboardEvent) {
     if (!L) return;
+    if ((e.target as HTMLElement)?.tagName === 'INPUT') return;
     const mod = e.metaKey || e.ctrlKey;
-    // Undo: ⌘Z / Ctrl+Z
-    if (mod && e.key.toLowerCase() === 'z' && !e.shiftKey) {
-      e.preventDefault(); const prev = undo.pop(); if (!prev) { say('Nothing to undo.'); return; }
-      clearDrawState(); clearPinnedArea();
-      redo.push(structuredClone(L));
-      L = prev; publish(); report('arranged', L); say('Undone.');
-      hideSwap(); syncReadingOrderOffer();
-      requestAnimationFrame(() => requestAnimationFrame(place));
-      clearTimeout(settleTimer); settleTimer = window.setTimeout(place, 290);
-      return;
-    }
-    // Redo: ⇧⌘Z / Ctrl+Shift+Z / Ctrl+Y
-    if ((mod && e.key.toLowerCase() === 'z' && e.shiftKey) || (e.ctrlKey && e.key.toLowerCase() === 'y')) {
-      e.preventDefault(); const next = redo.pop(); if (!next) { say('Nothing to redo.'); return; }
-      clearDrawState(); clearPinnedArea();
-      undo.push(structuredClone(L));
-      L = next; publish(); report('arranged', L); say('Redone.');
-      hideSwap(); syncReadingOrderOffer();
-      requestAnimationFrame(() => requestAnimationFrame(place));
-      clearTimeout(settleTimer); settleTimer = window.setTimeout(place, 290);
-      return;
-    }
-    if (e.key === 'Escape' && (drawMode || corner || pinnedArea)) {
+    if (mod && e.key.toLowerCase() === 'z' && !e.shiftKey) { e.preventDefault(); doUndo(); return; }
+    if ((mod && e.key.toLowerCase() === 'z' && e.shiftKey) || (e.ctrlKey && e.key.toLowerCase() === 'y')) { e.preventDefault(); doRedo(); return; }
+    if (e.key === 'Escape' && (drawMode || corner || pinnedArea || tidyCandidate || pendingSection)) {
       e.preventDefault(); e.stopPropagation();
-      cancelDraw(pinnedArea ? 'Cleared the selected area.' : 'Cancelled drawing.');
+      pendingSection = null;
+      cancelDraw(pinnedArea ? 'Cleared the selected area.' : tidyCandidate ? 'Kept your layout.' : 'Cancelled drawing.');
       return;
     }
-    if (!drawMode || !selected) return;
-    const id = selected, p = L.placed[id]; if (!p) return;
+    const id = selected();
+    if (!drawMode || !id) return;
+    const p = L.placed[id]; if (!p) return;
     const d = ({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] } as Record<string, [number, number]>)[e.key];
     if (d) {
       e.preventDefault();
-      const s = e.altKey ? 1 : 4;
-      grid()?.toggleAttribute('data-fine', e.altKey);
+      const s = fineActive(e.altKey) ? 1 : 4;
+      syncFineAttr(e.altKey);
       if (!kbdCursor) kbdCursor = corner ? { ...corner } : { x: p.x, y: p.y };
       kbdCursor = { x: Math.max(0, Math.min(48, kbdCursor.x + d[0] * s)), y: Math.max(0, kbdCursor.y + d[1] * s) };
       if (!corner) showAnchor(kbdCursor);
@@ -711,10 +1207,12 @@ export function builderControls(send: (message: unknown) => void) {
   }
 
   function end() {
-    clearTimeout(settleTimer); clearTimeout(offerTimer); clearTimeout(orderTimer);
+    clearTimeout(settleTimer); clearTimeout(offerTimer); clearTimeout(orderTimer); clearTimeout(emptyNoticeTimer);
+    finePinned = false; tidyCandidate = null; pendingSection = null; emptyRemovedNotice = false;
     clearDrawState(); clearPinnedArea(); deselect();
     L = undefined; undo = []; redo = []; layer?.remove(); layer = undefined;
-    grid()?.removeAttribute('data-arranging'); publish(); document.removeEventListener('keydown', onKey);
+    grid()?.removeAttribute('data-arranging'); grid()?.removeAttribute('data-fine');
+    publish(null); document.removeEventListener('keydown', onKey);
     window.removeEventListener('resize', place);
   }
 
@@ -724,12 +1222,15 @@ export function builderControls(send: (message: unknown) => void) {
       el.scrollIntoView({ block: 'center', behavior: reducedMotion() ? 'instant' : 'smooth' });
       el.classList.add('k-pointed'); setTimeout(() => el.classList.remove('k-pointed'), 2400);
     }
+    if (msg.action === 'arrange_action' && typeof msg.op === 'string') {
+      runAction(msg.op, msg.value);
+    }
     if (msg.action === 'arrange') {
       const next = msg.layout?.placed && Array.isArray(msg.layout.order) ? structuredClone(msg.layout) as Layout : undefined;
       if (!next) { end(); return; }
-      L = next; undo = []; redo = [];
+      L = next; undo = []; redo = []; finePinned = false;
       grid()?.setAttribute('data-arranging', '');
-      publish(); document.addEventListener('keydown', onKey); window.addEventListener('resize', place);
+      publish(L); document.addEventListener('keydown', onKey); window.addEventListener('resize', place);
       requestAnimationFrame(() => requestAnimationFrame(build));
     }
   };

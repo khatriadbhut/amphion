@@ -16,7 +16,7 @@ Each item: built by Claude, checked side by side against the decision/reference 
        dots; Alt / "Fine placement" toggle = fine dots everywhere.
 6. [x] Draw-area gesture: "Draw new position" — pick a piece, draw an area on the dots, the piece squeezes into it;
        click-two-corners and keyboard alternatives; generous snapping; size shown.
-7. [ ] Sections (make, move, shrink/grow, collapse, empty-section rules), align / equal widths / distribute, spacing
+7. [x] Sections (make, move, shrink/grow, collapse, empty-section rules), align / equal widths / distribute, spacing
        presets, Tidy up (preview + one-step undo), adding at the top with Undo, sticky bars, fill remaining height.
 8. [ ] Dock: a thin always-visible rail; smooth magnification (design-library dock-magnification-spring); small panels
        grow out of the dock as a compact column.

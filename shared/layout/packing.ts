@@ -86,7 +86,25 @@ function pack(pieces: PieceIn[], existing?: Layout, sizes: Record<string, Size> 
     if (breakAfterFirst && index === 0) { insertedHeight = next.y + next.h; endRow(); }
   });
   if (last) endRow();
-  return { order: pieces.map(p => p.id), placed, ...(Object.keys(metadata).length ? { pieces: metadata } : {}) };
+  const validIds = new Set(pieces.map(p => p.id));
+  const sections = existing?.sections
+    ?.map((s) => ({
+      ...s,
+      pieceIds: s.pieceIds.filter((id) => validIds.has(id)),
+      ...(s.original ? { original: { w: s.original.w, rel: Object.fromEntries(Object.entries(s.original.rel).filter(([k]) => validIds.has(k)).map(([k, v]) => [k, { ...v }])) } } : {}),
+    }))
+    .filter((s) => s.pieceIds.length > 0);
+  const sticky = existing?.sticky?.filter((id) => validIds.has(id));
+  const fillHeight = existing?.fillHeight && validIds.has(existing.fillHeight) ? existing.fillHeight : undefined;
+  return {
+    order: pieces.map(p => p.id),
+    placed,
+    ...(Object.keys(metadata).length ? { pieces: metadata } : {}),
+    ...(existing?.spacing ? { spacing: existing.spacing } : {}),
+    ...(sections?.length ? { sections } : {}),
+    ...(sticky?.length ? { sticky } : {}),
+    ...(fillHeight ? { fillHeight } : {}),
+  };
 }
 
 export function autoPlace(pieces: PieceIn[], existing?: Layout): Layout {

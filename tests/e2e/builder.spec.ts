@@ -250,6 +250,76 @@ test('select area first on dots, then click or drag a piece into it; shows exact
   expect(spec.layout.placed.note.x).toBe(4);expect(spec.layout.placed.note.w).toBe(24);
 });
 
+test('multi-select Make section, Collapse, spacing presets, Fine grid, Sticky, Tidy up, and empty-section removal + Undo',async({page})=>{
+  await signIn(page);const id=await build(page,'Build a multi-piece board');
+  await page.getByRole('button',{name:'Arrange',exact:true}).click();
+  const f=page.frameLocator('#preview iframe');
+  const a=f.locator('.k-arrange-box[data-id="a"]'), b=f.locator('.k-arrange-box[data-id="b"]');
+  await expect(a).toBeVisible();
+  // Spacing preset & Fine grid toggle in header strip
+  await page.getByRole('button',{name:'Fine grid',exact:true}).click();
+  await expect(f.locator('.k-grid-squares')).toHaveAttribute('data-fine','');
+  await page.getByRole('button',{name:'Fine grid',exact:true}).click();
+  await page.getByRole('button',{name:'Roomy',exact:true}).click();
+  await expect(f.locator('.k-grid-squares')).toHaveAttribute('data-spacing','roomy');
+  // Single piece Sticky toggle
+  await a.click();
+  await page.getByRole('button',{name:'Sticky',exact:true}).click();
+  await expect(a.locator('.k-arrange-tag')).toHaveText('Sticky');
+  // Shift+click multi-select -> Align / Make section
+  await b.click({modifiers:['Shift']});
+  await expect(page.getByRole('button',{name:'Align left',exact:true})).toBeVisible();
+  await expect(page.getByRole('button',{name:'Equal width',exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'Make section',exact:true}).click();
+  await expect(f.locator('.k-arrange-sec')).toBeVisible();
+  // Collapse & Expand section
+  await page.getByRole('button',{name:'Collapse',exact:true}).click();
+  await expect(a).toBeHidden();
+  await page.getByRole('button',{name:'Expand',exact:true}).click();
+  await expect(a).toBeVisible();
+  // Tidy up preview + Cancel
+  await page.getByRole('button',{name:'Tidy up',exact:true}).click();
+  await expect(page.getByRole('button',{name:'Apply tidy',exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'Cancel',exact:true}).click();
+  // Save and verify layout persisted sections, spacing, and sticky
+  await page.getByRole('button',{name:'Done',exact:true}).click();
+  await expect(page.locator('#knobNum')).toHaveText('v2');
+  const d=db();const vs=await versions(page,id);const spec=JSON.parse(d.prepare('SELECT spec FROM versions WHERE id = ?').pluck().get(vs[0].id) as string);d.close();
+  expect(spec.layout.spacing).toBe('roomy');
+  expect(spec.layout.sticky).toContain('a');
+  expect(spec.layout.sections?.length).toBe(1);
+  expect(spec.layout.sections[0].pieceIds).toEqual(['a','b']);
+});
+
+test('emptying a section keeps a dotted outline until a separate click outside, then Undo restores it',async({page})=>{
+  await signIn(page);await build(page,'Build a multi-piece board');
+  await page.getByRole('button',{name:'Arrange',exact:true}).click();
+  const f=page.frameLocator('#preview iframe');
+  const a=f.locator('.k-arrange-box[data-id="a"]'), b=f.locator('.k-arrange-box[data-id="b"]'), c=f.locator('.k-arrange-box[data-id="c"]');
+  await expect(a).toBeVisible();
+  // Select `c` alone and make a 1-piece section (via Shift+click trick or select c then make_section? Let's drag `c` out of a 2-piece section? No: make section of `a` + `b`, drag `a` and `b` down onto empty rows!)
+  const cb=(await c.boundingBox())!;
+  const cell=await f.locator('.k-grid-squares').evaluate(e=>Number((e as HTMLElement).dataset.unit)*4);
+  // Make a section from `a` and `b`, then drag both down below `c` so the section becomes empty!
+  await a.click();await b.click({modifiers:['Shift']});
+  await page.getByRole('button',{name:'Make section',exact:true}).click();
+  await expect(f.locator('.k-arrange-sec')).toBeVisible();
+  const ab=(await a.boundingBox())!;
+  await page.mouse.move(ab.x+ab.width/2,ab.y+ab.height/2);await page.mouse.down();
+  await page.mouse.move(ab.x+ab.width/2,cb.y+cb.height+cell*0.8,{steps:6});await page.mouse.up();
+  const bb=(await b.boundingBox())!;
+  await page.mouse.move(bb.x+bb.width/2,bb.y+bb.height/2);await page.mouse.down();
+  await page.mouse.move(bb.x+bb.width/2,cb.y+cb.height+cell*0.8,{steps:6});await page.mouse.up();
+  // Section is now empty and MUST remain as a dotted outline after the drop
+  await expect(f.locator('.k-arrange-sec.empty')).toBeVisible();
+  // A separate click outside the empty section removes it and offers Undo
+  await c.click();
+  await expect(f.locator('.k-arrange-sec')).toHaveCount(0);
+  await expect(page.locator('#viewing')).toContainText('Empty section removed');
+  await page.getByRole('button',{name:'Undo',exact:true}).click();
+  await expect(f.locator('.k-arrange-sec.empty')).toBeVisible();
+});
+
 // Use saved, healthy fixture versions so the ring tests exercise the real frame API
 // without spending time building the same note a dozen times.
 async function seedVersions(page: Page, id: string, count: number) {

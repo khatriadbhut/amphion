@@ -18,7 +18,23 @@ interface Version { id: string; n: number; summary: string; prompt: string; who:
 interface Message { id?: string; job_id?: string; role: string; text: string; version_id?: string; versionN?: number; failed?: number }
 interface App { id: string; title: string; draftVersionId: string; publishedVersionId: string | null; revision: number; canEdit: boolean; recovery?: { id: string; n: number }; brief: Record<'purpose' | 'askedFor' | 'saidNoTo', string[]>; dataShape: { id: string; label: string; count: number; fields: { id: string; label: string; type: string; patientDetail?: boolean }[] }[]; queries: string[]; pieces: { id: string; title: string }[]; layout?: Layout }
 interface Job { jobId: string; appId?: string; kind: string; state: string; request: string; error?: string; warning?: string; questions?: { id: string; question: string; options: string[]; guess: number }[] | string; result?: { appId?: string; versionId?: string; understood?: string; pieceIds?: string[]; answer?: string; unchanged?: boolean; decline?: { reason: string }; dismissed?: boolean; answered?: boolean }; events: { stage: string; text: string }[]; preview?: PendingPreview; budget: { activeLimitMs: number; remainingActiveMs: number; pausedForUser: boolean } }
-const S: { app?: App; versions: Version[]; messages: Message[]; viewing?: string; frame?: ReturnType<typeof mountSealedFrame>; frameKey?: string; mountSeq: number; job?: string; busy: boolean; request: string; panel?: string; jobState?: string; awaiting: boolean; ready: boolean; arranging?: boolean; arrangement?: Layout; focusPiece?: string; crashNotified?: string; publishing?: string; publishError?: string } = { versions: [], messages: [], busy: false, request: '', mountSeq: 0, awaiting: false, ready: false };
+interface ArrangeState {
+  selected: string[];
+  sectionId?: string;
+  sectionCollapsed?: boolean;
+  fine: boolean;
+  spacing: 'tight' | 'normal' | 'roomy';
+  tidyActive: boolean;
+  sticky: boolean;
+  canSticky: boolean;
+  fillHeight: boolean;
+  canFillHeight: boolean;
+  canUndo: boolean;
+  canRedo: boolean;
+  promptSection?: { ids: string[]; extra: { id: string; title: string }[] } | null;
+  emptyRemoved?: boolean;
+}
+const S: { app?: App; versions: Version[]; messages: Message[]; viewing?: string; frame?: ReturnType<typeof mountSealedFrame>; frameKey?: string; mountSeq: number; job?: string; busy: boolean; request: string; panel?: string; jobState?: string; awaiting: boolean; ready: boolean; arranging?: boolean; arrangement?: Layout; arrangeState?: ArrangeState; focusPiece?: string; crashNotified?: string; publishing?: string; publishError?: string } = { versions: [], messages: [], busy: false, request: '', mountSeq: 0, awaiting: false, ready: false };
 const bar = $('bar'), input = $<HTMLInputElement>('prompt'), thread = $('thread'), status = $('status'), ring = $('ring'), preview = $('preview');
 const versionRing = new VersionRing(ring, $('ringSvg') as unknown as SVGSVGElement, id => action(() => openVersion(id)), id => { ++S.mountSeq; renderVersionCard(id); });
 let toastTimer: ReturnType<typeof setTimeout>;
@@ -69,6 +85,7 @@ async function openVersion(id: string, published = false) {
     onReady: () => { document.body.dataset.ready = '1'; if (S.focusPiece) { S.frame?.host.command('highlight', { id: S.focusPiece }); S.focusPiece = undefined; } },
     onArranged: layout => { if (S.arranging) S.arrangement = layout as Layout; },
     onArrangeStatus: text => { if (S.arranging) $('viewing').textContent = text; }, // in the builder's frame header, never over the app
+    onArrangeState: state => { if (S.arranging) { S.arrangeState = state as ArrangeState; renderArrangeTools(); } },
     onArrangeError: toast,
     onError: () => { action(async () => { await api(`/api/frames/${frame.frameId}/error`, 'POST', {}); if (S.app?.id === appId) await refresh(); if (!S.app?.recovery) toast(`v${frame.versionN} hit a problem. You can restore another version or ask for a fix.`); }); },
     onDead: reason => { if (reason !== 'closed') toast(reason); },
@@ -321,18 +338,88 @@ dock.addEventListener('mousemove', e=>{if(matchMedia('(prefers-reduced-motion: r
 dock.addEventListener('mouseleave',()=>buttons(dock,'button',b=>b.style.setProperty('--s','1')));
 buttons(dock,'button',b=>{b.onclick=()=>action(()=>panel(b.dataset.panel!));});
 window.addEventListener('resize',placeBar);
-document.addEventListener('keydown',e=>{if(e.key==='Escape'){closePanel();closeVersions();$('history').hidden=true;$('forcePublish').hidden=true;chat('collapsed');if(S.arranging){S.frame?.host.command('arrange');S.arranging=false;S.arrangement=undefined;$('arrangeBtn').textContent='Arrange';$('arrangeBtn').setAttribute('aria-pressed','false');if(S.app)action(()=>openVersion(S.app!.draftVersionId));}input.focus();}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){closePanel();closeVersions();$('history').hidden=true;$('forcePublish').hidden=true;chat('collapsed');if(S.arranging){S.frame?.host.command('arrange');S.arranging=false;S.arrangement=undefined;S.arrangeState=undefined;renderArrangeTools();$('arrangeBtn').textContent='Arrange';$('arrangeBtn').setAttribute('aria-pressed','false');if(S.app)action(()=>openVersion(S.app!.draftVersionId));}input.focus();}});
+function renderArrangeTools() {
+  const host = $('arrangeTools');
+  if (!S.arranging) { host.hidden = true; host.replaceChildren(); return; }
+  const st: ArrangeState = S.arrangeState ?? { selected: [], fine: false, spacing: 'normal', tidyActive: false, sticky: false, canSticky: false, fillHeight: false, canFillHeight: false, canUndo: false, canRedo: false };
+  host.hidden = false;
+  host.replaceChildren();
+  const cmd = (op: string, value?: unknown) => S.frame?.host.command('arrange_action', { op, value });
+  const btn = (label: string, onClick: () => void, opts?: { pressed?: boolean; primary?: boolean; disabled?: boolean }) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = `at-btn${opts?.primary ? ' primary' : ''}`;
+    b.textContent = label;
+    if (opts?.pressed !== undefined) b.setAttribute('aria-pressed', opts.pressed ? 'true' : 'false');
+    if (opts?.disabled) b.disabled = true;
+    b.onclick = onClick;
+    host.append(b);
+    return b;
+  };
+  const sep = () => { const s = document.createElement('span'); s.className = 'at-sep'; host.append(s); };
+
+  if (st.promptSection) {
+    const ask = document.createElement('span'); ask.className = 'at-ask';
+    ask.textContent = `Include ${st.promptSection.extra.map(x => x.title).join(', ')}?`;
+    host.append(ask);
+    btn('Include', () => cmd('make_section', { includeExtra: true }), { primary: true });
+    btn('Cancel', () => cmd('cancel_section_prompt'));
+    return;
+  }
+  if (st.tidyActive) {
+    btn('Apply tidy', () => cmd('tidy_apply'), { primary: true });
+    btn('Cancel', () => cmd('tidy_cancel'));
+    return;
+  }
+  if (st.emptyRemoved) {
+    btn('Undo', () => cmd('undo'), { primary: true });
+    sep();
+  }
+  if (st.sectionId) {
+    btn(st.sectionCollapsed ? 'Expand' : 'Collapse', () => cmd('section_collapse'));
+    btn('Ungroup', () => cmd('section_ungroup'));
+    sep();
+  } else if (st.selected.length >= 2) {
+    btn('Align left', () => cmd('align', 'left'));
+    btn('Align top', () => cmd('align', 'top'));
+    btn('Center', () => cmd('align', 'centerX'));
+    btn('Equal width', () => cmd('equal_width'));
+    btn('Even spacing', () => cmd('distribute'), { disabled: st.selected.length < 3 });
+    sep();
+    btn('Make section', () => cmd('make_section'), { primary: true });
+    return;
+  } else if (st.selected.length === 1) {
+    if (st.canSticky) btn('Sticky', () => cmd('sticky'), { pressed: st.sticky });
+    if (st.canFillHeight) btn('Fill height', () => cmd('fill_height'), { pressed: st.fillHeight });
+    if (st.canSticky || st.canFillHeight) sep();
+  }
+  btn('Fine grid', () => cmd('fine'), { pressed: st.fine });
+  const seg = document.createElement('span'); seg.className = 'at-seg'; seg.setAttribute('role', 'group'); seg.setAttribute('aria-label', 'Spacing');
+  for (const preset of ['tight', 'normal', 'roomy'] as const) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.textContent = preset[0].toUpperCase() + preset.slice(1);
+    b.setAttribute('aria-pressed', st.spacing === preset ? 'true' : 'false');
+    b.onpointerenter = () => cmd('spacing_preview', preset);
+    b.onpointerleave = () => cmd('spacing_preview', null);
+    b.onclick = () => cmd('spacing', preset);
+    seg.append(b);
+  }
+  host.append(seg);
+  btn('Tidy up', () => cmd('tidy_preview'));
+}
 $('arrangeBtn').onclick=()=>action(async()=>{
   if (!S.app?.layout || S.busy || S.publishing) return;
   if (!S.arranging) {
-    closeVersions(); S.arranging=true; renderRing(); S.arrangement=structuredClone(S.app.layout);
-    $('viewing').textContent='Arranging · drag to move · edges to resize · draw on dots · Alt for small steps · ⌘Z undo · Esc cancels';
+    closeVersions(); S.arranging=true; S.arrangeState=undefined; renderRing(); S.arrangement=structuredClone(S.app.layout);
+    $('viewing').textContent='Arranging · drag to move · Shift+click multi-select · draw on dots · Esc cancels';
     $('arrangeBtn').setAttribute('aria-pressed','true'); $('arrangeBtn').textContent='Done';
+    renderArrangeTools();
     S.frame?.host.command('arrange',{layout:S.arrangement});
 
   } else {
     await api(`/api/apps/${S.app.id}/layout`,'PUT',{layout:S.arrangement,revision:S.app.revision});
-    S.frame?.host.command('arrange'); S.arranging=false; S.arrangement=undefined;
+    S.frame?.host.command('arrange'); S.arranging=false; S.arrangement=undefined; S.arrangeState=undefined;
+    renderArrangeTools();
     $('arrangeBtn').setAttribute('aria-pressed','false'); $('arrangeBtn').textContent='Arrange';
     await refresh();await openVersion(S.app.draftVersionId);toast('Saved the arrangement.');
   }

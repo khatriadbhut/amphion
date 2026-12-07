@@ -5,7 +5,8 @@ import { checkLogicExamples } from '../logic-checks.js';
 
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { applyContentHeights } from '../../shared/layout/content.js';
-import type { Layout } from '../../shared/layout/types.js';
+import { SPACING_GAPS } from '../../shared/layout/arrange.js';
+import type { Layout, Section } from '../../shared/layout/types.js';
 import type { QueryColumn } from '../../shared/query.js';
 import {
   App, Grid, Cell, Piece, Stats, NumberPiece, TablePiece, QueuePiece, ListPiece, ChartPiece, ChecklistPiece, TimelinePiece,
@@ -262,14 +263,16 @@ function SquareGrid({ layout: saved, render }: { layout: Layout; render: (id: st
   // While arranging, the builder's arrange layer (runtime/builder-controls) drives positions through this event, so
   // React stays the one owner of layout and the usual transitions animate every move. null = back to the saved one.
   const [override, setOverride] = useState<Layout | null>(null);
+  const [liveCollapsed, setLiveCollapsed] = useState<Record<string, boolean>>({});
   useEffect(() => {
     const on = (e: Event) => setOverride(((e as CustomEvent).detail as Layout | null) ?? null);
     window.addEventListener('amphion:layout', on);
     return () => window.removeEventListener('amphion:layout', on);
   }, []);
   const layout = override ?? saved;
+  const gap = SPACING_GAPS[layout.spacing ?? 'normal'] ?? GAP;
   const [need, setNeed] = useState<Record<string, number>>({});
-  const u = (width + GAP) / 48; // one quarter-cell, including its share of the gutter
+  const u = (width + gap) / 48; // one quarter-cell, including its share of the gutter
 
   // Measure every piece's NATURAL height in one pass: switch the fill off, read, switch it back on —
   // all before paint. Recomputed from scratch on any width or content change, so pieces shrink back
@@ -279,12 +282,13 @@ function SquareGrid({ layout: saved, render }: { layout: Layout; render: (id: st
     el.setAttribute('data-measuring', '');
     const next: Record<string, number> = {};
     el.querySelectorAll<HTMLElement>('[data-area]').forEach((a) => {
+      if (a.hidden) return;
       const id = a.dataset.area!; const piece = a.firstElementChild as HTMLElement | null;
-      if (piece) next[id] = Math.ceil((piece.getBoundingClientRect().height + GAP) / u - 0.01);
+      if (piece) next[id] = Math.ceil((piece.getBoundingClientRect().height + gap) / u - 0.01);
     });
     el.removeAttribute('data-measuring');
     setNeed((n) => (Object.keys(next).length === Object.keys(n).length && Object.keys(next).every((k) => n[k] === next[k]) ? n : next));
-  }, [u]);
+  }, [u, gap]);
 
   useLayoutEffect(() => {
     const el = box.current; if (!el) return;
@@ -292,7 +296,7 @@ function SquareGrid({ layout: saved, render }: { layout: Layout; render: (id: st
     let lastW = el.clientWidth;
     const later = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(measure); };
     // Only re-measure when the grid's WIDTH changes (vertical height changes during arrange moves must not trigger
-    // data-measuring mid-transition, which would cancel the 200 ms squeeze animation).
+    // data-measuring mid-transition, which would cancel the 230 ms squeeze animation).
     const ro = new ResizeObserver(() => {
       const w = el.clientWidth;
       if (w === lastW) return;
@@ -306,13 +310,23 @@ function SquareGrid({ layout: saved, render }: { layout: Layout; render: (id: st
     const mo = new MutationObserver((records) => {
       if (records.every((r) => (r.target as Element)?.closest?.('.k-arrange') || r.target.parentElement?.closest?.('.k-arrange'))) return;
       later();
+      // Collapsing never hides validation errors: if an alert/error appears inside a collapsed section, expand it (Astra 21).
+      const secs = layout.sections ?? [];
+      if (secs.length) {
+        for (const s of secs) {
+          const isCol = override ? !!s.collapsed : (liveCollapsed[s.id] ?? !!s.collapsed);
+          if (!isCol) continue;
+          const hasErr = s.pieceIds.some((pid) => el.querySelector(`[data-area="${pid}"] [role="alert"], [data-area="${pid}"] .k-error`));
+          if (hasErr) setLiveCollapsed((c) => ({ ...c, [s.id]: false }));
+        }
+      }
     });
     mo.observe(el, { childList: true, subtree: true, characterData: true });
     setWidth(el.clientWidth);
     return () => { ro.disconnect(); mo.disconnect(); cancelAnimationFrame(frame); };
-  }, [measure]);
+  }, [measure, layout.sections, override, liveCollapsed]);
   // On normal loads/updates, measure synchronously before paint so heights fit without flashing.
-  // While arranging (override is set), let the 200 ms CSS squeeze transition finish before measuring natural heights,
+  // While arranging (override is set), let the 230 ms CSS squeeze transition finish before measuring natural heights,
   // otherwise data-measuring's `transition: none` cancels the animation on the very frame the layout changes.
   const arranged = !!override;
   useLayoutEffect(() => {
@@ -321,6 +335,15 @@ function SquareGrid({ layout: saved, render }: { layout: Layout; render: (id: st
     const t = window.setTimeout(measure, 250);
     return () => clearTimeout(t);
   }, [measure, layout, arranged]);
+
+  // Non-empty sections only (empty sections stay hidden in normal use; arrange mode draws their dotted outline)
+  const visibleSections: Section[] = useMemo(() => (layout.sections ?? []).filter((s) => s.pieceIds.length > 0), [layout.sections]);
+  const sectionCollapsed = useCallback((s: Section) => (arranged ? !!s.collapsed : (liveCollapsed[s.id] ?? !!s.collapsed)), [arranged, liveCollapsed]);
+  const hiddenByCollapse = useMemo(() => {
+    const hidden = new Set<string>();
+    for (const s of visibleSections) if (sectionCollapsed(s)) s.pieceIds.forEach((id) => hidden.add(id));
+    return hidden;
+  }, [visibleSections, sectionCollapsed]);
 
   // Stored heights are minimums. Pieces that start on the same row share one height, so neighbours'
   // bottoms line up when one grows; the engine then moves auto pieces below (pinned ones never move).
@@ -335,21 +358,75 @@ function SquareGrid({ layout: saved, render }: { layout: Layout; render: (id: st
     return Object.keys(grown).length ? applyContentHeights(layout, grown).layout : layout;
   }, [layout, need]);
 
+  const stickyIds = useMemo(() => new Set(!arranged ? (layout.sticky ?? []) : []), [arranged, layout.sticky]);
+
   if (width && width < 640) {
-    return <div ref={box} style={{ display: 'grid', gap: GAP }}>{layout.order.map((id) => <div key={id} style={{ display: 'grid' }}>{render(id)}</div>)}</div>;
+    const inSection = new Set(visibleSections.flatMap((s) => s.pieceIds));
+    return (
+      <div ref={box} style={{ display: 'grid', gap }}>
+        {visibleSections.map((s) => (
+          <section key={s.id} className="k-sec-mobile">
+            {s.title && <div className="k-sec-head"><span>{s.title}</span></div>}
+            <div style={{ display: 'grid', gap }}>{s.pieceIds.map((id) => <div key={id} style={{ display: 'grid' }}>{render(id)}</div>)}</div>
+          </section>
+        ))}
+        {layout.order.filter((id) => !inSection.has(id)).map((id) => <div key={id} style={{ display: 'grid' }}>{render(id)}</div>)}
+      </div>
+    );
   }
+
   const bottom = Math.max(0, ...Object.values(effective.placed).map((p) => p.y + p.h));
+  const hasTopSection = visibleSections.some((s) => s.y === 0);
   return (
-    <div ref={box} className="k-grid-squares" style={{ position: 'relative', height: width ? bottom * u - GAP : undefined,
-      // the dot grid (decided): one dot at every CELL CORNER of the 12 square columns, in the middle of the gutter,
-      // so every piece edge lines up with the dots. Pitch = one cell = 4 finest units.
-      ...(width ? { '--cell': `${4 * u}px`, '--u': `${u}px`, '--gutter-half': `${GAP / 2}px` } as React.CSSProperties : {}) }}
-      data-unit={u || undefined} data-gap={GAP}>
-      {width > 0 && effective.order.map((id) => {
-        const p = effective.placed[id]; if (!p) return null;
-        return <div key={id} data-area={id} style={{ position: 'absolute', left: p.x * u, top: p.y * u, width: p.w * u - GAP, height: p.h * u - GAP, display: 'flex', flexDirection: 'column', transition: 'top 230ms cubic-bezier(.22,1,.36,1), left 230ms cubic-bezier(.22,1,.36,1), width 230ms cubic-bezier(.22,1,.36,1), height 230ms cubic-bezier(.22,1,.36,1), transform 160ms cubic-bezier(.22,1,.36,1)' }}>{render(id)}</div>;
-      })}
-    </div>
+    <>
+      {!arranged && stickyIds.size > 0 && (
+        <div className="k-sticky-band" style={{ gap }}>
+          {layout.order.filter((id) => stickyIds.has(id)).map((id) => (
+            <div key={id} className="k-sticky-item">{render(id)}</div>
+          ))}
+        </div>
+      )}
+      <div ref={box} className="k-grid-squares" style={{ position: 'relative', height: width ? bottom * u - gap : undefined, marginTop: hasTopSection ? 28 : undefined,
+        // the dot grid (decided): one dot at every CELL CORNER of the 12 square columns, in the middle of the gutter,
+        // so every piece edge lines up with the dots. Pitch = one cell = 4 finest units.
+        ...(width ? { '--cell': `${4 * u}px`, '--u': `${u}px`, '--gutter-half': `${gap / 2}px` } as React.CSSProperties : {}) }}
+        data-unit={u || undefined} data-gap={gap} data-spacing={layout.spacing ?? 'normal'}>
+        {width > 0 && visibleSections.map((s) => {
+          const members = s.pieceIds.map((id) => effective.placed[id]).filter(Boolean);
+          if (!members.length) return null;
+          const sx = Math.min(...members.map((p) => p.x));
+          const sy = Math.min(...members.map((p) => p.y));
+          const sr = Math.max(...members.map((p) => p.x + p.w));
+          const sb = Math.max(...members.map((p) => p.y + p.h));
+          const collapsed = sectionCollapsed(s);
+          return (
+            <div key={s.id} data-section={s.id} className={`k-sec-frame${collapsed ? ' collapsed' : ''}`}
+              style={{ left: sx * u - 8, top: sy * u - 28, width: (sr - sx) * u - gap + 16, height: collapsed ? 32 : (sb - sy) * u - gap + 36 }}>
+              <button type="button" className="k-sec-toggle" aria-expanded={!collapsed}
+                onClick={() => setLiveCollapsed((c) => ({ ...c, [s.id]: !collapsed }))}>
+                <span className="k-sec-chev">{collapsed ? '▸' : '▾'}</span>
+                <span>{s.title || 'Section'}</span>
+                {collapsed && <span className="k-sec-count">{s.pieceIds.length} {s.pieceIds.length === 1 ? 'piece' : 'pieces'}</span>}
+              </button>
+            </div>
+          );
+        })}
+        {width > 0 && effective.order.map((id) => {
+          if (stickyIds.has(id)) return null;
+          const p = effective.placed[id]; if (!p) return null;
+          const isFill = layout.fillHeight === id;
+          const collapsed = hiddenByCollapse.has(id);
+          const boxTop = box.current ? box.current.getBoundingClientRect().top : 140;
+          const fillPx = isFill && !arranged ? Math.max(p.h * u - gap, Math.max(320, window.innerHeight - (boxTop + p.y * u) - 24)) : undefined;
+          return (
+            <div key={id} data-area={id} data-fill={isFill ? 'true' : undefined} hidden={collapsed}
+              style={{ position: 'absolute', left: p.x * u, top: p.y * u, width: p.w * u - gap, height: fillPx ?? (p.h * u - gap), display: collapsed ? 'none' : 'flex', flexDirection: 'column', transition: 'top 230ms cubic-bezier(.22,1,.36,1), left 230ms cubic-bezier(.22,1,.36,1), width 230ms cubic-bezier(.22,1,.36,1), height 230ms cubic-bezier(.22,1,.36,1), transform 160ms cubic-bezier(.22,1,.36,1)' }}>
+              {render(id)}
+            </div>
+          );
+        })}
+      </div>
+    </>
   );
 }
 

@@ -6,3 +6,27 @@ export type { Relative } from './operations.js';
 export { findFit } from './fit.js';
 export { applyContentHeights } from './content.js';
 export { validate } from './validate.js';
+export {
+  SPACING_GAPS,
+  moveGroup,
+  alignPieces,
+  equalWidths,
+  distributePieces,
+  setSpacing,
+  inspectSectionCandidates,
+  makeSection,
+  ungroupSection,
+  renameSection,
+  toggleSectionCollapse,
+  moveSection,
+  resizeSection,
+  addPieceToSection,
+  removePieceFromSection,
+  removeEmptySection,
+  syncSectionBounds,
+  canBeSticky,
+  toggleSticky,
+  canFillHeight,
+  toggleFillHeight,
+} from './arrange.js';
+export type { AlignEdge } from './arrange.js';

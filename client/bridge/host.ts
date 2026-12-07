@@ -15,6 +15,7 @@ export interface HostOptions {
   onPointer?: (kind: 'move' | 'down') => void;
   onArranged?: (layout: unknown) => void;
   onArrangeStatus?: (text: string) => void;
+  onArrangeState?: (state: unknown) => void;
   onArrangeError?: (message: string) => void;
   onError?: (message: string) => void;
   onHeight?: (px: number) => void;
@@ -41,6 +42,7 @@ export class BridgeHost {
   private inFlight = 0;
   private opens: number[] = [];
   private reports: number[] = [];
+  private pointerReports: number[] = [];
   private loads = 0;
   private dead = false;
   private onWindowMessage = (ev: MessageEvent) => this.bind(ev);
@@ -67,7 +69,7 @@ export class BridgeHost {
     this.opts.onDead?.(reason);
   }
 
-  command(action: 'highlight' | 'arrange', payload: { id?: string; layout?: unknown } = {}) {
+  command(action: 'highlight' | 'arrange' | 'arrange_action', payload: { id?: string; layout?: unknown; op?: string; value?: unknown } = {}) {
     if (!this.dead) this.port?.postMessage({ amphion: 1, kind: 'command', action, ...payload });
   }
 
@@ -109,13 +111,25 @@ export class BridgeHost {
     }
     if (m.kind === 'report') {
       const t = Date.now();
+      if (m.event === 'pointer' && ['move', 'down'].includes(m.value)) {
+        this.pointerReports = this.pointerReports.filter((x) => t - x < 1000);
+        if (this.pointerReports.length >= MAX_REPORTS_PER_SECOND) return;
+        this.pointerReports.push(t);
+        this.opts.onPointer?.(m.value);
+        return this.log(true, 'report');
+      }
       this.reports = this.reports.filter((x) => t - x < 1000);
       if (this.reports.length >= MAX_REPORTS_PER_SECOND) return;
       this.reports.push(t);
       if (m.event === 'ready') this.opts.onReady?.();
       else if (m.event === 'error') this.opts.onError?.(String(m.detail ?? 'Error').slice(0, 2000));
-      else if (m.event === 'pointer' && ['move', 'down'].includes(m.value)) this.opts.onPointer?.(m.value);
       else if (m.event === 'arranged' && m.value && JSON.stringify(m.value).length < 20_000) this.opts.onArranged?.(m.value);
+      else if (m.event === 'arrange_state' && m.value && JSON.stringify(m.value).length < 24_000) {
+        const v = m.value as { layout?: unknown; status?: unknown };
+        if (v.layout) this.opts.onArranged?.(v.layout);
+        if (typeof v.status === 'string') this.opts.onArrangeStatus?.(v.status.slice(0, 160));
+        this.opts.onArrangeState?.(m.value);
+      }
       else if (m.event === 'arrange_error' && typeof m.value === 'string') this.opts.onArrangeError?.(m.value.slice(0, 200));
       else if (m.event === 'arrange_status' && typeof m.value === 'string') this.opts.onArrangeStatus?.(m.value.slice(0, 160));
       else if (m.event === 'height' && typeof m.value === 'number' && m.value > 0 && m.value < 100_000) this.opts.onHeight?.(m.value);
