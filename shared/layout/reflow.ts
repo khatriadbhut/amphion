@@ -1,49 +1,88 @@
 // Responsive column reflow for viewing generated apps (docs/DECISIONS.md, responsive columns rule):
 //   - Saved layouts are always canonical 12-column layouts (Arrange always shows and edits 12 columns).
-//   - Viewing picks 8, 12, 16 or 20 columns from the grid width so cells stay in a compact ~64–96 px range.
+//   - Viewing picks 8, 12, 16 or 20 columns from the grid width:
+//       under 640 stack (renderer); 640–759 → 8; 760–1679 → 12; 1680–2239 → 16; 2240+ → 20.
 //   - At 12 columns, the saved layout is returned unchanged (detached clone).
-//   - At any other column count, pieces re-flow in canonical reading order (top, then left), keeping their
-//     canonical width in cells clamped to [kind minimum, column count], placed by row-order first-fit.
-//   - Sections keep their pieces grouped together and reflow internally within the available columns.
+//   - At 8, 16 or 20 columns, pieces are skyline-packed in canonical (y, x) order, keeping their
+//     canonical width clamped to [kind minimum, column count] and their own content height.
+//   - Sections pack their pieces as one block in the section's own order.
+//   - After packing, stretchy kinds widen right-to-left into empty space beside them; fixed kinds keep their width.
 
 import { CELL, minimumSize } from './defaults.js';
-import { Occupancy, ceilCell, cloneLayout, getPlaced } from './geometry.js';
-import type { Layout, PieceIn, Placed, Section } from './types.js';
+import { ceilCell, cloneLayout, getPlaced } from './geometry.js';
+import type { Layout, PieceIn, PieceKind, Placed, Section } from './types.js';
 
 export type ColumnCount = 8 | 12 | 16 | 20;
 
-/** Picks 8, 12, 16 or 20 columns so cells stay in a compact ~64–96 px range above the 640 px stack threshold. */
+/** Widest grid width that still uses the canonical 12-column layout (Arrange caps to this width, centred). */
+export const MAX_12_COL_WIDTH = 1679;
+
+export type ReflowPieceKind = PieceKind | 'stats' | 'inputs';
+
+export type ReflowPiece = Omit<PieceIn, 'kind'> & {
+  kind: ReflowPieceKind;
+  /** Original app-spec kind when `kind` was mapped through `engineKind` (e.g. 'stats' → 'number', 'inputs' → 'form'). */
+  specKind?: ReflowPieceKind;
+};
+
+/** Stretchy kinds that widen to close right-hand gaps after skyline packing. Fixed-content kinds keep their width. */
+const STRETCHY_KINDS: ReadonlySet<string> = new Set([
+  'table', 'list', 'queue', 'timeline', 'chart', 'form', 'stats', 'checklist',
+]);
+
+/** Picks 8, 12, 16 or 20 columns from the grid's own width (under 640 px stacks in the renderer). */
 export function columnsForWidth(width: number): ColumnCount {
-  if (width < 768) return 8;
-  if (width < 1152) return 12;
-  if (width < 1536) return 16;
+  if (width < 760) return 8;
+  if (width < 1680) return 12;
+  if (width < 2240) return 16;
   return 20;
 }
 
-interface Cursor { x: number; y: number; rowHeight: number }
+function toEngineKind(kind: ReflowPieceKind): PieceKind {
+  if (kind === 'stats') return 'number';
+  if (kind === 'inputs') return 'form';
+  return kind;
+}
 
-function placeFirstFit(occupied: Occupancy, gridW: number, cursor: Cursor, w: number, h: number): { x: number; y: number } {
-  while (true) {
-    const bottoms: number[] = [];
-    for (let nextX = cursor.x; nextX + w <= gridW; nextX += CELL) {
-      const blockers = occupied.blockers({ x: nextX, y: cursor.y, w, h });
-      if (!blockers.length) {
-        const pt = { x: nextX, y: cursor.y };
-        cursor.x = nextX + w;
-        cursor.rowHeight = Math.max(cursor.rowHeight, h);
-        return pt;
-      }
-      bottoms.push(...blockers.map((b) => b.y + b.h));
+function toEnginePiece(p: ReflowPiece): PieceIn {
+  return {
+    id: p.id,
+    kind: toEngineKind(p.kind),
+    size: p.size,
+    ...(typeof p.minW === 'number' ? { minW: p.minW } : {}),
+    ...(typeof p.minH === 'number' ? { minH: p.minH } : {}),
+  };
+}
+
+function isStretchy(piece: ReflowPiece | undefined): boolean {
+  if (!piece) return false;
+  return STRETCHY_KINDS.has(piece.specKind ?? piece.kind);
+}
+
+/**
+ * Places a block of `wCols` columns and height `h` at the leftmost column where its span has
+ * the lowest maximum skyline (ties → leftmost), updating `skyline` in place.
+ */
+function placeSkyline(skyline: number[], wCols: number, h: number): { x: number; y: number } {
+  const cols = skyline.length;
+  const span = Math.max(1, Math.min(cols, wCols));
+  let bestCol = 0;
+  let bestY = Infinity;
+  for (let col = 0; col <= cols - span; col++) {
+    let maxY = 0;
+    for (let c = col; c < col + span; c++) {
+      if (skyline[c] > maxY) maxY = skyline[c];
     }
-    if (cursor.rowHeight > 0) {
-      cursor.y += cursor.rowHeight;
-      cursor.x = 0;
-      cursor.rowHeight = 0;
-    } else {
-      cursor.y = bottoms.length ? Math.min(...bottoms) : cursor.y + CELL;
-      cursor.x = 0;
+    if (maxY < bestY) {
+      bestY = maxY;
+      bestCol = col;
     }
   }
+  const nextY = bestY + h;
+  for (let c = bestCol; c < bestCol + span; c++) {
+    skyline[c] = nextY;
+  }
+  return { x: bestCol * CELL, y: bestY };
 }
 
 function clampedWidth(orig: Placed, piece: PieceIn | undefined, gridW: number): number {
@@ -54,17 +93,85 @@ function clampedWidth(orig: Placed, piece: PieceIn | undefined, gridW: number): 
   return Math.min(gridW, Math.max(canonCells, minCells));
 }
 
-function resolvePieces(layout: Layout, pieces?: readonly PieceIn[] | Record<string, PieceIn>): Record<string, PieceIn> {
-  const map: Record<string, PieceIn> = Object.create(null);
+function resolvePieces(
+  layout: Layout,
+  pieces?: readonly ReflowPiece[] | Record<string, ReflowPiece>,
+): Record<string, ReflowPiece> {
+  const map: Record<string, ReflowPiece> = Object.create(null);
   if (layout.pieces) {
     for (const [id, p] of Object.entries(layout.pieces)) map[id] = { ...p };
   }
   if (Array.isArray(pieces)) {
-    for (const p of pieces as readonly PieceIn[]) map[p.id] = { ...p };
+    for (const p of pieces as readonly ReflowPiece[]) map[p.id] = { ...p };
   } else if (pieces) {
-    for (const [id, p] of Object.entries(pieces as Record<string, PieceIn>)) map[id] = { ...p };
+    for (const [id, p] of Object.entries(pieces as Record<string, ReflowPiece>)) map[id] = { ...p };
   }
   return map;
+}
+
+/**
+ * Walks pieces right to left and widens stretchy kinds into empty cells to their right
+ * (for their whole height, up to the next piece or grid edge). Fixed-content kinds keep their width.
+ */
+function closeRightGaps(
+  items: Placed[],
+  pieceMap: Record<string, ReflowPiece>,
+  gridW: number,
+  sections: Section[] = [],
+  memberToSection?: Map<string, string>,
+): void {
+  const sectionById = new Map(sections.map((s) => [s.id, s]));
+  const ordered = [...items].sort((a, b) => ((b.x + b.w) - (a.x + a.w)) || (b.x - a.x) || (a.y - b.y));
+  for (const p of ordered) {
+    const piece = Object.hasOwn(pieceMap, p.id) ? pieceMap[p.id] : undefined;
+    if (!isStretchy(piece)) continue;
+
+    const secId = memberToSection?.get(p.id);
+    const sec = secId ? sectionById.get(secId) : undefined;
+    const pRight = p.x + p.w;
+    let limit = gridW;
+
+    for (const other of items) {
+      if (other.id === p.id) continue;
+      if (other.x >= pRight && other.y < p.y + p.h && p.y < other.y + other.h) {
+        if (other.x < limit) limit = other.x;
+      }
+    }
+
+    if (!sec) {
+      for (const s of sections) {
+        if (s.x >= pRight && s.y < p.y + p.h && p.y < s.y + s.h) {
+          if (s.x < limit) limit = s.x;
+        }
+      }
+    } else {
+      const secRight = sec.x + sec.w;
+      if (limit > secRight) {
+        let secLimit = limit;
+        for (const other of items) {
+          if (memberToSection?.get(other.id) === sec.id) continue;
+          if (other.x >= secRight && other.y < sec.y + sec.h && sec.y < other.y + other.h) {
+            if (other.x < secLimit) secLimit = other.x;
+          }
+        }
+        for (const s of sections) {
+          if (s.id === sec.id) continue;
+          if (s.x >= secRight && s.y < sec.y + sec.h && sec.y < s.y + s.h) {
+            if (s.x < secLimit) secLimit = s.x;
+          }
+        }
+        limit = secLimit;
+      }
+    }
+
+    const newRight = Math.floor(limit / CELL) * CELL;
+    if (newRight > pRight) {
+      p.w = newRight - p.x;
+      if (sec && newRight > sec.x + sec.w) {
+        sec.w = newRight - sec.x;
+      }
+    }
+  }
 }
 
 type ReflowUnit =
@@ -77,7 +184,7 @@ type ReflowUnit =
  */
 export function reflow(
   layout: Layout,
-  pieces: readonly PieceIn[] | Record<string, PieceIn> | undefined,
+  pieces: readonly ReflowPiece[] | Record<string, ReflowPiece> | undefined,
   cols: number,
 ): Layout {
   const safeCols = Math.max(1, Math.floor(cols));
@@ -107,22 +214,22 @@ export function reflow(
     return (pa.y - pb.y) || (pa.x - pb.x) || ((orderIndex.get(a) ?? 0) - (orderIndex.get(b) ?? 0));
   };
 
-  // Group non-empty sections so member pieces stay together during reflow.
+  // Group non-empty sections so member pieces stay together in the section's own order.
   const memberToSection = new Map<string, string>();
   const units: ReflowUnit[] = [];
   for (const sec of layout.sections ?? []) {
     const memberIds = [...new Set(sec.pieceIds)].filter((id) => !!getPlaced(layout, id) && !memberToSection.has(id));
     if (!memberIds.length) continue;
-    memberIds.sort(sortCanonical);
     for (const id of memberIds) memberToSection.set(id, sec.id);
-    const first = getPlaced(layout, memberIds[0])!;
+    const topLeft = [...memberIds].sort(sortCanonical)[0];
+    const first = getPlaced(layout, topLeft)!;
     units.push({
       kind: 'section',
       section: sec,
       memberIds,
       sortY: first.y,
       sortX: first.x,
-      sortIdx: orderIndex.get(memberIds[0]) ?? 0,
+      sortIdx: orderIndex.get(topLeft) ?? 0,
     });
   }
   for (const id of allIds) {
@@ -141,48 +248,46 @@ export function reflow(
   const placed: Record<string, Placed> = Object.create(null);
   const newOrder: string[] = [];
   const newSections: Section[] = [];
-  const occupied = new Occupancy([], gridW);
-  const cursor: Cursor = { x: 0, y: 0, rowHeight: 0 };
+  const skyline = new Array<number>(safeCols).fill(0);
 
   for (const unit of units) {
     if (unit.kind === 'piece') {
       const orig = getPlaced(layout, unit.id)!;
-      const piece = Object.hasOwn(pieceMap, unit.id) ? pieceMap[unit.id] : undefined;
-      const w = clampedWidth(orig, piece, gridW);
+      const rawPiece = Object.hasOwn(pieceMap, unit.id) ? pieceMap[unit.id] : undefined;
+      const enginePiece = rawPiece ? toEnginePiece(rawPiece) : undefined;
+      const w = clampedWidth(orig, enginePiece, gridW);
       const h = orig.h;
-      const pt = placeFirstFit(occupied, gridW, cursor, w, h);
-      const next: Placed = { id: unit.id, x: pt.x, y: pt.y, w, h, pinned: false };
-      placed[unit.id] = next;
-      occupied.add(next);
+      const pt = placeSkyline(skyline, w / CELL, h);
+      placed[unit.id] = { id: unit.id, x: pt.x, y: pt.y, w, h, pinned: false };
       newOrder.push(unit.id);
       continue;
     }
 
-    // Section: reflow member pieces inside the section's clamped width, then place the section as one block.
+    // Section: skyline-pack member pieces inside the section's clamped width in the section's own order,
+    // then place the section as one block on the outer skyline.
     const memberSizes = unit.memberIds.map((id) => {
       const orig = getPlaced(layout, id)!;
-      const piece = Object.hasOwn(pieceMap, id) ? pieceMap[id] : undefined;
-      return { id, w: clampedWidth(orig, piece, gridW), h: orig.h };
+      const rawPiece = Object.hasOwn(pieceMap, id) ? pieceMap[id] : undefined;
+      const enginePiece = rawPiece ? toEnginePiece(rawPiece) : undefined;
+      return { id, w: clampedWidth(orig, enginePiece, gridW), h: orig.h };
     });
     const maxMemberW = Math.max(...memberSizes.map((m) => m.w));
     const secTargetW = Math.min(gridW, Math.max(ceilCell(unit.section.w), maxMemberW));
-    const localOcc = new Occupancy([], secTargetW);
-    const localCursor: Cursor = { x: 0, y: 0, rowHeight: 0 };
+    const secTargetCols = Math.max(1, Math.floor(secTargetW / CELL));
+    const localSkyline = new Array<number>(secTargetCols).fill(0);
     const localPlaced: Placed[] = [];
 
     for (const m of memberSizes) {
-      const pt = placeFirstFit(localOcc, secTargetW, localCursor, m.w, m.h);
-      const lp: Placed = { id: m.id, x: pt.x, y: pt.y, w: m.w, h: m.h, pinned: false };
-      localOcc.add(lp);
-      localPlaced.push(lp);
+      const pt = placeSkyline(localSkyline, m.w / CELL, m.h);
+      localPlaced.push({ id: m.id, x: pt.x, y: pt.y, w: m.w, h: m.h, pinned: false });
     }
+
+    closeRightGaps(localPlaced, pieceMap, secTargetW);
 
     const secW = Math.max(...localPlaced.map((p) => p.x + p.w));
     const secH = Math.max(...localPlaced.map((p) => p.y + p.h));
-    const secPt = placeFirstFit(occupied, gridW, cursor, secW, secH);
+    const secPt = placeSkyline(skyline, secW / CELL, secH);
 
-    // Reserve the full section rectangle in outer occupancy so non-members cannot intrude into its frame.
-    occupied.add({ id: `__sec:${unit.section.id}`, x: secPt.x, y: secPt.y, w: secW, h: secH, pinned: false });
     for (const lp of localPlaced) {
       placed[lp.id] = { id: lp.id, x: secPt.x + lp.x, y: secPt.y + lp.y, w: lp.w, h: lp.h, pinned: false };
       newOrder.push(lp.id);
@@ -199,11 +304,13 @@ export function reflow(
     });
   }
 
+  closeRightGaps(Object.values(placed), pieceMap, gridW, newSections, memberToSection);
+
   const piecesOut: Record<string, PieceIn> = Object.create(null);
   let hasPieces = false;
   for (const id of newOrder) {
     if (Object.hasOwn(pieceMap, id)) {
-      piecesOut[id] = { ...pieceMap[id] };
+      piecesOut[id] = toEnginePiece(pieceMap[id]);
       hasPieces = true;
     }
   }
