@@ -1,20 +1,30 @@
 /** Capture the builder for the README's annotated figure: a 1440×900 screenshot at 2× plus the exact box of every
  *  part the figure labels (CSS px), so leader lines land on real elements.
- *    npx tsx scripts/readme-shot.ts [appId] [userId]   (against `npm run dev`)
+ *    npx tsx scripts/readme-shot.ts [appId] [userId] [--theme light|dark]   (against `npm run dev`)
  *  → docs/images/annotated/builder.png + docs/images/annotated/boxes.json */
 import fs from 'node:fs';
 import { chromium, request as pwRequest } from '@playwright/test';
 
 const ORIGIN = 'http://localhost:4400';
-const APP = process.argv[2] ?? 'app_Bp81rSXm02Ys', USER = process.argv[3] ?? 'usr_nora';
+const posArgs = process.argv.slice(2).filter((a, i, arr) => a !== '--theme' && arr[i - 1] !== '--theme');
+const themeIdx = process.argv.indexOf('--theme');
+const THEME = themeIdx >= 0 && process.argv[themeIdx + 1] === 'dark' ? 'dark' : 'light';
+const USER = posArgs[1] ?? 'usr_nora';
 const OUT = 'docs/images/annotated';
 fs.mkdirSync(OUT, { recursive: true });
 
 const api = await pwRequest.newContext({ baseURL: ORIGIN, extraHTTPHeaders: { origin: ORIGIN } });
 await api.post('/api/login', { data: { userId: USER } });
+let APP = posArgs[0] ?? 'app_Bp81rSXm02Ys';
+const listRes = await api.get('/api/apps');
+if (listRes.ok()) {
+  const { apps } = (await listRes.json()) as { apps: Array<{ id: string }> };
+  if (apps.length && !apps.some((a) => a.id === APP)) APP = apps[0].id;
+}
 const browser = await chromium.launch();
 const ctx = await browser.newContext({ storageState: await api.storageState(), viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2, reducedMotion: 'reduce' });
 const page = await ctx.newPage();
+await page.addInitScript((t) => { localStorage.setItem('amphion:theme', t); }, THEME);
 await page.goto(`${ORIGIN}/?app=${APP}`);
 await page.locator('#preview iframe').waitFor();
 await page.frameLocator('#preview iframe').locator('.k-title').first().waitFor();

@@ -15,11 +15,11 @@ Named after Amphion, who built the walls of Thebes by playing music: the stones 
 <br>
 
 <p align="center">
-  <img src="docs/images/builder-annotated.png" alt="The Amphion builder with a DME go-live tracker open, every part labelled: the version you're viewing, the dock (My apps, About this app, Data, Code, Share, Connections, Settings), draft or live, full screen, Arrange, the app in its sealed frame, the version ring, the last change, the request bar, history and the Send button" width="100%">
+  <img src="docs/images/builder-annotated.png" alt="The Amphion builder in Light (Schematic) mode with a DME go-live tracker open, every part labelled: the version you're viewing, the dock (My apps, About this app, Data, Code, Share, Connections, Settings), draft or live, theme toggle, full screen, Arrange, the app in its sealed frame, the version ring, the last change, the request bar, history and the Send button" width="100%">
 </p>
 
 <p align="center">
-  <sub>The builder with one app open. Regenerate after UI changes: <code>npx tsx scripts/readme-shot.ts</code>, then <code>npx tsx scripts/readme-figure.ts</code>.</sub>
+  <sub>The builder with one app open. Regenerate after UI changes: <code>npx tsx scripts/readme-shot.ts</code> (pass <code>--theme dark</code> for Smoked glass), then <code>npx tsx scripts/readme-figure.ts</code>.</sub>
 </p>
 
 ## Demo
@@ -33,14 +33,6 @@ Named after Amphion, who built the walls of Thebes by playing music: the stones 
 <p align="center">
   <sub>Real end-to-end build with <strong>Claude Haiku 5.5</strong> (build wait fast-forwarded 4×): centered prompt bar → blob-drop morph → live Harmony <em>Fax to order</em> Bento dashboard → Arrange mode (draw-to-fit squeeze, multi-select <strong>Make section</strong>, Collapse/Expand, save <code>v2</code>) → spring dock → Code &amp; Data split with bidirectional piece-to-code hover → rotary version ring (<code>v1</code> ↔ <code>v2</code>) → smooth corner &amp; surface morph into <strong>Dark (Smoked glass)</strong>.</sub>
 </p>
-
-<details>
-<summary>Dark mode walkthrough</summary>
-<br>
-<p align="center">
-  <img src="docs/images/demo.gif" alt="Amphion builder live demo in Dark mode: spring dock, Arrange mode on the dot grid, rotary version ring, Code and Data split view with bidirectional amber piece hover, and full-screen preview" width="100%">
-</p>
-</details>
 
 ---
 
@@ -159,6 +151,12 @@ All requests go through one [proxy](server/connections/proxy.ts) that:
 
 This build delivers sends to a **local test sink** that can be read in the panel. No message leaves the machine.
 
+### AI models & spend tracking
+
+Open **Settings** (bottom of the left dock) to choose your AI model per person — **Gemini 3.8 Flash** (default, paired with Flash-Lite as context keeper), **Claude Haiku 5.5**, or **Claude Sonnet 5.5** (both paired with Haiku). Models whose provider key is unset appear disabled and are refused on the server.
+
+**Settings → Usage** (and `npm run usage` in the terminal) reads directly from the shared **$8 spend ledger** and shows a two-part bar separating **measured** spend from **worst-case** reservations on aborted/timed-out calls, broken down by model (calls, failures, charged, typical time). Everyone sees their own spend; admins also see per-person totals.
+
 ---
 
 ## Example apps
@@ -207,12 +205,13 @@ Open **[localhost:4400](http://localhost:4400)**, choose a fictional staff membe
 - **Real AI builds** use live Gemini or Claude jobs (never mocked fallbacks). Set `GEMINI_API_KEY` and/or `ANTHROPIC_API_KEY` in your local `.env` to generate and edit apps from plain English (choose your model in **Settings → AI model**).
 - **Seeding** creates fictional company data and a separate sample copy under `data/`. The sample clock is fixed, so "today" queries show consistent rows on any date.
 
-### Tests
+### Tests & CLI checks
 
 ```sh
 npm run typecheck
 npm test
 npm run test:e2e
+npm run usage
 ```
 
 - **453 unit & integration tests** (`npm test`): layout geometry and arrange rules, deterministic code generation and piece mapping, permissions, Origin guards, data-fit checks, seed scanning, AI spend ledger, version ring state, group sharing and frozen prospect snapshots, the connection proxy (address checks, redirects, quotas, kill switch), held sends, and connections inside generated apps.
@@ -234,7 +233,7 @@ This makes paid Gemini calls through the project's **$8 spend ledger** and saves
 
 ```mermaid
 flowchart LR
-    U["Plain-English prompt"] --> H["Plan & Build<br/>Gemini + $8 spend ledger"]
+    U["Plain-English prompt"] --> H["Plan & Build<br/>Gemini / Claude + $8 ledger"]
     H --> V["Strict Spec Validation<br/>& Seed Guard"]
     V --> L["12-Col Layout Engine<br/>& Deterministic Generator"]
     L --> C["Code Checks &<br/>Server esbuild"]
@@ -245,7 +244,7 @@ flowchart LR
 ```
 
 1. **Describe the app as data.** The [app format](shared/app-spec.ts) lists pieces in reading order, saved-record collections, pure logic functions, and optional custom React pieces. Schema and cross-reference checks reject invalid shapes before any code is generated.
-2. **Plan, then build.** The [harness](server/harness/) runs separate Gemini calls with [structured prompts](server/harness/prompts.ts) and a light JSON schema derived from [the strict contracts](server/harness/contract.ts); the server enforces every rule afterward.
+2. **Plan, then build.** The [harness](server/harness/) runs separate model calls (Gemini 3.8 Flash + Flash-Lite, or Claude Haiku / Sonnet 5.5 + Haiku) with [structured prompts](server/harness/prompts.ts) and a light JSON schema derived from [the strict contracts](server/harness/contract.ts); the server enforces every rule afterward.
 3. **Set access and sample data.** Permitted collections and queries are derived from the spec. The [seed guard](server/apps/sample-data.ts) replaces patient-detail and person fields with generated values, scans text for identifiers, and falls back to generated rows on any scan failure.
 4. **Place the pieces.** The [layout engine](shared/layout/) uses a 12-column square dot grid with quarter-cell vertical steps. The [renderer](runtime/kit/spec-app.tsx) measures real content heights while keeping hand-placed pieces pinned and stacking pieces on phones.
 5. **Generate and compile.** The [generator](server/apps/generator.ts) turns a validated spec into deterministic, read-only React source (same spec in, byte-identical source out). [Code checks](server/apps/checks.ts) reject prohibited APIs, and [esbuild](server/apps/compile.ts) compiles on the server with allowed imports only.
@@ -292,9 +291,9 @@ Staff-facing apps follow [Harmony's product language](docs/research/harmony-ui.m
 
 ## Measured results
 
-The test set holds 23 requests. Each runs twice from scratch, then its follow-up change. It goes through the real builder: real Gemini, the spend ledger, and the sealed preview in a real browser. **Every run is published, including the spoiled ones.** Details are in [evaluation-runs/](evaluation-runs/).
+The test set holds 23 requests. Each runs twice from scratch, then its follow-up change. It goes through the real builder: real Gemini or Claude calls, the shared spend ledger, and the sealed preview in a real browser. **Every run is published, including the spoiled ones.** Details are in [evaluation-runs/](evaluation-runs/).
 
-**Counted run:** 7 Dec 2026, on the final harness, one request at a time ([summary](evaluation-runs/live-2026-12-07T03-27-41/summary.md), [cause of every result](evaluation-runs/live-2026-12-07T03-27-41/causes.json)).
+**Gemini 3.8 Flash (counted run):** 7 Dec 2026, on the final harness, one request at a time ([summary](evaluation-runs/live-2026-12-07T03-27-41/summary.md), [cause of every result](evaluation-runs/live-2026-12-07T03-27-41/causes.json)).
 
 | | Tuning cases: new app | Tuning cases: change | Held-out cases: new app | Held-out cases: change |
 |---|---|---|---|---|
@@ -319,7 +318,15 @@ What changed after this run:
 
 The time budget was **not** changed. It is a locked decision.
 
-<!-- RERUN -->
+**Claude Haiku 5.5 (baseline run):** 7 Dec 2026, 61 phases, `$0.34`, zero provider errors ([summary](evaluation-runs/live-claude-haiku-2026-12-07T04-19-31/summary.md), [causes](evaluation-runs/live-claude-haiku-2026-12-07T04-19-31/causes.json)):
+
+| | Tuning cases: new app | Tuning cases: change | Held-out cases: new app | Held-out cases: change |
+|---|---|---|---|---|
+| Worked on the first try | 18 / 36 | 3 / 13 | 2 / 10 | 0 / 2 |
+| Worked after repairs | 24 / 36 | 3 / 13 | 4 / 10 | 0 / 2 |
+| Time to a working app (median / worst) | 11.2 s / 19.4 s | 6.3 s / 13.9 s | 11.8 s / 11.8 s | — |
+
+Of the 30 non-passing phases: 17 over-declined (treating user-entered trackers or schema edits as missing capabilities), 9 ran over the time budget, and 4 failed checks. Claude-only prompt clarifications (`server/harness/text/model-notes.ts`) were added afterward without changing Gemini's prompt prefix.
 
 Earlier spoiled runs, kept but not counted, are in [evaluation-runs/spoiled/](evaluation-runs/spoiled/README.md).
 
@@ -335,7 +342,7 @@ Earlier spoiled runs, kept but not counted, are in [evaluation-runs/spoiled/](ev
 ## Decisions, sessions & repo map
 
 - [docs/DECISIONS.md](docs/DECISIONS.md) — Architectural choices, rejected options, review findings, and build amendments.
-- [docs/DESIGN.md](docs/DESIGN.md) — Obsidian visual system and interaction rules.
+- [docs/DESIGN.md](docs/DESIGN.md) — Builder & kit visual system, tokens, and interaction rules.
 - [docs/UI-BUILD.md](docs/UI-BUILD.md) — All 10 UI components completed and verified.
 - [docs/PLAN.md](docs/PLAN.md) — Build sequence and review checkpoints.
 - [sessions/MANIFEST.json](sessions/MANIFEST.json) — Exported agent conversations (`npm run sessions:snapshot -- --export`), unedited except for scrubbed keys/tokens.
