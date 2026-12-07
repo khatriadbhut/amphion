@@ -3,6 +3,8 @@ import type { ProxyDeps } from './connections/proxy.js';
 import { mountAppRoutes } from './apps/routes.js';
 import { GoogleGenAI } from '@google/genai';
 import { GeminiProvider } from './ai/gemini.js';
+import { ClaudeProvider } from './ai/claude.js';
+import { mountModelChoice } from './ai/model-choice.js';
 import { MeasuredAiProvider } from './ai/measured-provider.js';
 import { SpendLedger } from './ai/ledger.js';
 import { Harness, type HarnessOptions } from './harness/jobs.js';
@@ -90,13 +92,20 @@ export function createBuilderApp(db: DB, harnessOptions?: HarnessOptions, connec
   app.use(express.json({ limit: '8mb' }));
   app.use(sessionMiddleware(db));
 
+  const ledger = new SpendLedger(db); // one ledger: both providers count against the same cap
   const provider = harnessOptions ? harnessOptions.provider : config.ai.geminiKey
-    ? new MeasuredAiProvider({ provider: new GeminiProvider(new GoogleGenAI({ apiKey: config.ai.geminiKey })), ledger: new SpendLedger(db) })
+    ? new MeasuredAiProvider({ provider: new GeminiProvider(new GoogleGenAI({ apiKey: config.ai.geminiKey })), ledger })
+    : undefined;
+  const claude = harnessOptions ? harnessOptions.claude : config.ai.anthropicKey
+    ? new MeasuredAiProvider({ provider: ClaudeProvider.fromKey(config.ai.anthropicKey), ledger })
     : undefined;
   const harness = new Harness(db, { limiter: new ModelLimiter({
     'gemini-3.8-flash': Number(process.env.GEMINI_FLASH_RPM ?? 10),
     'gemini-3.5-flash-lite': Number(process.env.GEMINI_LITE_RPM ?? 20),
-  }), ...harnessOptions, provider });
+    'claude-haiku-5-5': Number(process.env.CLAUDE_HAIKU_RPM ?? 50),
+    'claude-sonnet-5-5': Number(process.env.CLAUDE_SONNET_RPM ?? 50),
+  }), ...harnessOptions, provider, claude });
+  mountModelChoice(app, db, (p) => (p === 'gemini' ? !!provider : !!claude));
   app.locals.harness = harness;
   mountHarness(app, harness);
   mountAppRoutes(app, db);

@@ -1,6 +1,7 @@
 /** The live test set (locked item 16): every case, N fresh runs, then its follow-up edit, through the REAL builder
  *  API against `npm run dev` (real Gemini, the project ledger, the sealed preview in a real browser).
  *    npx tsx scripts/run-test-set.ts [--runs 2] [--split all|tuning|held_out] [--only id,id] [--concurrency 2]
+ *                                    [--user usr_nora] [--model gemini|claude-haiku|claude-sonnet]  (the person's Settings choice)
  *  Writes test-results/live-<stamp>/{results.jsonl, summary.md, <case>-<run>-<phase>.{json,png}}.
  *  Semantic checks (e.g. "organizes_three_week_tasks") are judged afterwards from the saved specs and screenshots
  *  (decided: Claude judges; the owner spot-checks) — this script records them as "to judge". */
@@ -13,8 +14,9 @@ import type { EvaluationCase, EvaluationOutcome } from '../server/evaluation/typ
 
 const arg = (k: string, d: string) => (process.argv.includes(`--${k}`) ? process.argv[process.argv.indexOf(`--${k}`) + 1] : d);
 const RUNS = Number(arg('runs', '2')), SPLIT = arg('split', 'all'), ONLY = arg('only', ''), CONC = Number(arg('concurrency', '2'));
+const USER = arg('user', 'usr_nora'), MODEL = arg('model', '');
 const ORIGIN = 'http://localhost:4400';
-const OUT = path.join('evaluation-runs', `live-${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}`);
+const OUT = path.join('evaluation-runs', `live-${MODEL ? `${MODEL}-` : ''}${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}`);
 fs.mkdirSync(OUT, { recursive: true });
 const held = new Set<string>(HELD_OUT_CASE_IDS);
 const cases = EVALUATION_CASES.filter((c) => (ONLY ? ONLY.split(',').includes(c.id) : SPLIT === 'all' || (SPLIT === 'held_out') === held.has(c.id)));
@@ -27,7 +29,9 @@ interface Phase { case: string; split: string; run: number; phase: 'create' | 'e
 
 const api = await pwRequest.newContext({ baseURL: ORIGIN, extraHTTPHeaders: { origin: ORIGIN }, timeout: 20_000 });
 await api.get('/api/health');
-await api.post('/api/login', { data: { userId: 'usr_nora' } });
+await api.post('/api/login', { data: { userId: USER } });
+if (MODEL) { const r = await api.put('/api/me/ai-model', { data: { choice: MODEL } }); if (!r.ok()) throw new Error(`can't pick ${MODEL}: ${r.status()} ${await r.text()}`); }
+const CHOSEN = (await (await api.get('/api/me/ai-model')).json()).choice as string;
 const browser = await chromium.launch();
 const ctx: BrowserContext = await browser.newContext({ storageState: await api.storageState(), viewport: { width: 1440, height: 1000 } });
 const call = async (p: string, body?: unknown) => { const r = await api.fetch(p, { method: body === undefined ? 'GET' : 'POST', ...(body === undefined ? {} : { data: body }) }); const j = await r.json().catch(() => ({})); if (!r.ok()) throw new Error(`${p}: ${r.status()} ${j.error ?? ''}`); return j; };
@@ -110,7 +114,7 @@ out.end();
 // ---------- summary (headline: first-try success and time to a working app)
 const pct = (n: number, d: number) => (d ? `${Math.round((100 * n) / d)}%` : '—');
 const med = (xs: number[]) => { const s = [...xs].sort((a, b) => a - b); return s.length ? s[Math.floor(s.length / 2)] : 0; };
-const lines: string[] = [`# Live test set — ${new Date().toISOString()}`, '', `Cases: ${cases.length} · runs each: ${RUNS} · model: gemini-3.8-flash (+3.5 Flash-Lite keeper)`, ''];
+const lines: string[] = [`# Live test set — ${new Date().toISOString()}`, '', `Cases: ${cases.length} · runs each: ${RUNS} · model choice: ${CHOSEN} (person ${USER}) · concurrency ${CONC}`, ''];
 for (const split of ['tuning', 'held_out']) for (const ph of ['create', 'edit'] as const) {
   const rs = results.filter((r) => r.split === split && r.phase === ph); if (!rs.length) continue;
   const ok = rs.filter((r) => r.allowedOutcome && r.outcome !== 'failed' && r.outcome !== 'timeout'), first = rs.filter((r) => r.firstTry), times = ok.filter((r) => r.outcome === 'app').map((r) => r.wallMs / 1000);

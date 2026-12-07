@@ -9,6 +9,7 @@ import { type AppSpec } from '../../shared/app-spec.js';
 import { getApp, getVersion, createApp, addVersion } from '../apps/store.js';
 import { guardSeedRows, sampleRows, type SeedReport } from '../apps/sample-data.js';
 import { GENERATOR_VERSION, SpecError } from '../apps/generator.js';
+import { choiceOf, MODELS, type ModelChoice } from '../ai/model-choice.js';
 import { applyAliases, type AliasFix } from './aliases.js';
 import { checkAll, type Checked } from './assemble.js';
 import { ModelLimiter, delay } from './limiter.js';
@@ -37,13 +38,15 @@ export interface Task {
 export interface JobContext {
   row: JobRow; budget: RequestBudget; controller: AbortController; fixes: AliasFix[];
   tasks: Task[]; plan?: Plan; answers?: Answer[]; pending?: Pending;
-  problemLog?: { stage: string; problems: string[] }[]; // check problems per round (design messages only, never row content)
+  problemLog?: { stage: string; problems: string[] }[];
+  choice?: ModelChoice; // the creator's model choice, fixed when the job starts // check problems per round (design messages only, never row content)
   deadline?: ReturnType<typeof setTimeout>; previewTimer?: ReturnType<typeof setTimeout>;
   resume?: () => Promise<void>; repairPreview?: (problems: string[], pieceId?: string) => Promise<void>;
   original?: AppSpec; keeper?: Keeper; messageId?: string; note?: string; disposed?: boolean; seedReport?: SeedReport[];
 }
 export interface HarnessOptions {
   provider?: MeasuredAiProvider; limiter?: ModelLimiter;
+  claude?: MeasuredAiProvider; // used when the job's creator chose a Claude model in Settings (same ledger, same cap)
   budget?: Partial<Omit<RequestBudgetOptions, 'kind'>>; previewTimeoutMs?: number; backoffMs?: number;
 }
 export class Harness {
@@ -76,6 +79,8 @@ export class Harness {
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(id, appId ?? null, kind, state, request, now(), now(), personId, app?.draft_version_id ?? null, app?.revision ?? null);
     const row = this.get(id);
     const c: JobContext = { row, budget: new RequestBudget({ kind: kind === 'create' ? 'create' : 'edit', ...this.options.budget }), controller: new AbortController(), fixes: [], tasks: [] };
+    const wanted = choiceOf(this.db, row.created_by);
+    c.choice = MODELS[wanted].provider === 'anthropic' && !this.options.claude ? 'gemini' : wanted;
     this.live.set(id, c);
     if (kind === 'change') {
       c.messageId = newId('msg');
@@ -100,7 +105,7 @@ export class Harness {
     return { generator: GENERATOR_VERSION, compiler: compilerVersion, budget: c.budget.snapshot(),
       repairs: c.budget.snapshot().repairsUsed,
       calls: this.db.prepare('SELECT id, purpose, provider, model, status, input_tokens, cached_tokens, output_tokens, ms, cost_usd, error FROM ai_calls WHERE request_id = ? ORDER BY rowid').all(c.row.id),
-      aliasFixes: c.fixes, timings: c.tasks.map(t => ({ stage: t.stage, ms: t.totalMs ?? 0 })), seedReport: c.seedReport ?? [], problems: c.problemLog ?? [] };
+      aliasFixes: c.fixes, timings: c.tasks.map(t => ({ stage: t.stage, ms: t.totalMs ?? 0 })), seedReport: c.seedReport ?? [], problems: c.problemLog ?? [], model: c.choice ?? 'gemini' };
   }
   event(c: JobContext, stage: string, text: string) {
     c.row.state = stage;
@@ -178,11 +183,13 @@ export class Harness {
     const prompt = repair ? repairPrompt({ stage: task.stage, original, previous: task.previous, problems: repair }) : original;
     for (let attempt = 0; ; attempt++) {
       if (!this.alive(c)) throw new Error('expired');
-      const model = this.options.provider!.offline ? 'fixture-offline' : task.purpose === 'keeper' ? 'gemini-3.5-flash-lite' : 'gemini-3.8-flash';
+      const chosen = MODELS[c.choice ?? 'gemini'];
+      const model = this.options.provider!.offline ? 'fixture-offline' : task.purpose === 'keeper' ? chosen.keeper : chosen.main;
+      const provider = model.startsWith('claude-') ? this.options.claude! : this.options.provider!;
       await this.limiter.acquire(model, c.budget, c.controller.signal);
       if (repair && !this.canRepair(c, task)) throw new SpecError(['Not enough time remains after queuing the repair']);
       try {
-        const result = await this.options.provider!.execute({ requestId: c.row.id, appId: c.row.app_id, purpose: repair ? 'repair' : task.purpose,
+        const result = await provider.execute({ requestId: c.row.id, appId: c.row.app_id, purpose: repair ? 'repair' : task.purpose,
           model, thinking: task.thinking, maxInputTokens: 100_000, maxOutputTokens: 12_000,
           payload: { ...prompt, responseSchema: geminiSchema(task.schema) } }, { budget: c.budget, signal: c.controller.signal });
         task.duration = result.durationMs;

@@ -500,8 +500,18 @@ async function panel(name: string) {
     buttons(box, '[data-app]', b => { b.onclick = () => action(() => openApp(b.dataset.app!)); });
     buttons(box, '[data-new]', b => { b.onclick = () => { if (S.busy || S.arranging || S.publishing) return toast('Finish this build or arrangement first.'); ++S.mountSeq; closeFrame(); closeSplit(); S.app = undefined; S.messages = []; S.versions = []; S.viewing = undefined; renderApp(); renderRing(); renderMessages(); input.disabled = false; input.value = ''; input.placeholder = 'Describe a tool your team needs'; history.replaceState(null, '', '/'); closePanel(); chat('collapsed'); phase('empty'); input.focus(); }; });
   } else if (name === 'settings') {
-    const me = await api('/api/me'); box.innerHTML = `<p>Signed in as ${esc(me.name)}</p><p class="hint">Obsidian preview. Apps opened by the team use their own theme.</p><button class="wide" data-logout>Sign out</button>`;
+    const me = await api('/api/me');
+    type ModelView = { choice: string; options: { id: string; label: string; note: string; available: boolean; reason?: string }[] };
+    const models = await api<ModelView>('/api/me/ai-model').catch(() => undefined);
+    const modelRows = (m: ModelView) => m.options.map(o => `<button type="button" role="radio" class="model-row${o.id === m.choice ? ' on' : ''}" data-model="${esc(o.id)}" aria-checked="${o.id === m.choice}" ${o.available ? '' : `disabled title="${esc(o.reason ?? '')}"`}><span class="model-dot" aria-hidden="true"></span><span class="model-name">${esc(o.label)}</span><span class="model-note">${esc(o.available ? o.note : o.reason ?? '')}</span></button>`).join('');
+    box.innerHTML = `<p>Signed in as ${esc(me.name)}</p>${models ? `<div class="model-choice"><p class="lbl" id="modelLbl">AI model for your builds and changes</p><div role="radiogroup" aria-labelledby="modelLbl" id="modelGroup">${modelRows(models)}</div></div>` : ''}<p class="hint">Obsidian preview. Apps opened by the team use their own theme.</p><button class="wide" data-logout>Sign out</button>`;
     buttons(box, '[data-logout]', b => { b.onclick = () => action(async () => { if (S.job) await api(`/api/jobs/${S.job}/cancel`, 'POST', {}); await api('/api/logout', 'POST', {}); sessionStorage.removeItem('builderJob'); location.assign('/'); }); });
+    const group = box.querySelector<HTMLElement>('#modelGroup');
+    if (group) buttons(group, '[data-model]', b => { b.onclick = () => action(async () => {
+      const next = await api<ModelView>('/api/me/ai-model', 'PUT', { choice: b.dataset.model });
+      group.innerHTML = modelRows(next); group.querySelectorAll<HTMLButtonElement>('[data-model]').forEach(x => { x.onclick = b.onclick; });
+      toast(`New builds and changes use ${next.options.find(o => o.id === next.choice)?.label}.`);
+    }); });
   } else if (name === 'connect') { await renderConnections(box, toast, () => S.panel === 'connect'); }
   else if (!a) { box.innerHTML = '<p class="hint">Build an app first.</p>'; }
   else if (!a.canEdit) { box.innerHTML = '<p class="hint">Only editors can open this panel.</p>'; }

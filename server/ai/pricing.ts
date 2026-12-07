@@ -65,6 +65,18 @@ const BASE_2026_RATES_NANO: Readonly<Record<AiModelId, TokenRatesNano>> = Object
     cachedInputNanoPerToken: 30,
     outputNanoPerToken: 2500,
   }),
+  // Claude (claude-api skill, models.md / prompt-caching.md): Haiku 5.5 $0.10 / $0.50 per MTok for prompts of 100K
+  // tokens or fewer (the provider refuses larger), cache reads 0.1x; Sonnet 5.5 $2 / $10, cache reads $0.10.
+  'claude-haiku-5-5': Object.freeze({
+    inputNanoPerToken: 100,
+    cachedInputNanoPerToken: 10,
+    outputNanoPerToken: 500,
+  }),
+  'claude-sonnet-5-5': Object.freeze({
+    inputNanoPerToken: 2000,
+    cachedInputNanoPerToken: 100,
+    outputNanoPerToken: 10000,
+  }),
   [FIXTURE_MODEL]: Object.freeze({
     inputNanoPerToken: 0,
     cachedInputNanoPerToken: 0,
@@ -184,7 +196,8 @@ export function getModelRatesNano(
   }
 
   const tsMs = parseAsOfTimestampMs(options?.asOf);
-  const multiplier = tsMs >= PRICE_DOUBLING_UTC_MS ? 2 : 1;
+  // the recorded 2027 doubling is a Gemini pricing assumption; Claude prices are fixed
+  const multiplier = tsMs >= PRICE_DOUBLING_UTC_MS && model.startsWith('gemini-') ? 2 : 1;
   return {
     inputNanoPerToken: safeMulNano(base.inputNanoPerToken, multiplier, 'input rate'),
     cachedInputNanoPerToken: safeMulNano(

@@ -21,6 +21,8 @@ export const FIXTURE_MODEL = 'fixture-offline' as const;
 export const AI_MODELS = [
   'gemini-3.8-flash',
   'gemini-3.5-flash-lite',
+  'claude-haiku-5-5',
+  'claude-sonnet-5-5',
   FIXTURE_MODEL,
 ] as const;
 export type AiModelId = (typeof AI_MODELS)[number];
