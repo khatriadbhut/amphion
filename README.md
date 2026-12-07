@@ -204,7 +204,7 @@ npm run dev
 Open **[localhost:4400](http://localhost:4400)**, choose a fictional staff member, and sign in.
 
 - **Example apps & lab work immediately without an API key.** Open **My apps** in the left dock (or visit `/lab/sealed` as **Nora**) to try the seeded example apps, Arrange mode, Code/Data split view, and Attack lab.
-- **Real AI builds** use live Gemini jobs (never mocked fallbacks). Set `GEMINI_API_KEY` in your local `.env` to generate and edit apps from plain English.
+- **Real AI builds** use live Gemini or Claude jobs (never mocked fallbacks). Set `GEMINI_API_KEY` and/or `ANTHROPIC_API_KEY` in your local `.env` to generate and edit apps from plain English (choose your model in **Settings → AI model**).
 - **Seeding** creates fictional company data and a separate sample copy under `data/`. The sample clock is fixed, so "today" queries show consistent rows on any date.
 
 ### Tests
@@ -277,7 +277,7 @@ The [attack lab](runtime/lab/attack-app.js) runs **46 escape attempts** (cookie 
 
 ## The kit
 
-Staff-facing apps follow [Harmony's product language](docs/research/harmony-ui.md) (warm canvas, inset-ring white cards, Inter + Geist Mono, large regular-weight numbers, status dots paired with words). Inside the builder, apps render in Obsidian dark mode with the same layout and tokens ([runtime/kit/kit.css](runtime/kit/kit.css)).
+Staff-facing apps follow [Harmony's product language](docs/research/harmony-ui.md) (warm canvas, inset-ring white cards, Inter + Geist Mono, large regular-weight numbers, status dots paired with words). Inside the builder, apps follow your active mode: dark in **Smoked glass**, or Harmony's light theme in **Schematic** ([runtime/kit/kit.css](runtime/kit/kit.css)).
 
 | Need | Pieces |
 | --- | --- |
@@ -342,11 +342,11 @@ Earlier spoiled runs, kept but not counted, are in [evaluation-runs/spoiled/](ev
 
 | Folder | Contents |
 | --- | --- |
-| `client/` | Obsidian builder UI, spring dock, rotary version ring, Code/Data split inspector, frame bridge |
+| `client/` | Builder UI (Dark Smoked glass & Light Schematic), spring dock, rotary version ring, Code/Data split inspector, frame bridge |
 | `docs/` | Decisions, security notes, design rules, UI build checklist, research, briefs, demo images |
 | `runtime/` | In-frame bridge client, Arrange/hover controls, React kit, local fonts, lab apps |
 | `scripts/` | Prompt tuning, evaluation runner, compile/query checks, session snapshot export |
 | `server/` | Dual-origin HTTP servers, SQLite storage, access control, deterministic generator, esbuild compiler, AI ledger |
 | `sessions/` | Exported agent conversations and manifest |
 | `shared/` | App & bridge contracts, 12-column dot-grid layout & arrange engine, example apps |
-| `tests/` | 439 unit & integration tests (Vitest) + 45 browser & security tests (Playwright) |
+| `tests/` | 453 unit & integration tests (Vitest) + 46 browser & security tests (Playwright) |
