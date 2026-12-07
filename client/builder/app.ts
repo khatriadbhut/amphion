@@ -2,7 +2,7 @@ import { renderConnections, updateConnectionsBadge } from './connections.js';
 import { mountSealedFrame, saveFile } from '../bridge/host.js';
 import { mountPendingPreview, type PendingPreview } from '../lab/pending.js';
 import { VersionRing } from './version-ring.js';
-import { VerticalDock } from './dock.js';
+import { IslandDock } from './island.js';
 import { mapSourcePieces, type SourcePieceMap } from './code-map.js';
 import type { Layout } from '../../shared/layout/types.js';
 import { mountSharing } from './sharing.js';
@@ -182,6 +182,7 @@ async function openApp(id: string) {
 }
 function setFullPreview(on: boolean) {
   const next = on && !!S.app && !S.arranging;
+  if (next && S.panel) closePanel();
   document.body.classList.toggle('full-preview', next);
   $('exitFull').hidden = !next;
   $('fullscreenBtn').setAttribute('aria-pressed', next ? 'true' : 'false');
@@ -371,26 +372,34 @@ function showQuestions(job: Job) {
 }
 const titles: Record<string,string> = { apps: 'My apps', about: 'About this app', data: 'Data', code: 'Code', share: 'Share', connect: 'Connections', settings: 'Settings' };
 const dock = $('dock');
-const verticalDock = new VerticalDock(dock, $('dockBg'));
+const island = new IslandDock({
+  island: $('island'),
+  shape: $('islandShape'),
+  ring: $('islandRing'),
+  dim: $('islandDim'),
+  dock,
+  sheet: $('sheet'),
+  body: $('sheetBody'),
+  onRequestClose: () => closePanel(),
+});
 let disposeSharing: (() => void) | undefined;
 let panelSeq = 0;
 function syncDockActive() {
-  const active = S.panel ?? S.split;
-  buttons(dock, 'button', b => b.classList.toggle('on', b.dataset.panel === active));
+  island.syncActive(S.panel ?? S.split ?? null);
 }
-function closePanel() {
+function closePanel(keepHighlight = false) {
   ++panelSeq;
   disposeSharing?.(); disposeSharing = undefined;
+  const wasOpen = !!S.panel;
   S.panel = undefined;
-  $('dockShell').classList.remove('open');
-  document.body.classList.remove('dock-open');
+  document.body.classList.remove('dock-open', 'island-open');
   $('sheet').classList.remove('open');
   $('sheet').inert = true;
-  verticalDock.setOpen(false);
-  syncDockActive();
+  if (wasOpen) island.close();
+  if (!keepHighlight) syncDockActive();
   setTimeout(drawWires, 300);
 }
-function closeSplit() {
+function closeSplit(keepHighlight = false) {
   if (!S.split) return;
   S.split = undefined;
   S.splitSource = undefined;
@@ -403,7 +412,7 @@ function closeSplit() {
   $('splitCopy').hidden = true;
   S.frame?.host.command('inspect', { on: false });
   S.frame?.host.command('hover_piece', {});
-  syncDockActive();
+  if (!keepHighlight) syncDockActive();
   requestAnimationFrame(drawWires);
 }
 function setSplitMeta(text: string, hot = false) {
@@ -520,7 +529,7 @@ async function renderSplitContent() {
 }
 async function openSplit(mode: 'code' | 'data') {
   if (S.split === mode) { closeSplit(); return; }
-  closePanel();
+  closePanel(true);
   setFullPreview(false);
   S.split = mode;
   document.body.classList.add('split-open');
@@ -534,22 +543,26 @@ async function panel(name: string) {
   if (name === 'code' || name === 'data') { await openSplit(name); return; }
   if (S.panel === name) { closePanel(); return; }
   disposeSharing?.(); disposeSharing = undefined;
-  closeSplit();
+  closeSplit(true);
+  const wasPanel = S.panel;
   const seq = ++panelSeq;
   S.panel = name;
-  $('sheetTitle').textContent = titles[name];
-  $('dockShell').classList.add('open');
-  document.body.classList.add('dock-open');
+  document.body.classList.add('island-open');
   $('sheet').classList.add('open');
   $('sheet').inert = false;
-  verticalDock.setOpen(true);
   syncDockActive();
-  setTimeout(drawWires, 300);
   const box = $('sheetBody'), a = S.app;
+  if (wasPanel) {
+    await island.fadeOutForSwitch();
+    if (panelSeq !== seq || S.panel !== name) return;
+  }
+  $('sheetTitle').textContent = titles[name];
   box.textContent = 'Loading…';
+  island.open(name, !!wasPanel);
+  setTimeout(drawWires, 300);
   if (name === 'apps') {
     const apps = await api<{id: string; title: string; state: string; updated: string}[]>('/api/apps');
-    if (S.panel !== name) return;
+    if (panelSeq !== seq || S.panel !== name) return;
     box.innerHTML = `<div class="list">${apps.map(x => `<button class="item" data-app="${x.id}"><span class="led ${x.state.toLowerCase()}"></span><span><b>${esc(x.title)}</b><small>${x.state} · ${esc(new Date(x.updated).toLocaleDateString())}</small></span></button>`).join('') || '<p class="hint">Your apps will appear here.</p>'}</div><button class="wide" data-new>New app</button>`;
     buttons(box, '[data-app]', b => { b.onclick = () => action(() => openApp(b.dataset.app!)); });
     buttons(box, '[data-new]', b => { b.onclick = () => { if (S.busy || S.arranging || S.publishing) return toast('Finish this build or arrangement first.'); ++S.mountSeq; closeFrame(); closeSplit(); S.app = undefined; S.messages = []; S.versions = []; S.viewing = undefined; renderApp(); renderRing(); renderMessages(); input.disabled = false; input.value = ''; input.placeholder = 'Describe a tool your team needs'; history.replaceState(null, '', '/'); closePanel(); chat('collapsed'); phase('empty'); input.focus(); }; });
@@ -561,6 +574,7 @@ async function panel(name: string) {
     type Row = { calls: number; failed: number; costUsd: number; measuredUsd: number; worstCaseUsd: number; medianMs: number | null };
     type UsageView = { scope: string; capUsd: number; spentUsd: number; inFlightUsd: number; remainingUsd: number; total: Row; byModel: (Row & { model: string })[]; byPerson?: (Row & { person: string })[] };
     const usage = await api<UsageView>(`/api/usage${me.isAdmin ? '?scope=company' : ''}`).catch(() => undefined);
+    if (panelSeq !== seq || S.panel !== name) return;
     const money = (n: number) => `$${n < 10 ? n.toFixed(2) : n.toFixed(0)}`;
     const MODEL_NAMES: Record<string, string> = { 'gemini-3.8-flash': 'Gemini 3.8 Flash', 'gemini-3.5-flash-lite': 'Gemini Flash-Lite', 'claude-haiku-5-5': 'Claude Haiku 5.5', 'claude-sonnet-5-5': 'Claude Sonnet 5.5' };
     const rows = (list: (Row & Record<string, any>)[], key: string) => list.filter(r => r.calls).map(r => `<tr><td>${esc(MODEL_NAMES[r[key]] ?? r[key])}</td><td>${r.calls}${r.failed ? ` <span class="usage-fail">${r.failed} failed</span>` : ''}</td><td>${money(r.costUsd)}</td><td>${r.medianMs == null ? '—' : `${(r.medianMs / 1000).toFixed(1)} s`}</td></tr>`).join('');
@@ -580,7 +594,7 @@ async function panel(name: string) {
       group.innerHTML = modelRows(next); group.querySelectorAll<HTMLButtonElement>('[data-model]').forEach(x => { x.onclick = b.onclick; });
       toast(`New builds and changes use ${next.options.find(o => o.id === next.choice)?.label}.`);
     }); });
-  } else if (name === 'connect') { await renderConnections(box, toast, () => S.panel === 'connect'); }
+  } else if (name === 'connect') { await renderConnections(box, toast, () => panelSeq === seq && S.panel === 'connect'); }
   else if (!a) { box.innerHTML = '<p class="hint">Build an app first.</p>'; }
   else if (!a.canEdit) { box.innerHTML = '<p class="hint">Only editors can open this panel.</p>'; }
   else if (name === 'about') {
@@ -591,11 +605,12 @@ async function panel(name: string) {
     if (panelSeq === seq && S.panel === name && S.app?.id === a.id) disposeSharing = dispose;
     else dispose?.();
   }
+  if (panelSeq === seq && S.panel === name) island.revealContent(name, !!wasPanel);
 }
 
 bar.addEventListener('submit', e => { e.preventDefault(); void submit(input.value); });
-$('sheetClose').onclick = closePanel;
-$('splitClose').onclick = closeSplit;
+$('sheetClose').onclick = () => closePanel();
+$('splitClose').onclick = () => closeSplit();
 $('splitCopy').onclick = () => action(async () => { if (!S.splitSource) return; await navigator.clipboard.writeText(S.splitSource); toast('Copied the source.'); });
 buttons($('splitPane'), '.split-tabs button', b => {
   b.onclick = () => {

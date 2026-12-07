@@ -5,6 +5,10 @@
   --font:system-ui,sans-serif;--mono:ui-monospace,monospace;
   --bar-w:min(640px,calc(100vw - 220px));--bar-h:56px;--bar-r:28px;--bar-bg:var(--panel);--bar-shadow:0 10px 30px #0000000f;
   --dock-bg:var(--panel);--dock-r:18px;--icon:40px;--frame-r:16px;--card-r:16px;
+  --island-pill-w:300px;--island-pill-h:40px;--island-panel-w:460px;
+  --island-glass:#141518eb;--island-line:#ffffff1a;--island-dim:#050607;--island-dim-opacity:.62;
+  --island-icon:#c9c9cf;--island-active:#f2a24b;--island-focus:#f2a24b99;--island-hover:#ffffff0b;
+  --island-ind:#ffffff17;--island-ind-line:#ffffff12;--island-divider:#ffffff1f;
   --seg:#00000014;--seg-empty:#0000000a;--seg-draft:var(--ink);--seg-live:var(--ok);--seg-sel:var(--accent);
   --shadow:0 18px 50px #00000014;--ease:cubic-bezier(.2,.8,.2,1)
 }
@@ -50,36 +54,38 @@ svg{display:block}
 .toast button{border:0;border-radius:8px;padding:5px 10px;background:color-mix(in srgb,var(--bg) 16%,transparent);color:var(--bg);font-size:12.5px;white-space:nowrap}
 .toast.alert{background:var(--bad);color:#fff}.toast.alert button{background:#ffffff26;color:#fff}
 
-/* dock + growing panel (one Obsidian surface; spring magnification via transforms only) */
-.dock-shell{position:fixed;left:10px;top:50%;transform:translateY(-50%);width:54px;height:344px;z-index:40;display:flex;align-items:stretch;
-  transition:width .28s cubic-bezier(.22,1,.36,1),height .28s cubic-bezier(.22,1,.36,1),top .28s cubic-bezier(.22,1,.36,1),transform .28s cubic-bezier(.22,1,.36,1),opacity .2s var(--ease)}
-.dock-shell.open{top:48px;transform:translateY(0);height:calc(100vh - 140px);width:352px}
-.dock-bg{position:absolute;inset:0;z-index:-1;background:var(--dock-bg,var(--panel));border:1px solid var(--line);border-radius:var(--dock-r);box-shadow:var(--shadow);pointer-events:none}
-.dock-shell.open .dock-bg{background:var(--panel)}
-.dock{position:relative;width:54px;flex:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:7px;
-  transition:border-color .2s}
-.dock-shell.open .dock{justify-content:flex-start;border-right:1px solid var(--line);padding-top:12px}
-.dock button{position:relative;display:grid;place-items:center;width:var(--icon);height:var(--icon);flex:none;
-  border:0;border-radius:10px;background:transparent;color:var(--muted);transform-origin:0% 50%;will-change:transform;
-  transition:background .15s,color .15s}
-.dock button svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
-.dock button:hover,.dock button.on{color:var(--ink);background:var(--panel-2)}
-.dock-shell.open .dock button.on::before{content:"";position:absolute;left:-9px;top:9px;bottom:9px;width:2px;border-radius:0 2px 2px 0;background:var(--accent)}
-.dock button em{position:absolute;left:calc(100% + 10px);top:50%;transform-origin:left center;transform:translate(-4px,-50%) scale(calc(1 / var(--sc, 1)));white-space:nowrap;font-style:normal;font-size:11.5px;
-  padding:4px 8px;border-radius:6px;background:var(--ink);color:var(--bg);opacity:0;pointer-events:none;transition:opacity .14s}
-.dock button:hover em,.dock button:focus-visible em{opacity:1;transform:translate(0,-50%) scale(calc(1 / var(--sc, 1)))}
-body.dock-open .dock button em{opacity:0 !important;visibility:hidden}
-.dock .badge{position:absolute;top:3px;right:3px;min-width:15px;height:15px;border-radius:8px;background:var(--accent);color:var(--accent-ink);font-size:9.5px;font-weight:600;display:grid;place-items:center;padding:0 4px}
-.dock-gap{width:22px;height:1px;background:var(--line);margin:4px 0;flex:none}
+/* top-centre island dock + morphing panel (clip-path over fixed-size glass layer) */
+.island-dim{position:fixed;inset:0;background:var(--island-dim);opacity:0;pointer-events:none;z-index:35;transition:opacity 260ms ease}
+body.island-open .island-dim{opacity:var(--island-dim-opacity);pointer-events:auto}
+.island{position:fixed;top:7px;left:50%;width:var(--island-panel-w);height:0;margin-left:calc(var(--island-panel-w) / -2);z-index:40;pointer-events:none;transition:opacity .2s var(--ease)}
+.island-shape{position:absolute;left:-34px;top:0;width:528px;height:760px;background:var(--island-glass);pointer-events:none;will-change:clip-path}
+.island-ring{position:absolute;left:-34px;top:0;width:528px;height:760px;background:var(--island-line);pointer-events:none;z-index:3;will-change:clip-path}
+.dock{position:absolute;top:0;left:50%;transform:translateX(-50%);height:var(--island-pill-h);display:flex;align-items:center;gap:2px;pointer-events:auto;z-index:2}
+.dock .island-ind{position:absolute;left:0;top:5px;width:34px;height:30px;border-radius:999px;background:var(--island-ind);box-shadow:inset 0 0 0 1px var(--island-ind-line);opacity:0;pointer-events:none;will-change:transform,opacity}
+.dock button{position:relative;z-index:1;width:34px;height:30px;flex:none;border:0;border-radius:999px;background:transparent;color:var(--island-icon);display:grid;place-items:center;cursor:pointer;outline:none;
+  transition:color 200ms ease,background 160ms ease,transform 140ms cubic-bezier(.2,.8,.2,1)}
+.dock button svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+.dock button:not(.on):hover{background:var(--island-hover);color:var(--ink)}
+.dock button.on{color:var(--island-active)}
+.dock button:active{transform:scale(.9)}
+.dock button:focus{outline:none}
+.dock button:focus-visible{outline:none;box-shadow:0 0 0 1.5px var(--island-focus)}
+.dock button em{position:absolute;left:50%;top:calc(100% + 8px);transform:translate(-50%,-4px);white-space:nowrap;font-style:normal;font-size:11.5px;
+  padding:4px 8px;border-radius:6px;background:var(--ink);color:var(--bg);opacity:0;pointer-events:none;transition:opacity .14s,transform .14s var(--ease)}
+.dock button:hover em,.dock button:focus-visible em{opacity:1;transform:translate(-50%,0)}
+body.island-open .dock button em,body.split-open .dock button em{opacity:0 !important;visibility:hidden}
+.dock .badge{position:absolute;top:-1px;right:-1px;min-width:14px;height:14px;border-radius:8px;background:var(--accent);color:var(--accent-ink);font-size:9px;font-weight:600;display:grid;place-items:center;padding:0 3px;pointer-events:none}
+.dock-gap{width:1px;height:16px;background:var(--island-divider);margin:0 5px;flex:none}
 
-/* panel grown out of the dock (never a separate floating card over the app) */
-.sheet{flex:1;min-width:0;width:0;max-height:0;overflow:hidden;opacity:0;pointer-events:none;
-  padding:0;display:flex;flex-direction:column;transition:opacity .18s var(--ease)}
-.sheet.open{width:298px;max-height:none;height:100%;padding:16px 18px 18px;opacity:1;pointer-events:auto;overflow:auto}
-.sheet-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;padding-bottom:10px;border-bottom:1px solid var(--line)}
-.sheet h2{font-size:13.5px;font-weight:500;margin:0;letter-spacing:-.01em;color:var(--ink)}
-.sheet-body{flex:1;min-height:0;overflow:auto}
-@media (prefers-reduced-motion: reduce){.dock-shell,.canvas,.sheet{transition:none !important}}
+/* panel body inside the island (hugs content up to 100vh - 120px, then scrolls inside) */
+.sheet{position:absolute;top:var(--island-pill-h);left:0;width:var(--island-panel-w);max-height:calc(100vh - 120px - var(--island-pill-h));
+  padding:6px 24px 20px;box-sizing:border-box;display:flex;flex-direction:column;overflow:hidden;
+  opacity:0;visibility:hidden;pointer-events:none;z-index:2}
+.sheet.open{pointer-events:auto}
+.sheet-head{flex:none;display:flex;align-items:center;justify-content:space-between;margin:4px 0 12px;padding-bottom:10px;border-bottom:1px solid var(--line)}
+.sheet h2{font-size:14px;font-weight:500;margin:0;letter-spacing:-.01em;color:var(--ink)}
+.sheet-body{flex:0 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+@media (prefers-reduced-motion: reduce){.island-dim,.island,.canvas,.sheet{transition:none !important}}
 .x{border:0;background:none;color:var(--muted);font-size:20px;line-height:1;padding:2px 6px;border-radius:6px}.x:hover{color:var(--ink);background:var(--panel-2)}
 .sheet h4{font-size:12px;font-weight:500;color:var(--muted);margin:16px 0 6px}
 .hint{color:var(--muted);font-size:12.5px;margin:0 0 12px}
@@ -137,13 +143,14 @@ select{border:1px solid var(--line);border-radius:8px;background:var(--panel-2);
 .mrow{display:flex;justify-content:space-between;align-items:center;font-size:12.5px;padding:6px 0;border-top:1px solid var(--line);color:var(--muted)}
 .mini-dirs{display:flex;gap:4px}.mini-dirs button{width:26px;height:26px;border-radius:7px;border:1px solid var(--line);background:none;font-size:12px}.mini-dirs button.on{background:var(--ink);color:var(--bg)}
 
-/* canvas: near full-screen by default; F = 100% staff preview with all chrome hidden */
-.canvas{position:fixed;left:74px;right:14px;top:48px;bottom:92px;z-index:5;transition:left .28s cubic-bezier(.22,1,.36,1),right .24s cubic-bezier(.22,1,.36,1),top .24s cubic-bezier(.22,1,.36,1),bottom .24s cubic-bezier(.22,1,.36,1),opacity .5s var(--ease),transform .6s var(--ease)}
-body.dock-open .canvas{left:374px}
-body.full-preview .canvas{inset:0;left:0!important;right:0!important;top:0!important;bottom:0!important;z-index:60}
+/* canvas: full-width by default (never slides for the island); eases back slightly behind an open island */
+.canvas{position:fixed;left:14px;right:14px;top:48px;bottom:92px;z-index:5;transform-origin:50% 0;
+  transition:right .24s cubic-bezier(.22,1,.36,1),top .24s cubic-bezier(.22,1,.36,1),bottom .24s cubic-bezier(.22,1,.36,1),opacity .5s var(--ease),transform 560ms cubic-bezier(.2,.8,.2,1)}
+body.island-open:not([data-phase=empty]) .canvas{transform:scale(var(--app-scale,1))}
+body.full-preview .canvas{inset:0;left:0!important;right:0!important;top:0!important;bottom:0!important;z-index:60;transform:none!important}
 body.full-preview .frame{border:0;border-radius:0;box-shadow:none}
 body.full-preview .split-handle,body.full-preview .split-pane{display:none!important}
-body.full-preview .frame-head,body.full-preview .top,body.full-preview .dock-shell,body.full-preview .thread,body.full-preview .bar,body.full-preview .ring,body.full-preview .hintline,body.full-preview .ask,body.full-preview .warn{opacity:0;pointer-events:none}
+body.full-preview .frame-head,body.full-preview .top,body.full-preview .island,body.full-preview .island-dim,body.full-preview .thread,body.full-preview .bar,body.full-preview .ring,body.full-preview .hintline,body.full-preview .ask,body.full-preview .warn{opacity:0;pointer-events:none}
 body.chat-expanded .canvas{bottom:calc(92px + 22vh)}
 body[data-phase=empty] .canvas{opacity:0;transform:translateY(14px) scale(.985);pointer-events:none}
 .canvas-split{display:flex;height:100%;width:100%;min-width:0}
@@ -384,8 +391,8 @@ textarea{font:inherit;color:var(--ink);background:var(--panel-2);border:1px soli
 .login{position:fixed;inset:0;background:var(--bg);z-index:100;display:grid;place-items:center}
 .login form{display:flex;flex-direction:column;gap:16px;width:min(340px,90vw)}.login h1{font-weight:500;font-size:22px}
 #sheetBody fieldset{border:1px solid var(--line);border-radius:8px;margin:14px 0;display:grid;grid-template-columns:1fr 1fr;gap:8px}#sheetBody fieldset label{font-size:12px;color:var(--muted)}#sheetBody fieldset input{width:100%;background:var(--panel-2);border:1px solid var(--line);padding:6px;border-radius:6px}
-@media(max-width:800px){:root{--bar-w:calc(100vw - 180px)}.top{padding:0 14px}.mark-word{font-size:12px}.appline{gap:5px;padding-left:10px}.appstate{max-width:150px}.ring-card{width:240px}.canvas{right:16px}.sheet{max-width:calc(100vw - 120px)}}
-@media(prefers-reduced-motion:reduce){.dock button{--s:1!important}*{scroll-behavior:auto!important}}
+@media(max-width:800px){:root{--bar-w:calc(100vw - 180px)}.top{padding:0 14px}.mark-word{font-size:12px}.appline{gap:5px;padding-left:10px}.appstate{max-width:150px}.ring-card{width:240px}.canvas{right:16px}}
+@media(prefers-reduced-motion:reduce){.dock button:active{transform:none!important}*{scroll-behavior:auto!important}}
 
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 
