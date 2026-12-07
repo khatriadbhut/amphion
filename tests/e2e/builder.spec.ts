@@ -383,6 +383,68 @@ test('full-screen preview (F / expand button, Esc returns), / focuses bar, and c
   await expect(jump).toBeHidden();
 });
 
+test('Code and Data open as a split view with draggable divider and bidirectional piece ↔ code hover', async ({ page }) => {
+  await signIn(page);
+  const apps = await (await page.request.get('/api/lab/apps')).json();
+  const ex = apps.find((a: any) => a.title.includes('Referral review'));
+  expect(ex).toBeTruthy();
+  await page.goto(`/?app=${ex.id}`);
+  await expect(page.locator('#preview iframe')).toHaveCount(1);
+  await expect(page.locator('body')).toHaveAttribute('data-ready', '1');
+  const fullW = (await page.locator('.frame').boundingBox())!.width;
+
+  // Open Code from the dock: split pane opens beside the live app, dock sheet stays closed
+  await page.locator('#dock button[data-panel="code"]').click();
+  await expect(page.locator('body')).toHaveClass(/split-open/);
+  await expect(page.locator('#dockShell')).not.toHaveClass(/open/);
+  await expect(page.locator('#splitPane')).toBeVisible();
+  await expect(page.locator('#splitBody .code-line').first()).toBeVisible();
+  await expect(page.locator('#splitPieces .piece-pill').first()).toBeVisible();
+  const frameBox = (await page.locator('.frame').boundingBox())!;
+  const paneBox = (await page.locator('#splitPane').boundingBox())!;
+  expect(frameBox.width).toBeLessThan(fullW - 200);
+  expect(frameBox.x + frameBox.width).toBeLessThanOrEqual(paneBox.x + 2);
+
+  // Drag the divider left to widen the split pane
+  const handle = (await page.locator('#splitHandle').boundingBox())!;
+  await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(handle.x - 90, handle.y + handle.height / 2, { steps: 6 });
+  await page.mouse.up();
+  const widerBox = (await page.locator('#splitPane').boundingBox())!;
+  expect(widerBox.width).toBeGreaterThan(paneBox.width + 40);
+
+  // Code -> App: hovering a piece's code line highlights that piece in the live app
+  const pieceLine = page.locator('#splitBody .code-line[data-piece]').first();
+  const pieceId = (await pieceLine.getAttribute('data-piece'))!;
+  expect(pieceId).toBeTruthy();
+  const frame = page.frameLocator('#preview iframe');
+  await pieceLine.hover();
+  await expect(pieceLine).toHaveClass(/hot/);
+  await expect(frame.locator(`[data-area="${pieceId}"]`)).toHaveClass(/k-code-hover/);
+
+  // Clear hover, then App -> Code: hovering a piece inside the live app highlights its code lines
+  await page.locator('#appTitle').hover();
+  await expect(frame.locator(`[data-area="${pieceId}"]`)).not.toHaveClass(/k-code-hover/);
+  const areaBox = (await frame.locator(`[data-area="${pieceId}"]`).boundingBox())!;
+  await page.mouse.move(areaBox.x + areaBox.width / 2, areaBox.y + Math.min(28, areaBox.height / 2));
+  await expect(page.locator(`#splitBody .code-line.hot[data-piece="${pieceId}"]`).first()).toBeVisible();
+
+  // Switch to Data tab in the split view: shows collection table with sample rows & patient-detail tag
+  await page.locator('.split-tabs button[data-split="data"]').click();
+  await expect(page.locator('.split-tabs button[data-split="data"]')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('#splitBody .data-table').first()).toBeVisible();
+  expect(await page.locator('#splitBody .data-table tbody tr').count()).toBeGreaterThan(3);
+  await expect(page.locator('#splitBody .tag').first()).toContainText('patient detail');
+
+  // Esc closes the split and returns the live app to full canvas width
+  await page.keyboard.press('Escape');
+  await expect(page.locator('body')).not.toHaveClass(/split-open/);
+  await expect(page.locator('#splitPane')).toBeHidden();
+  const restoredW = (await page.locator('.frame').boundingBox())!.width;
+  expect(restoredW).toBeGreaterThan(fullW - 8);
+});
+
 // Use saved, healthy fixture versions so the ring tests exercise the real frame API
 // without spending time building the same note a dozen times.
 async function seedVersions(page: Page, id: string, count: number) {

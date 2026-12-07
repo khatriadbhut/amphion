@@ -399,6 +399,7 @@ select.k-input { appearance: none; background-image: var(--select-chevron); back
 .k-arrange-order { position: fixed; right: 16px; bottom: 16px; z-index: 6; height: 28px; padding: 0 10px; border-radius: 7px; border: 1px solid var(--accent); background: var(--page); color: var(--ink); font: 500 12px/1 var(--font); cursor: pointer; box-shadow: 0 10px 26px -12px rgba(0, 0, 0, .7); transition: background 120ms var(--ease), color 120ms var(--ease); }
 .k-arrange-order:hover { background: var(--accent); color: var(--on-ink); }
 .k-pointed { outline: 1.5px solid var(--accent); outline-offset: 3px; border-radius: 10px; transition: outline-color 300ms; }
+.k-code-hover { outline: 1.5px solid var(--accent); outline-offset: 3px; border-radius: 10px; box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 12%, transparent); transition: outline-color 140ms var(--ease), box-shadow 140ms var(--ease); }
 @media (prefers-reduced-motion: reduce) { .k-grid-squares > [data-area], .k-arrange-box, .k-arrange-draw, .k-arrange-target { transition: none !important; } }
 /* "Fit here": that gap's fine dots only (quarter-cell pitch), inside the ghost */
 .k-arrange-land.fit { border-style: solid; background-image: radial-gradient(circle at center, color-mix(in srgb, var(--accent) 55%, transparent) 0 1px, transparent 1.4px); background-size: var(--u, 24px) var(--u, 24px); background-position: calc(var(--u, 24px) / -2) calc(var(--u, 24px) / -2); }

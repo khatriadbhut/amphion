@@ -367,10 +367,10 @@ function SquareGrid({ layout: saved, render }: { layout: Layout; render: (id: st
         {visibleSections.map((s) => (
           <section key={s.id} className="k-sec-mobile">
             {s.title && <div className="k-sec-head"><span>{s.title}</span></div>}
-            <div style={{ display: 'grid', gap }}>{s.pieceIds.map((id) => <div key={id} style={{ display: 'grid' }}>{render(id)}</div>)}</div>
+            <div style={{ display: 'grid', gap }}>{s.pieceIds.map((id) => <div key={id} data-area={id} style={{ display: 'grid' }}>{render(id)}</div>)}</div>
           </section>
         ))}
-        {layout.order.filter((id) => !inSection.has(id)).map((id) => <div key={id} style={{ display: 'grid' }}>{render(id)}</div>)}
+        {layout.order.filter((id) => !inSection.has(id)).map((id) => <div key={id} data-area={id} style={{ display: 'grid' }}>{render(id)}</div>)}
       </div>
     );
   }
@@ -382,7 +382,7 @@ function SquareGrid({ layout: saved, render }: { layout: Layout; render: (id: st
       {!arranged && stickyIds.size > 0 && (
         <div className="k-sticky-band" style={{ gap }}>
           {layout.order.filter((id) => stickyIds.has(id)).map((id) => (
-            <div key={id} className="k-sticky-item">{render(id)}</div>
+            <div key={id} data-area={id} className="k-sticky-item">{render(id)}</div>
           ))}
         </div>
       )}

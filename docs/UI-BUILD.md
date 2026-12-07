@@ -22,4 +22,4 @@ Each item: built by Claude, checked side by side against the decision/reference 
        grow out of the dock as a compact column.
 9. [x] Full-screen layout: the app nearly full screen (no frame margins), slim bar, Draft/Live chip, ring chip; `/`
        focuses the bar; `F` / expand icon = everything hidden to use the app as staff will, Esc returns.
-10. [ ] Code and Data as a split view beside the live app (draggable divider); hover a piece ↔ its code highlights.
+10. [x] Code and Data as a split view beside the live app (draggable divider); hover a piece ↔ its code highlights.

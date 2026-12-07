@@ -13,6 +13,7 @@ export interface HostOptions {
   frameId: string;
   onReady?: () => void;
   onPointer?: (kind: 'move' | 'down') => void;
+  onHoverPiece?: (id: string | null) => void;
   onArranged?: (layout: unknown) => void;
   onArrangeStatus?: (text: string) => void;
   onArrangeState?: (state: unknown) => void;
@@ -69,7 +70,7 @@ export class BridgeHost {
     this.opts.onDead?.(reason);
   }
 
-  command(action: 'highlight' | 'arrange' | 'arrange_action', payload: { id?: string; layout?: unknown; op?: string; value?: unknown } = {}) {
+  command(action: 'highlight' | 'hover_piece' | 'inspect' | 'arrange' | 'arrange_action', payload: { id?: string; on?: boolean; layout?: unknown; op?: string; value?: unknown } = {}) {
     if (!this.dead) this.port?.postMessage({ amphion: 1, kind: 'command', action, ...payload });
   }
 
@@ -116,6 +117,13 @@ export class BridgeHost {
         if (this.pointerReports.length >= MAX_REPORTS_PER_SECOND) return;
         this.pointerReports.push(t);
         this.opts.onPointer?.(m.value);
+        return this.log(true, 'report');
+      }
+      if (m.event === 'hover_piece' && (m.value === null || (typeof m.value === 'string' && /^[a-z][a-z0-9_]{0,47}$/.test(m.value)))) {
+        this.pointerReports = this.pointerReports.filter((x) => t - x < 1000);
+        if (this.pointerReports.length >= MAX_REPORTS_PER_SECOND) return;
+        this.pointerReports.push(t);
+        this.opts.onHoverPiece?.(m.value);
         return this.log(true, 'report');
       }
       this.reports = this.reports.filter((x) => t - x < 1000);

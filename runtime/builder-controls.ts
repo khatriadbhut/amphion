@@ -76,12 +76,53 @@ export function builderControls(send: (message: unknown) => void) {
   let pinnedArea: Rect | null = null;
   let tidyCandidate: Layout | null = null;
   let pendingSection: { ids: string[]; extra: { id: string; title: string }[] } | null = null;
+  let inspecting = false;
+  let lastHoveredPiece: string | null = null;
+  let codeHoverEl: HTMLElement | null = null;
+
+  const setCodeHover = (id?: string) => {
+    if (codeHoverEl) { codeHoverEl.classList.remove('k-code-hover'); codeHoverEl = null; }
+    if (!id || !ID.test(id)) return;
+    const el = area(id); if (!el) return;
+    codeHoverEl = el;
+    el.classList.add('k-code-hover');
+    const r = el.getBoundingClientRect();
+    if (r.bottom < 0 || r.top > window.innerHeight) {
+      el.scrollIntoView({ block: 'nearest', behavior: reducedMotion() ? 'instant' : 'smooth' });
+    }
+  };
+  const onInspectMove = (e: PointerEvent) => {
+    if (L) return;
+    const next = (e.target as Element | null)?.closest<HTMLElement>('[data-area]')?.dataset.area ?? null;
+    const valid = next && ID.test(next) ? next : null;
+    if (valid === lastHoveredPiece) return;
+    lastHoveredPiece = valid;
+    report('hover_piece', valid);
+  };
+  const onInspectLeave = () => {
+    if (lastHoveredPiece === null) return;
+    lastHoveredPiece = null;
+    report('hover_piece', null);
+  };
+  const setInspect = (on: boolean) => {
+    if (inspecting === on) return;
+    inspecting = on;
+    if (on) {
+      document.addEventListener('pointermove', onInspectMove, { passive: true });
+      document.addEventListener('pointerleave', onInspectLeave);
+    } else {
+      document.removeEventListener('pointermove', onInspectMove);
+      document.removeEventListener('pointerleave', onInspectLeave);
+      lastHoveredPiece = null;
+      setCodeHover(undefined);
+    }
+  };
 
   const selected = () => (selectedIds.length === 1 ? selectedIds[0] : undefined);
   const grid = () => document.querySelector<HTMLElement>('.k-grid-squares');
   const unit = () => Number(grid()?.dataset.unit) || 0;
   const gap = () => Number(grid()?.dataset.gap) || 16;
-  const area = (id: string) => grid()?.querySelector<HTMLElement>(`[data-area="${id}"]`) ?? null;
+  const area = (id: string) => grid()?.querySelector<HTMLElement>(`[data-area="${id}"]`) ?? document.querySelector<HTMLElement>(`[data-area="${id}"]`);
   const titleOf = (id: string) => area(id)?.querySelector('.k-title')?.textContent?.trim() || id.replaceAll('_', ' ').replace(/^./, (c) => c.toUpperCase());
   const cells = (n: number) => { const q = Math.round(n) / 4; return Number.isInteger(q) ? String(q) : q.toFixed(2).replace(/0$/, ''); };
   const publish = (overrideLayout: Layout | null | undefined = L) =>
@@ -1222,10 +1263,17 @@ export function builderControls(send: (message: unknown) => void) {
       el.scrollIntoView({ block: 'center', behavior: reducedMotion() ? 'instant' : 'smooth' });
       el.classList.add('k-pointed'); setTimeout(() => el.classList.remove('k-pointed'), 2400);
     }
+    if (msg.action === 'hover_piece') {
+      setCodeHover(typeof msg.id === 'string' ? msg.id : undefined);
+    }
+    if (msg.action === 'inspect') {
+      setInspect(!!msg.on);
+    }
     if (msg.action === 'arrange_action' && typeof msg.op === 'string') {
       runAction(msg.op, msg.value);
     }
     if (msg.action === 'arrange') {
+      setCodeHover(undefined);
       const next = msg.layout?.placed && Array.isArray(msg.layout.order) ? structuredClone(msg.layout) as Layout : undefined;
       if (!next) { end(); return; }
       L = next; undo = []; redo = []; finePinned = false;

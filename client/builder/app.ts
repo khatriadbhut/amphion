@@ -2,6 +2,7 @@ import { mountSealedFrame, saveFile } from '../bridge/host.js';
 import { mountPendingPreview, type PendingPreview } from '../lab/pending.js';
 import { VersionRing } from './version-ring.js';
 import { VerticalDock } from './dock.js';
+import { mapSourcePieces, type SourcePieceMap } from './code-map.js';
 import type { Layout } from '../../shared/layout/types.js';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -35,7 +36,7 @@ interface ArrangeState {
   promptSection?: { ids: string[]; extra: { id: string; title: string }[] } | null;
   emptyRemoved?: boolean;
 }
-const S: { app?: App; versions: Version[]; messages: Message[]; viewing?: string; frame?: ReturnType<typeof mountSealedFrame>; frameKey?: string; mountSeq: number; job?: string; busy: boolean; request: string; panel?: string; jobState?: string; awaiting: boolean; ready: boolean; arranging?: boolean; arrangement?: Layout; arrangeState?: ArrangeState; focusPiece?: string; crashNotified?: string; publishing?: string; publishError?: string } = { versions: [], messages: [], busy: false, request: '', mountSeq: 0, awaiting: false, ready: false };
+const S: { app?: App; versions: Version[]; messages: Message[]; viewing?: string; frame?: ReturnType<typeof mountSealedFrame>; frameKey?: string; mountSeq: number; job?: string; busy: boolean; request: string; panel?: string; split?: 'code' | 'data'; splitSource?: string; splitMap?: SourcePieceMap; hotPiece?: string | null; jobState?: string; awaiting: boolean; ready: boolean; arranging?: boolean; arrangement?: Layout; arrangeState?: ArrangeState; focusPiece?: string; crashNotified?: string; publishing?: string; publishError?: string } = { versions: [], messages: [], busy: false, request: '', mountSeq: 0, awaiting: false, ready: false };
 const bar = $('bar'), input = $<HTMLInputElement>('prompt'), thread = $('thread'), status = $('status'), ring = $('ring'), preview = $('preview');
 const versionRing = new VersionRing(ring, $('ringSvg') as unknown as SVGSVGElement, id => action(() => openVersion(id)), id => { ++S.mountSeq; renderVersionCard(id); });
 let toastTimer: ReturnType<typeof setTimeout>;
@@ -83,7 +84,12 @@ async function openVersion(id: string, published = false) {
   if (seq !== S.mountSeq) { await api(`/api/frames/${frame.frameId}`, 'DELETE'); return; }
   closeFrame(); S.frameKey = id; frame.src = dark(frame.src);
   S.frame = mountSealedFrame(preview, frame, {
-    onReady: () => { document.body.dataset.ready = '1'; if (S.focusPiece) { S.frame?.host.command('highlight', { id: S.focusPiece }); S.focusPiece = undefined; } },
+    onReady: () => {
+      document.body.dataset.ready = '1';
+      if (S.focusPiece) { S.frame?.host.command('highlight', { id: S.focusPiece }); S.focusPiece = undefined; }
+      if (S.split === 'code') S.frame?.host.command('inspect', { on: true });
+    },
+    onHoverPiece: pieceId => { if (S.split === 'code') highlightCodePiece(pieceId, 'app'); },
     onArranged: layout => { if (S.arranging) S.arrangement = layout as Layout; },
     onArrangeStatus: text => { if (S.arranging) $('viewing').textContent = text; }, // in the builder's frame header, never over the app
     onArrangeState: state => { if (S.arranging) { S.arrangeState = state as ArrangeState; renderArrangeTools(); } },
@@ -95,6 +101,7 @@ async function openVersion(id: string, published = false) {
   });
   S.frame.iframe.title = `App preview v${frame.versionN}`;
   $('building').hidden = true;
+  if (S.split) void renderSplitContent();
 }
 function showLink(url: string) {
   const box = $('warn'); box.replaceChildren();
@@ -311,6 +318,10 @@ function showQuestions(job: Job) {
 const titles: Record<string,string> = { apps: 'My apps', about: 'About this app', data: 'Data', code: 'Code', share: 'Share', connect: 'Connections', settings: 'Settings' };
 const dock = $('dock');
 const verticalDock = new VerticalDock(dock, $('dockBg'));
+function syncDockActive() {
+  const active = S.panel ?? S.split;
+  buttons(dock, 'button', b => b.classList.toggle('on', b.dataset.panel === active));
+}
 function closePanel() {
   S.panel = undefined;
   $('dockShell').classList.remove('open');
@@ -318,10 +329,150 @@ function closePanel() {
   $('sheet').classList.remove('open');
   $('sheet').inert = true;
   verticalDock.setOpen(false);
-  buttons(dock, 'button', b => b.classList.remove('on'));
+  syncDockActive();
+}
+function closeSplit() {
+  if (!S.split) return;
+  S.split = undefined;
+  S.splitSource = undefined;
+  S.splitMap = undefined;
+  S.hotPiece = null;
+  document.body.classList.remove('split-open', 'resizing-split');
+  $('splitPane').hidden = true;
+  $('splitHandle').hidden = true;
+  $('splitPieces').hidden = true;
+  $('splitCopy').hidden = true;
+  S.frame?.host.command('inspect', { on: false });
+  S.frame?.host.command('hover_piece', {});
+  syncDockActive();
+}
+function setSplitMeta(text: string, hot = false) {
+  const el = $('splitMeta');
+  el.textContent = text;
+  el.classList.toggle('hot', hot);
+}
+function highlightCodePiece(pieceId: string | null, from: 'app' | 'code') {
+  if (S.split !== 'code') return;
+  if (S.hotPiece === pieceId && from === 'app') return;
+  S.hotPiece = pieceId;
+  const body = $('splitBody');
+  body.querySelectorAll<HTMLElement>('.code-line.hot').forEach(el => el.classList.remove('hot'));
+  $('splitPieces').querySelectorAll<HTMLElement>('.piece-pill.hot').forEach(el => el.classList.remove('hot'));
+  const v = S.versions.find(x => x.id === S.viewing);
+  const baseMeta = v ? `v${v.n} · read-only` : 'read-only';
+  if (pieceId) {
+    const matched = body.querySelectorAll<HTMLElement>(`.code-line[data-piece="${pieceId}"]`);
+    matched.forEach(el => el.classList.add('hot'));
+    $('splitPieces').querySelector<HTMLElement>(`.piece-pill[data-piece="${pieceId}"]`)?.classList.add('hot');
+    const info = S.splitMap?.pieces.find(p => p.id === pieceId);
+    setSplitMeta(info ? `${info.label} · L${info.startLine}–${info.endLine}` : pieceId, true);
+    if (from === 'app') {
+      const first = body.querySelector<HTMLElement>(`.code-line[data-piece="${pieceId}"][data-section="piece"]`) ?? matched[0];
+      if (first) {
+        const br = body.getBoundingClientRect(), lr = first.getBoundingClientRect();
+        if (lr.top < br.top + 12 || lr.bottom > br.bottom - 12) {
+          first.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+        }
+      }
+    }
+  } else {
+    setSplitMeta(baseMeta, false);
+  }
+  if (from === 'code') S.frame?.host.command('hover_piece', pieceId ? { id: pieceId } : {});
+}
+async function renderSplitContent() {
+  const mode = S.split, a = S.app;
+  if (!mode) return;
+  const body = $('splitBody'), piecesBar = $('splitPieces'), copyBtn = $('splitCopy');
+  buttons($('splitPane'), '.split-tabs button', b => b.setAttribute('aria-selected', b.dataset.split === mode ? 'true' : 'false'));
+  S.frame?.host.command('inspect', { on: mode === 'code' });
+  if (mode !== 'code') S.frame?.host.command('hover_piece', {});
+  if (!a) { piecesBar.hidden = true; copyBtn.hidden = true; setSplitMeta(''); body.innerHTML = '<div class="data-view"><p class="data-note">Build an app first.</p></div>'; return; }
+  if (!a.canEdit) { piecesBar.hidden = true; copyBtn.hidden = true; setSplitMeta(''); body.innerHTML = '<div class="data-view"><p class="data-note">Only editors can inspect this app.</p></div>'; return; }
+  body.innerHTML = '<div class="data-view"><p class="data-note">Loading…</p></div>';
+  const vid = S.viewing ?? a.draftVersionId;
+  if (mode === 'code') {
+    const res = await fetch(`/api/apps/${a.id}/versions/${vid}/source`);
+    if (!res.ok) throw new Error('Could not load this version’s source.');
+    const source = await res.text();
+    if (S.split !== 'code' || S.app?.id !== a.id) return;
+    S.splitSource = source;
+    S.splitMap = mapSourcePieces(source);
+    const v = S.versions.find(x => x.id === vid);
+    setSplitMeta(v ? `v${v.n} · read-only` : 'read-only');
+    copyBtn.hidden = false;
+    if (S.splitMap.pieces.length) {
+      piecesBar.hidden = false;
+      piecesBar.innerHTML = S.splitMap.pieces.map(p => `<button type="button" class="piece-pill" data-piece="${esc(p.id)}" title="Lines ${p.startLine}–${p.endLine}">${esc(p.label)}</button>`).join('');
+      buttons(piecesBar, '.piece-pill', b => {
+        const pid = b.dataset.piece!;
+        b.onpointerenter = () => highlightCodePiece(pid, 'code');
+        b.onpointerleave = () => highlightCodePiece(null, 'code');
+        b.onclick = () => {
+          highlightCodePiece(pid, 'code');
+          body.querySelector<HTMLElement>(`.code-line[data-piece="${pid}"][data-section="piece"]`)?.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+          S.frame?.host.command('highlight', { id: pid });
+        };
+      });
+    } else {
+      piecesBar.hidden = true;
+    }
+    const container = document.createElement('div');
+    container.className = 'code-lines';
+    for (const line of S.splitMap.lines) {
+      const row = document.createElement('div');
+      row.className = 'code-line';
+      row.dataset.line = String(line.num);
+      if (line.pieceId) row.dataset.piece = line.pieceId;
+      if (line.section) row.dataset.section = line.section;
+      const num = document.createElement('span'); num.className = 'cl-num'; num.textContent = String(line.num);
+      const txt = document.createElement('span'); txt.className = 'cl-txt'; txt.textContent = line.text || ' ';
+      row.append(num, txt);
+      container.append(row);
+    }
+    container.onpointermove = e => {
+      const pid = (e.target as Element | null)?.closest<HTMLElement>('.code-line[data-piece]')?.dataset.piece ?? null;
+      if (pid !== S.hotPiece) highlightCodePiece(pid, 'code');
+    };
+    container.onpointerleave = () => highlightCodePiece(null, 'code');
+    body.replaceChildren(container);
+  } else {
+    piecesBar.hidden = true; copyBtn.hidden = true; S.splitSource = undefined; S.splitMap = undefined;
+    const data = await api<{
+      versionN: number;
+      collections: { id: string; label: string; fields: { id: string; label: string; type: string; required?: boolean; patientDetail?: boolean }[]; savedCount: number; sampleCount: number; sampleRows: { id: string; updatedAt: string; values: Record<string, unknown> }[] }[];
+      queries: { name: string; description: string; patientDetails: boolean; columns: { name: string; type: string }[] }[];
+    }>(`/api/apps/${a.id}/data?version=${encodeURIComponent(vid)}`);
+    if (S.split !== 'data' || S.app?.id !== a.id) return;
+    setSplitMeta(`v${data.versionN} · sample data`);
+    const fmt = (val: unknown) => val === null || val === undefined || val === '' ? '—' : typeof val === 'boolean' ? (val ? 'Yes' : 'No') : typeof val === 'object' ? JSON.stringify(val) : String(val);
+    const colsHtml = data.collections.map(c => {
+      const table = c.sampleRows.length
+        ? `<div class="data-scroll"><table class="data-table"><thead><tr>${c.fields.map(f => `<th>${esc(f.label)}<small>${esc(f.type)}${f.patientDetail ? ' · <span class="tag">patient detail</span>' : ''}</small></th>`).join('')}</tr></thead><tbody>${c.sampleRows.map(r => `<tr>${c.fields.map(f => `<td title="${esc(fmt(r.values[f.id]))}">${esc(fmt(r.values[f.id]))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`
+        : `<div class="data-scroll"><table class="data-table"><thead><tr><th>Field</th><th>Kind</th><th>Notes</th></tr></thead><tbody>${c.fields.map(f => `<tr><td>${esc(f.label)}</td><td>${esc(f.type)}</td><td>${f.patientDetail ? '<span class="tag">patient detail</span>' : f.required ? 'Required' : '—'}</td></tr>`).join('')}</tbody></table></div>`;
+      return `<div class="data-sec"><div class="data-sec-head"><h4>${esc(c.label)}</h4><span class="data-counts"><span>${c.savedCount} saved</span><span>·</span><span>${c.sampleCount} sample rows</span></span></div>${table}</div>`;
+    }).join('');
+    const queriesHtml = data.queries.length
+      ? `<div class="data-sec"><div class="data-sec-head"><h4>Company queries</h4><span class="data-counts">${data.queries.length} read-only</span></div>${data.queries.map(q => `<div class="query-card"><div class="query-head"><span class="query-name">${esc(q.name)}</span>${q.patientDetails ? '<span class="tag">patient details</span>' : ''}</div>${q.description ? `<p class="query-desc">${esc(q.description)}</p>` : ''}${q.columns.length ? `<div class="query-cols">${q.columns.map(col => `<span class="query-col"><b>${esc(col.name)}</b> ${esc(col.type)}</span>`).join('')}</div>` : ''}</div>`).join('')}</div>`
+      : '';
+    body.innerHTML = `<div class="data-view"><p class="data-note">Drafts use fictional sample data. Restoring a version keeps the app’s saved entries.</p>${colsHtml}${queriesHtml}${!colsHtml && !queriesHtml ? '<p class="data-note">This app doesn’t store rows or read company data.</p>' : ''}</div>`;
+  }
+}
+async function openSplit(mode: 'code' | 'data') {
+  if (S.split === mode) { closeSplit(); return; }
+  closePanel();
+  setFullPreview(false);
+  S.split = mode;
+  document.body.classList.add('split-open');
+  $('splitPane').hidden = false;
+  $('splitHandle').hidden = false;
+  syncDockActive();
+  await renderSplitContent();
 }
 async function panel(name: string) {
+  if (name === 'code' || name === 'data') { await openSplit(name); return; }
   if (S.panel === name) { closePanel(); return; }
+  closeSplit();
   S.panel = name;
   $('sheetTitle').textContent = titles[name];
   $('dockShell').classList.add('open');
@@ -329,7 +480,7 @@ async function panel(name: string) {
   $('sheet').classList.add('open');
   $('sheet').inert = false;
   verticalDock.setOpen(true);
-  buttons(dock, 'button', b => b.classList.toggle('on', b.dataset.panel === name));
+  syncDockActive();
   const box = $('sheetBody'), a = S.app;
   box.textContent = 'Loading…';
   if (name === 'apps') {
@@ -337,7 +488,7 @@ async function panel(name: string) {
     if (S.panel !== name) return;
     box.innerHTML = `<div class="list">${apps.map(x => `<button class="item" data-app="${x.id}"><span class="led ${x.state.toLowerCase()}"></span><span><b>${esc(x.title)}</b><small>${x.state} · ${esc(new Date(x.updated).toLocaleDateString())}</small></span></button>`).join('') || '<p class="hint">Your apps will appear here.</p>'}</div><button class="wide" data-new>New app</button>`;
     buttons(box, '[data-app]', b => { b.onclick = () => action(() => openApp(b.dataset.app!)); });
-    buttons(box, '[data-new]', b => { b.onclick = () => { if (S.busy || S.arranging || S.publishing) return toast('Finish this build or arrangement first.'); ++S.mountSeq; closeFrame(); S.app = undefined; S.messages = []; S.versions = []; S.viewing = undefined; renderApp(); renderRing(); renderMessages(); input.disabled = false; input.value = ''; input.placeholder = 'Describe a tool your team needs'; history.replaceState(null, '', '/'); closePanel(); chat('collapsed'); phase('empty'); input.focus(); }; });
+    buttons(box, '[data-new]', b => { b.onclick = () => { if (S.busy || S.arranging || S.publishing) return toast('Finish this build or arrangement first.'); ++S.mountSeq; closeFrame(); closeSplit(); S.app = undefined; S.messages = []; S.versions = []; S.viewing = undefined; renderApp(); renderRing(); renderMessages(); input.disabled = false; input.value = ''; input.placeholder = 'Describe a tool your team needs'; history.replaceState(null, '', '/'); closePanel(); chat('collapsed'); phase('empty'); input.focus(); }; });
   } else if (name === 'settings') {
     const me = await api('/api/me'); box.innerHTML = `<p>Signed in as ${esc(me.name)}</p><p class="hint">Obsidian preview. Apps opened by the team use their own theme.</p><button class="wide" data-logout>Sign out</button>`;
     buttons(box, '[data-logout]', b => { b.onclick = () => action(async () => { if (S.job) await api(`/api/jobs/${S.job}/cancel`, 'POST', {}); await api('/api/logout', 'POST', {}); sessionStorage.removeItem('builderJob'); location.assign('/'); }); });
@@ -347,11 +498,6 @@ async function panel(name: string) {
   else if (name === 'about') {
     box.innerHTML = `<form id="briefForm">${(['purpose', 'askedFor', 'saidNoTo'] as const).map(k => `<label class="brief-label">${{purpose:'Purpose', askedFor:'Asked for', saidNoTo:'Said no to'}[k]}<textarea name="${k}" rows="3">${esc(a.brief[k].join('\n'))}</textarea></label>`).join('')}<button class="wide primary" ${S.busy ? 'disabled' : ''}>Save brief</button></form><p class="meta">Each line is saved with the draft.</p>`;
     $<HTMLFormElement>('briefForm').onsubmit = e => { e.preventDefault(); action(async () => { const brief = Object.fromEntries(['purpose','askedFor','saidNoTo'].map(k => [k, (box.querySelector(`[name="${k}"]`) as HTMLTextAreaElement).value.split('\n').map(l => l.trim()).filter(Boolean)])); await api(`/api/apps/${a.id}/brief`, 'PUT', { ...brief, revision: a.revision }); await refresh(); await openVersion(S.app!.draftVersionId); closePanel(); toast('Saved the app brief.'); }); };
-  } else if (name === 'data') {
-    box.innerHTML = `<p class="hint">Drafts use sample data. Restoring a design keeps the app’s saved data.</p>${a.dataShape.map(c => `<h4>${esc(c.label)} · ${c.count} saved entries</h4><table class="shape"><thead><tr><th>Field</th><th>Kind</th></tr></thead><tbody>${c.fields.map(f=>`<tr><td>${esc(f.label)}${f.patientDetail ? '<br><span class="tag">patient detail</span>' : ''}</td><td>${esc(f.type)}</td></tr>`).join('')}</tbody></table>`).join('')}${a.queries.length ? `<h4>Company queries</h4>${a.queries.map(q=>`<p>${esc(q)}</p>`).join('')}` : ''}${!a.dataShape.length && !a.queries.length ? '<p>This app doesn’t store rows or read company data.</p>' : ''}`;
-  } else if (name === 'code') {
-    const src = await fetch(`/api/apps/${a.id}/versions/${S.viewing}/source`); if (!src.ok) throw new Error('Could not load this version’s source.'); const source = await src.text();
-    if (S.panel === name) { box.innerHTML = '<p class="hint">Generated source, read-only. Ask for a change in the bar.</p><pre class="code"></pre>'; box.querySelector('pre')!.textContent = source; }
   } else if (name === 'share') {
     box.innerHTML = `<div class="tabs"><button class="on" data-team>Team</button><button data-prospect>Prospect link</button></div><div id="shareBody"></div>`;
     const team = () => { $('shareBody').innerHTML = `<p class="hint">${a.publishedVersionId ? 'Only people with access can open this app. A link does not grant access.' : 'Publish a version to get its permanent internal link.'}</p>${a.publishedVersionId ? '<input id="appLink" aria-label="App link" readonly><button class="wide" data-copy>Copy link</button>' : '<button class="wide primary" data-publish>Publish</button>'}`;
@@ -362,6 +508,48 @@ async function panel(name: string) {
 
 bar.addEventListener('submit', e => { e.preventDefault(); void submit(input.value); });
 $('sheetClose').onclick = closePanel;
+$('splitClose').onclick = closeSplit;
+$('splitCopy').onclick = () => action(async () => { if (!S.splitSource) return; await navigator.clipboard.writeText(S.splitSource); toast('Copied the source.'); });
+buttons($('splitPane'), '.split-tabs button', b => {
+  b.onclick = () => {
+    const next = b.dataset.split as 'code' | 'data';
+    if (S.split !== next) action(() => openSplit(next));
+  };
+});
+// Draggable + keyboard-resizable split divider between live app and Code/Data
+(() => {
+  const handle = $('splitHandle'), split = $('canvasSplit'), pane = $('splitPane');
+  const clampWidth = (px: number) => {
+    const total = split.getBoundingClientRect().width;
+    return Math.max(300, Math.min(total - 312, Math.round(px)));
+  };
+  let dragging = false;
+  handle.addEventListener('pointerdown', e => {
+    if (e.button !== 0 || !S.split) return;
+    dragging = true;
+    handle.setPointerCapture(e.pointerId);
+    document.body.classList.add('resizing-split');
+  });
+  handle.addEventListener('pointermove', e => {
+    if (!dragging) return;
+    const rect = split.getBoundingClientRect();
+    pane.style.setProperty('--split-w', `${clampWidth(rect.right - e.clientX)}px`);
+  });
+  const endDrag = () => {
+    if (!dragging) return;
+    dragging = false;
+    document.body.classList.remove('resizing-split');
+  };
+  handle.addEventListener('pointerup', endDrag);
+  handle.addEventListener('pointercancel', endDrag);
+  handle.addEventListener('keydown', e => {
+    if (!S.split) return;
+    const step = e.shiftKey ? 64 : 24;
+    const cur = pane.getBoundingClientRect().width;
+    if (e.key === 'ArrowLeft') { e.preventDefault(); pane.style.setProperty('--split-w', `${clampWidth(cur + step)}px`); }
+    else if (e.key === 'ArrowRight') { e.preventDefault(); pane.style.setProperty('--split-w', `${clampWidth(cur - step)}px`); }
+  });
+})();
 // Hover and keyboard focus open the ring. The hub never toggles it on click.
 function closeVersions() { versionRing.close(); }
 $('ringClose').onclick = () => { closeVersions(); input.focus(); };
@@ -386,6 +574,7 @@ document.addEventListener('keydown', e => {
   const typing = tag === 'INPUT' || tag === 'TEXTAREA' || (document.activeElement as HTMLElement | null)?.isContentEditable;
   if (e.key === 'Escape') {
     if (document.body.classList.contains('full-preview')) { setFullPreview(false); return; }
+    if (S.split) { closeSplit(); input.focus(); return; }
     closePanel(); closeVersions(); $('history').hidden = true; $('forcePublish').hidden = true; chat('collapsed');
     if (S.arranging) { S.frame?.host.command('arrange'); S.arranging = false; S.arrangement = undefined; S.arrangeState = undefined; renderArrangeTools(); $('arrangeBtn').textContent = 'Arrange'; $('arrangeBtn').setAttribute('aria-pressed', 'false'); if (S.app) action(() => openVersion(S.app!.draftVersionId)); }
     input.focus();

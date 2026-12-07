@@ -46,16 +46,33 @@
 </div>
 
 <main class="canvas" id="canvas" aria-label="Your app">
-  <div class="frame">
-    <div class="frame-head">
-      <span class="viewing" id="viewing" hidden></span>
-      <span class="grow"></span>
-      <div class="arrange-tools" id="arrangeTools" hidden></div>
-      <button class="chip" id="arrangeBtn" hidden aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M12 3l-2.5 2.5M12 3l2.5 2.5M12 21l-2.5-2.5M12 21l2.5-2.5M3 12l2.5-2.5M3 12l2.5 2.5M21 12l-2.5-2.5M21 12l-2.5 2.5"/></svg>Arrange</button>
+  <div class="canvas-split" id="canvasSplit">
+    <div class="frame">
+      <div class="frame-head">
+        <span class="viewing" id="viewing" hidden></span>
+        <span class="grow"></span>
+        <div class="arrange-tools" id="arrangeTools" hidden></div>
+        <button class="chip" id="arrangeBtn" hidden aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M12 3l-2.5 2.5M12 3l2.5 2.5M12 21l-2.5-2.5M12 21l2.5-2.5M3 12l2.5-2.5M3 12l2.5 2.5M21 12l-2.5-2.5M21 12l-2.5 2.5"/></svg>Arrange</button>
+      </div>
+      <div id="preview"></div>
+      
+      <div class="building" id="building"><span></span><span></span><span></span></div>
     </div>
-    <div id="preview"></div>
-    
-    <div class="building" id="building"><span></span><span></span><span></span></div>
+    <div class="split-handle" id="splitHandle" role="separator" aria-orientation="vertical" aria-label="Resize split view" tabindex="0" hidden><i></i></div>
+    <section class="split-pane" id="splitPane" aria-label="App inspector" hidden>
+      <div class="split-head">
+        <div class="split-tabs" role="tablist" aria-label="Inspector view">
+          <button type="button" role="tab" data-split="code" aria-selected="false">Code</button>
+          <button type="button" role="tab" data-split="data" aria-selected="false">Data</button>
+        </div>
+        <span class="split-meta" id="splitMeta"></span>
+        <span class="grow"></span>
+        <button type="button" class="at-btn" id="splitCopy" hidden>Copy</button>
+        <button type="button" class="x" id="splitClose" aria-label="Close split view">×</button>
+      </div>
+      <div class="split-pieces" id="splitPieces" hidden></div>
+      <div class="split-body" id="splitBody"></div>
+    </section>
   </div>
 </main>
 

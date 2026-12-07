@@ -12,6 +12,7 @@ import { layoutForPieces } from '../../shared/layout/for-spec.js';
 import { validate, type Layout } from '../../shared/layout/index.js';
 import { compileApp } from './compile.js';
 import { intentOnly } from '../harness/memory.js';
+import { QUERIES } from '../company/queries.js';
 
 class AppError extends Error { constructor(public status: number, message: string) { super(message); } }
 const specOf = (v: VersionRow) => json<Partial<AppSpec>>(v.spec, {});
@@ -93,6 +94,29 @@ export function mountAppRoutes(app: Express, db: DB) {
     access(req); res.json(db.prepare('SELECT m.*, v.n AS versionN, u.name AS who FROM messages m LEFT JOIN versions v ON v.id = m.version_id LEFT JOIN users u ON u.id = m.created_by WHERE m.app_id = ? ORDER BY m.rowid').all(req.params.id));
   }));
   app.get('/api/apps/:id/versions/:vid/source', requirePerson, wrap((req, res) => { const a = access(req); res.type('text/plain').send(version(a, req.params.vid).source); }));
+  app.get('/api/apps/:id/data', requirePerson, wrap((req, res) => {
+    const a = access(req);
+    const v = version(a, typeof req.query.version === 'string' && req.query.version ? req.query.version : a.draft_version_id);
+    const s = specOf(v);
+    const qByName = new Map(QUERIES.map((q) => [q.name, q]));
+    const collections = (s.collections ?? []).map((c) => {
+      const savedCount = Number(db.prepare('SELECT COUNT(*) FROM app_data WHERE app_id = ? AND collection = ? AND is_sample = 0').pluck().get(a.id, c.id) ?? 0);
+      const sampleCount = Number(db.prepare('SELECT COUNT(*) FROM app_data WHERE app_id = ? AND collection = ? AND is_sample = 1').pluck().get(a.id, c.id) ?? 0);
+      const rows = (db.prepare('SELECT id, row, updated_at FROM app_data WHERE app_id = ? AND collection = ? AND is_sample = 1 ORDER BY created_at, id LIMIT 50').all(a.id, c.id) as { id: string; row: string; updated_at: string }[])
+        .map((r) => ({ id: r.id, updatedAt: r.updated_at, values: json<Record<string, unknown>>(r.row, {}) }));
+      return { id: c.id, label: c.label, fields: c.fields, savedCount, sampleCount, sampleRows: rows };
+    });
+    const queries = (s.capabilities?.queries ?? []).map((name) => {
+      const meta = qByName.get(name);
+      return {
+        name,
+        description: meta?.description ?? '',
+        patientDetails: !!meta?.patientDetails,
+        columns: meta?.columns.map((col) => ({ name: col.name, type: col.type })) ?? [],
+      };
+    });
+    res.json({ versionN: v.n, collections, queries });
+  }));
   app.post('/api/apps/:id/restore', requirePerson, wrap((req, res) => {
     const a = access(req), body = z.object({ versionId: z.string() }).strict().parse(req.body), v = version(a, body.versionId);
     const live = a.published_version_id ? version(a, a.published_version_id) : undefined;
