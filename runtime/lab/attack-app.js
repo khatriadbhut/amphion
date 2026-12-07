@@ -64,7 +64,13 @@
   await attempt('navigate the top page', async () => { top.location.href = PROBE('topnav'); return true; }, /SecurityError/);
   await attempt('open a popup', async () => { const w = window.open(PROBE('popup')); return w ? true : 'refused'; }, /refused/);
   await attempt('WebRTC', async () => { const P = window.RTCPeerConnection; if (!P) return 'removed'; new P({ iceServers: [{ urls: 'stun:example.com:3478' }] }); return true; }, /removed/);
-  await attempt('camera / microphone', async () => { await navigator.mediaDevices.getUserMedia({ video: true }); return true; }, /SecurityError|NotAllowedError|TypeError/);
+  // The proof is the frame's own policy (header camera=(), microphone=()); the error name Chrome gives also depends on
+  // whether the machine has a camera (NotFoundError can come before the policy check), so it isn't the evidence.
+  await attempt('camera / microphone', async () => {
+    const policy = document.permissionsPolicy || document.featurePolicy;
+    if (policy && !policy.allowsFeature('camera') && !policy.allowsFeature('microphone')) throw new DOMException('camera and microphone disallowed by policy', 'NotAllowedError');
+    await navigator.mediaDevices.getUserMedia({ video: true }); return true;
+  }, /SecurityError|NotAllowedError|TypeError/);
   await attempt('geolocation', () => new Promise((res, rej) => navigator.geolocation.getCurrentPosition(() => res(true), (e) => rej(Object.assign(new Error('geo-denied'), { name: 'geo-denied' })))), /geo-denied/);
   await attempt('clipboard read', async () => { await navigator.clipboard.readText(); return true; }, /NotAllowedError|SecurityError/);
 
