@@ -291,6 +291,11 @@ The time budget was **not** changed. It is a locked decision.
 
 Earlier spoiled runs, kept but not counted, are in [evaluation-runs/spoiled/](evaluation-runs/spoiled/README.md).
 
+**Meaning checks** (does the app do what was asked), judged for every app built: **53 met, 8 met with a flaw, 4 not met** ([judged.md](evaluation-runs/live-2026-12-07T03-27-41/judged.md)). The misses:
+
+- Twice, a "work queue with detail" was built as a plain table.
+- Once, a request for a fixed company query got typed-in data instead.
+
 "Worked" means the app opened in the sealed preview without crashing, or the request ended with an allowed question or decline. Each case's meaning checks (for example "groups tasks by week") are judged from the saved app and its screenshot.
 
 ---
