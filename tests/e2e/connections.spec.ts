@@ -61,6 +61,7 @@ test('a patient send shows the destination and full content in the builder, then
   await dialog.getByRole('button', { name: 'Confirm send', exact: true }).click();
   await expect(dialog).toBeHidden(); await expect(frame.getByText('sent', { exact: true })).toBeVisible(); expect(count()).toBe(1);
   await page.getByRole('button', { name: 'Connections', exact: true }).click();
+  await page.getByText(/^Local messages/).click();                                     // folded by default now
   const message = page.locator('.sink-message').filter({ hasText: 'Slack · #patient-review' });
   await message.locator('summary').click(); await expect(message).toContainText('DEMO Example Patient');
 });

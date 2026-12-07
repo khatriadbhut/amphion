@@ -6,7 +6,7 @@
   --bar-w:min(640px,calc(100vw - 220px));--bar-h:46px;--bar-bottom:14px;--frame-bar-gap:12px;--bar-r:28px;--bar-bg:var(--panel);--bar-shadow:0 10px 30px #0000000f;
   --dock-bg:var(--panel);--dock-r:18px;--icon:40px;--frame-r:16px;--card-r:16px;
   --island-pill-w:300px;--island-pill-h:40px;--island-panel-w:460px;
-  --island-glass:#141518eb;--island-line:#ffffff1a;--island-dim:#050607;--island-dim-opacity:.62;
+  --island-glass:#141518f7;--island-line:#ffffff1a;--island-dim:#050607;--island-dim-opacity:.62;
   --island-icon:#c9c9cf;--island-active:#f2a24b;--island-focus:#f2a24b99;--island-hover:#ffffff0b;
   --island-ind:#ffffff17;--island-ind-line:#ffffff12;--island-divider:#ffffff1f;
   --seg:#00000014;--seg-empty:#0000000a;--seg-draft:var(--ink);--seg-live:var(--ok);--seg-sel:var(--accent);

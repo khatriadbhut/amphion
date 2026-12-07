@@ -29,15 +29,16 @@ test('empty screen builds a saved version only after a real sealed preview repor
   await expect(page.locator('#preview iframe')).toHaveAttribute('src', /theme=dark/);
   await expect(page.locator('#preview iframe')).toHaveAttribute('sandbox', 'allow-scripts allow-forms allow-modals');
   await expect(page.frameLocator('#preview iframe').getByText('Ready for the team.')).toBeVisible();
-  await expect(page.locator('#thread')).toHaveAttribute('data-state', 'collapsed');
-  await expect(page.locator('#chatCard')).toBeHidden();
-  await expect(page.locator('#chatLine .you')).toHaveText('Build a team note'); await expect(page.locator('#chatLine .it')).toHaveText('v1 · Built Team note.');
-  await page.locator('#chatLine').hover();
-  await expect(page.locator('#chatBody .msg.you')).toHaveCount(1);
-  await expect(page.locator('#chatBody .msg.ai')).toHaveCount(1);
-  await expect(page.locator('#chatBody .msg.ai')).toContainText('Built Team note.');
-  await expect(page.locator('#chatBody .msg.ai .vlink')).toHaveText('v1');
-  await expect(page.locator('#chatBody')).not.toContainText('A note for the team');
+  await expect(page.locator('#thread')).toHaveCount(0);                                 // no separate chat card any more
+  await expect(page.locator('#changedNote')).toHaveText('v1 · Built Team note.');       // a passing note, not a caption
+  await page.getByRole('button', { name: 'Conversation history', exact: true }).click();
+  await expect(page.locator('#history')).toBeVisible();
+  await expect(page.locator('#historyBody .msg.you')).toHaveCount(1);
+  await expect(page.locator('#historyBody .msg.ai')).toHaveCount(1);
+  await expect(page.locator('#historyBody .msg.ai')).toContainText('Built Team note.');
+  await expect(page.locator('#historyBody .msg.ai .vlink')).toHaveText('v1');
+  await expect(page.locator('#historyBody')).not.toContainText('A note for the team');
+  await page.keyboard.press('Escape');
   await page.locator('#appTitle').hover();
   await page.screenshot({ path: 'test-results/builder-v1.png' });
 });
@@ -49,12 +50,11 @@ test('change creates v2; restore moves only Draft; the next edit records based o
   await page.locator('#ringClose').click();
   await page.locator('#prompt').fill('Update the note'); await page.locator('#send').click();
   await expect(page.locator('#knobNum')).toHaveText('v2');
-  await expect(page.locator('#thread')).toHaveAttribute('data-state', 'collapsed');
-  await expect(page.locator('#chatCard')).toBeHidden();
+  await expect(page.locator('#changedNote')).toContainText('v2');
   await page.locator('#knob').hover(); await page.getByRole('button', { name: 'Publish', exact: true }).click();
   await expect(page.locator('#appState')).toContainText('Live v2');
   await page.locator('#ringSvg [data-version="1"]').click();
-  await expect(page.locator('#viewing')).toContainText('read-only');
+  await expect(page.locator('#appState')).toContainText('read only');
   expect(await page.locator('iframe').count()).toBe(1);
   await page.getByRole('button', { name: 'Restore', exact: true }).click();
   await expect(page.locator('#toast')).toHaveText('Restored v1 to your draft. The team still sees v2.');
@@ -102,13 +102,9 @@ test('patient warning stops before any AI call and Edit preserves the request', 
   await expect(page.locator('#prompt')).toHaveValue(request);await expect(page.locator('#prompt')).toBeFocused();
 });
 
-test('caption peeks, stays open on click, More room is explicit, History jumps to a version', async ({ page }) => {
+test('one conversation view: no chat card or More room; History opens from the bar, lists the exchange and jumps to a version', async ({ page }) => {
   await signIn(page); await build(page);
-  await expect(page.locator('#thread')).toHaveAttribute('data-state','collapsed');
-  await page.locator('#chatLine').hover(); await expect(page.locator('#thread')).toHaveAttribute('data-state','peek');
-  await page.locator('#appTitle').hover(); await expect(page.locator('#thread')).toHaveAttribute('data-state','collapsed');
-  await page.locator('#chatLine').click(); await expect(page.locator('#thread')).toHaveAttribute('data-state','open');
-  await page.getByRole('button',{name:'More room',exact:true}).click(); await expect(page.locator('body')).toHaveClass(/chat-expanded/);
+  await expect(page.locator('#thread')).toHaveCount(0); await expect(page.locator('#chatExpand')).toHaveCount(0);
   await page.getByRole('button',{name:'Conversation history',exact:true}).click();
   await expect(page.locator('#history')).toBeVisible();await expect(page.locator('#historyBody')).toContainText('Build a team note');
   await page.screenshot({path:'test-results/builder-history.png'});
@@ -118,8 +114,7 @@ test('caption peeks, stays open on click, More room is explicit, History jumps t
 test('a failed build keeps the request and Adjust returns to the input', async ({page})=>{
   await signIn(page);await page.locator('#prompt').fill('fail build');await page.locator('#send').click();
   await expect(page.locator('#bar')).toHaveClass(/failed/);
-  await expect(page.locator('#thread')).toHaveAttribute('data-state', 'open');
-  await expect(page.locator('#chatCard')).toBeVisible();
+  await expect(page.locator('#history')).toBeVisible();                                 // failures open the conversation view
   await page.getByRole('button',{name:'Adjust',exact:true}).click();await expect(page.locator('#prompt')).toHaveValue('fail build');
   await page.locator('#prompt').fill('Build a team note');await page.locator('#send').click();await expect(page.locator('#knobNum')).toHaveText('v1');
 });
@@ -132,10 +127,11 @@ test('Try again starts a fresh job and can finish a failed build', async ({page}
   await expect(page.locator('#knobNum')).toHaveText('v1');
 });
 
-test('an app question stays in the thread without creating a version',async({page})=>{
+test('an app question is answered in the conversation view without creating a version',async({page})=>{
   await signIn(page);const id=await build(page);
   await page.locator('#prompt').fill('What does this show?');await page.locator('#send').click();
-  await expect(page.locator('#chatBody')).toContainText('This app shows the team note.');
+  await expect(page.locator('#history')).toBeVisible();
+  await expect(page.locator('#historyBody')).toContainText('This app shows the team note.');
   expect(await versions(page,id)).toHaveLength(1);
 });
 test('keyboard arranging saves a real pinned layout version',async({page})=>{
@@ -516,7 +512,7 @@ test('wheel accumulates a notch on either axis, throttles steps, and mounts only
   await expect(page.locator('#knobNum')).toHaveText('v3');
   await expect(page.locator('#ring')).toHaveAttribute('data-settled', 'true');
   await expect(page.locator('#preview iframe')).toHaveAttribute('title', 'App preview v3');
-  await expect(page.locator('#viewing')).toContainText('read-only');
+  await expect(page.locator('#appState')).toContainText('read only');
   const vs = await versions(page, id);
   expect(mounted).toEqual([vs.find((v: any) => v.n === 3).id]);
   expect(await page.locator('#preview iframe').count()).toBe(1);

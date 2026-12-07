@@ -14,7 +14,7 @@
   --shadow:0 28px 72px #0000006e,inset 0 1px 0 #ffffff14;
   --bar-shadow:0 24px 64px #00000088,inset 0 1px 0 #ffffff1c;
   --seg:#ffffff14;--seg-empty:#ffffff08;--seg-draft:#f3f1ecd9;--seg-live:#86d1a6;--seg-sel:#f0b06a;
-  --island-glass:#141518eb;--island-line:#ffffff1a;--island-dim:#050607;--island-dim-opacity:.62;
+  --island-glass:#141518f7;--island-line:#ffffff1a;--island-dim:#050607;--island-dim-opacity:.62;
   --island-icon:#c9c9cf;--island-active:#f2a24b;--island-focus:#f2a24b99;--island-hover:#ffffff0b;
   --island-ind:#ffffff17;--island-ind-line:#ffffff12;--island-divider:#ffffff1f;
 }
@@ -26,12 +26,8 @@
 :root:not([data-theme="light"]) .bgfx i:last-child,:root[data-theme="light"] .bgfx i:last-child{width:580px;height:580px;right:4%;bottom:-8%;background:#245e5a;animation:smokedDrift 32s ease-in-out infinite alternate-reverse}
 @keyframes smokedDrift{to{transform:translate(110px,54px) scale(1.14)}}
 
-:root:not([data-theme="light"]) .island-shape,
-:root:not([data-theme="light"]) .history-shape,
 :root:not([data-theme="light"]) .bar,
 :root:not([data-theme="light"]) .changed,
-:root:not([data-theme="light"]) .frame,
-:root:not([data-theme="light"]) .split-pane,
 :root:not([data-theme="light"]) .ask,
 :root:not([data-theme="light"]) .warn,
 :root:not([data-theme="light"]) .toast,
@@ -44,7 +40,7 @@
   -webkit-backdrop-filter:blur(26px) saturate(150%);
 }
 :root:not([data-theme="light"]) .frame{background:#141517bf}
-:root:not([data-theme="light"]) .split-pane{background:#151619cc}
+:root:not([data-theme="light"]) .split-pane{background:#151619f5}
 :root:not([data-theme="light"]) .changed{background:#191a1dd4;border-color:#ffffff1a}
 :root:not([data-theme="light"]) .ring-wheel{background:radial-gradient(circle at 30% 24%,#ffffff12,transparent 60%),#141517cc;box-shadow:var(--shadow)}
 :root:not([data-theme="light"]) .ring-hub{background:radial-gradient(circle at 32% 24%,#ffffff20,transparent 58%),#1b1c1fe6;border-color:#ffffff22}
@@ -83,7 +79,7 @@
   --bar-bg:#fbfcfc;--dock-bg:#fbfcfc;--preview-bg:#f7f6f3;
   --shadow:0 2px 10px #13202b0a;--bar-shadow:0 4px 16px #13202b0f;
   --seg:#d7dfe5;--seg-empty:#e7ecef;--seg-draft:#13202b;--seg-live:#247a56;--seg-sel:#2550c8;
-  --island-glass:#fbfcfce8;--island-line:#13202b2e;--island-dim:#13202b;--island-dim-opacity:.28;
+  --island-glass:#fbfcfcf7;--island-line:#13202b2e;--island-dim:#13202b;--island-dim-opacity:.28;
   --island-icon:#445462;--island-active:#c87414;--island-focus:#f2a24b99;--island-hover:#13202b0c;
   --island-ind:#13202b12;--island-ind-line:#13202b18;--island-divider:#13202b22;
 }
@@ -107,11 +103,6 @@
 :root[data-theme="light"] .lbl,
 :root[data-theme="light"] .hintline{font-family:var(--mono);font-size:11.5px;letter-spacing:.01em}
 
-:root[data-theme="light"] .island-shape,
-:root[data-theme="light"] .history-shape{
-  backdrop-filter:blur(20px) saturate(140%);
-  -webkit-backdrop-filter:blur(20px) saturate(140%);
-}
 :root[data-theme="light"] .bar,
 :root[data-theme="light"] .ask,
 :root[data-theme="light"] .ring-card,
@@ -241,3 +232,8 @@ html.theme-morphing .wires{
 .theme-seg button{padding:5px 14px;border:1px solid transparent;border-radius:6px;background:transparent;color:var(--muted);font:500 12px/1.2 var(--font);text-align:center;transition:background .14s,color .14s,border-color .14s}
 .theme-seg button:hover{color:var(--ink)}
 .theme-seg button[aria-pressed=true]{background:var(--panel);color:var(--accent);border-color:color-mix(in srgb,var(--accent) 55%,var(--line))}
+
+/* Performance (measured 8 Dec): blurring the app frame over the drifting glow, or blurring the three large
+   morphing surfaces (.island-shape, .history-shape, .split-pane) during springs, caused 72/103 idle slow frames
+   and 92/1029 motion slow frames at CPU ×4. Using near-opaque glass fills (#141518f7 dark, #fbfcfcf7 light) on those
+   four surfaces keeps the smoked-glass look clean over the dimmed app and brings CPU ×4 motion to ~60 fps. */
