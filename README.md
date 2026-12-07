@@ -64,7 +64,7 @@ The live app gets almost the whole screen in both modes; tools stay at the edges
 
 <table>
 <tr>
-  <td width="60%"><img src="docs/images/builder-workspace.png" alt="Amphion Obsidian workspace with spring-magnified dock and near-full-screen live app"></td>
+  <td width="60%"><img src="docs/images/builder-workspace.png" alt="Amphion Schematic workspace with spring-magnified dock and near-full-screen live app"></td>
   <td valign="top">
     <strong>Near-full-screen workspace &amp; spring dock</strong><br><br>
     A slim bottom bar (<code>/</code> focuses from anywhere), an always-visible <strong>Draft / Live</strong> status chip, and a thin left dock with damped-spring magnification.<br><br>
@@ -80,7 +80,7 @@ The live app gets almost the whole screen in both modes; tools stay at the edges
   </td>
 </tr>
 <tr>
-  <td width="60%"><img src="docs/images/builder-code-split.png" alt="Code split view beside the live app with bidirectional amber piece-to-code hover highlight"></td>
+  <td width="60%"><img src="docs/images/builder-code-split.png" alt="Code split view beside the live app with bidirectional cobalt piece-to-code hover highlight"></td>
   <td valign="top">
     <strong>Code split view with live piece linking</strong><br><br>
     Opening <strong>Code</strong> splits the canvas beside the live app with a draggable divider instead of squeezing source into a narrow drawer.<br><br>
