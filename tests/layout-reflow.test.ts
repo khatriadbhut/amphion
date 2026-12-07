@@ -14,6 +14,7 @@ import {
   type PieceKind,
   type Placed,
 } from '../shared/layout/index.js';
+import type { ReflowPiece, ReflowPieceKind } from '../shared/layout/reflow.js';
 
 const piece = (id: string, kind: PieceKind = 'number', size: PieceIn['size'] = 'small', extra?: Partial<PieceIn>): PieceIn => ({
   id,
@@ -22,7 +23,21 @@ const piece = (id: string, kind: PieceKind = 'number', size: PieceIn['size'] = '
   ...extra,
 });
 
+const reflowPiece = (
+  id: string,
+  kind: ReflowPieceKind,
+  size: PieceIn['size'] = 'small',
+  extra?: Partial<ReflowPiece>,
+): ReflowPiece => ({
+  id,
+  kind,
+  size,
+  ...extra,
+});
+
 const box = (id: string, x: number, y: number, w: number, h: number, pinned = false): Placed => ({ id, x, y, w, h, pinned });
+
+const STRETCHY_KINDS = new Set<string>(['table', 'list', 'queue', 'timeline', 'chart', 'form', 'stats', 'checklist']);
 
 function freeze<T>(value: T): T {
   if (value && typeof value === 'object') {
@@ -51,36 +66,52 @@ function assertNoOverlaps(layout: Layout, cols: number): void {
   }
 }
 
+/** Reading order for skyline packing: a piece never starts above an earlier piece in the same columns. */
 function assertReadingOrder(layout: Layout): void {
   for (let i = 0; i < layout.order.length; i++) {
     for (let j = i + 1; j < layout.order.length; j++) {
       const a = layout.placed[layout.order[i]];
       const b = layout.placed[layout.order[j]];
-      const before = a.y < b.y || (a.y === b.y && a.x < b.x);
-      expect(before, `${a.id} (${a.x},${a.y}) should precede ${b.id} (${b.x},${b.y})`).toBe(true);
+      const sharesCols = a.x < b.x + b.w && b.x < a.x + a.w;
+      if (sharesCols) {
+        expect(b.y, `${b.id} (${b.x},${b.y}) starts above earlier ${a.id} (${a.x},${a.y}) in shared columns`).toBeGreaterThanOrEqual(a.y);
+      }
     }
   }
 }
 
-describe('columnsForWidth', () => {
-  it('picks 8, 12, 16 or 20 columns across widths so cells stay compact', () => {
-    expect(columnsForWidth(640)).toBe(8);
-    expect(columnsForWidth(767)).toBe(8);
-    expect(columnsForWidth(768)).toBe(12);
-    expect(columnsForWidth(1024)).toBe(12);
-    expect(columnsForWidth(1151)).toBe(12);
-    expect(columnsForWidth(1152)).toBe(16);
-    expect(columnsForWidth(1400)).toBe(16);
-    expect(columnsForWidth(1535)).toBe(16);
-    expect(columnsForWidth(1536)).toBe(20);
-    expect(columnsForWidth(1880)).toBe(20);
+/** Checks that no stretchy piece has an empty cell immediately to its right (for its whole height) up to the next piece or right edge. */
+function assertNoStretchyRightGaps(layout: Layout, pieces: readonly ReflowPiece[], cols: number): void {
+  const maxW = cols * CELL;
+  const all = Object.values(layout.placed);
+  for (const p of pieces) {
+    const kind = p.specKind ?? p.kind;
+    if (!STRETCHY_KINDS.has(kind)) continue;
+    const placed = layout.placed[p.id];
+    const right = placed.x + placed.w;
+    if (right === maxW) continue;
+    const abutted = all.some((other) => other.id !== placed.id
+      && other.x === right
+      && other.y < placed.y + placed.h
+      && placed.y < other.y + other.h);
+    expect(abutted, `stretchy piece ${p.id} (${kind}) has empty space to its right at x=${right} (cols=${cols})`).toBe(true);
+  }
+}
 
-    for (const width of [640, 720, 768, 960, 1100, 1152, 1360, 1500, 1536, 1760, 1880]) {
-      const cols = columnsForWidth(width);
-      const cellPx = (width + 12) / cols;
-      expect(cellPx).toBeGreaterThanOrEqual(64);
-      expect(cellPx).toBeLessThanOrEqual(98);
-    }
+describe('columnsForWidth', () => {
+  it('picks 8, 12, 16 or 20 columns using the Phase 3b thresholds', () => {
+    expect(columnsForWidth(640)).toBe(8);
+    expect(columnsForWidth(700)).toBe(8);
+    expect(columnsForWidth(759)).toBe(8);
+    expect(columnsForWidth(760)).toBe(12);
+    expect(columnsForWidth(1280)).toBe(12);
+    expect(columnsForWidth(1440)).toBe(12);
+    expect(columnsForWidth(1679)).toBe(12);
+    expect(columnsForWidth(1680)).toBe(16);
+    expect(columnsForWidth(1700)).toBe(16);
+    expect(columnsForWidth(2239)).toBe(16);
+    expect(columnsForWidth(2240)).toBe(20);
+    expect(columnsForWidth(2300)).toBe(20);
   });
 });
 
@@ -95,14 +126,125 @@ describe('reflow', () => {
     expect(out.placed.n1).not.toBe(saved.placed.n1);
   });
 
-  it('reflows a realistic dashboard cleanly to 8, 16 and 20 columns without overlaps', () => {
+  it('reflows the DME go-live tracker shape cleanly at 16 and 20 columns', () => {
+    // DME go-live tracker shape: stats 12 wide, schedule 8 + blockers 4, form 12.
+    const pieces: ReflowPiece[] = [
+      reflowPiece('stats', 'stats', 'full'),
+      reflowPiece('schedule', 'table', 'large'),
+      reflowPiece('blockers', 'list', 'small'),
+      reflowPiece('form', 'form', 'full'),
+    ];
+    // SpecApp passes engineKind + specKind; verify both direct 'stats' kind and engineKind+specKind form.
+    const specAppPieces: ReflowPiece[] = [
+      reflowPiece('stats', 'number', 'full', { specKind: 'stats' }),
+      reflowPiece('schedule', 'table', 'large', { specKind: 'table' }),
+      reflowPiece('blockers', 'list', 'small', { specKind: 'list' }),
+      reflowPiece('form', 'form', 'full', { specKind: 'form' }),
+    ];
+    const canonical: Layout = freeze({
+      order: ['stats', 'schedule', 'blockers', 'form'],
+      placed: {
+        stats: box('stats', 0, 0, 48, 4),
+        schedule: box('schedule', 0, 4, 32, 12),
+        blockers: box('blockers', 32, 4, 16, 8),
+        form: box('form', 0, 16, 48, 8),
+      },
+    });
+
+    for (const inputPieces of [pieces, specAppPieces]) {
+      for (const cols of [16, 20] as const) {
+        const out = reflow(canonical, freeze(inputPieces), cols);
+        assertNoOverlaps(out, cols);
+        assertReadingOrder(out);
+        assertNoStretchyRightGaps(out, inputPieces, cols);
+        expect(validate(out, cols * CELL)).toEqual([]);
+
+        for (const p of inputPieces) {
+          const enginePiece = out.pieces![p.id];
+          const min = minimumSize(enginePiece);
+          expect(out.placed[p.id].w).toBeGreaterThanOrEqual(Math.min(min.w, cols * CELL));
+          expect(out.placed[p.id].w).toBeLessThanOrEqual(cols * CELL);
+          // Every piece keeps its canonical (content) height; never stretched to fill row height.
+          expect(out.placed[p.id].h).toBe(canonical.placed[p.id].h);
+        }
+        // In particular, the stats strip's height equals its canonical (content) height.
+        expect(out.placed.stats.h).toBe(canonical.placed.stats.h);
+      }
+    }
+
+    // At 16 columns (64u): stats(0..48, y=0..4) + blockers(48..64, y=0..8),
+    // schedule widens 32 -> 48 beside blockers, form widens 48 -> 64 across full width.
+    const at16 = reflow(canonical, pieces, 16);
+    expect(at16.placed.stats).toMatchObject({ x: 0, y: 0, w: 48, h: 4 });
+    expect(at16.placed.blockers).toMatchObject({ x: 48, y: 0, w: 16, h: 8 });
+    expect(at16.placed.schedule).toMatchObject({ x: 0, y: 4, w: 48, h: 12 });
+    expect(at16.placed.form).toMatchObject({ x: 0, y: 16, w: 64, h: 8 });
+
+    // At 20 columns (80u): stats(0..48, y=0..4) + schedule(48..80, y=0..12),
+    // blockers sits under stats and widens 16 -> 48 to meet schedule, form widens 48 -> 80 at y=12.
+    const at20 = reflow(canonical, pieces, 20);
+    expect(at20.placed.stats).toMatchObject({ x: 0, y: 0, w: 48, h: 4 });
+    expect(at20.placed.schedule).toMatchObject({ x: 48, y: 0, w: 32, h: 12 });
+    expect(at20.placed.blockers).toMatchObject({ x: 0, y: 4, w: 48, h: 8 });
+    expect(at20.placed.form).toMatchObject({ x: 0, y: 12, w: 80, h: 8 });
+  });
+
+  it('widens only stretchy kinds to close right-hand gaps and preserves gaps after fixed-content kinds', () => {
+    const stretchyKinds: ReflowPieceKind[] = ['table', 'list', 'queue', 'timeline', 'chart', 'form', 'stats', 'checklist'];
+    for (const kind of stretchyKinds) {
+      const p = reflowPiece('p', kind, 'large');
+      const canonical: Layout = {
+        order: ['p'],
+        placed: { p: box('p', 0, 0, 32, 10) },
+      };
+      const out = reflow(canonical, [p], 16);
+      expect(out.placed.p.w, `${kind} should widen to close right gap`).toBe(64);
+    }
+
+    const fixedSpecs: ReflowPiece[] = [
+      reflowPiece('p', 'number', 'medium'),
+      reflowPiece('p', 'result', 'medium'),
+      reflowPiece('p', 'progress', 'medium'),
+      reflowPiece('p', 'button', 'medium'),
+      reflowPiece('p', 'text', 'medium'),
+      reflowPiece('p', 'custom', 'medium'),
+      reflowPiece('p', 'inputs', 'medium'),
+      reflowPiece('p', 'form', 'medium', { specKind: 'inputs' }),
+    ];
+    for (const p of fixedSpecs) {
+      const canonical: Layout = {
+        order: ['p'],
+        placed: { p: box('p', 0, 0, 24, 8) },
+      };
+      const out = reflow(canonical, [p], 16);
+      expect(out.placed.p.w, `${p.specKind ?? p.kind} should keep its fixed width`).toBe(24);
+    }
+
+    // A row ending with a fixed piece keeps its gap, even if a stretchy piece sits to its left.
+    const rowPieces = [
+      reflowPiece('tbl', 'table', 'large'),
+      reflowPiece('kpi', 'number', 'small'),
+    ];
+    const rowCanonical: Layout = {
+      order: ['tbl', 'kpi'],
+      placed: {
+        tbl: box('tbl', 0, 0, 32, 12),
+        kpi: box('kpi', 32, 0, 12, 4),
+      },
+    };
+    const rowAt16 = reflow(rowCanonical, rowPieces, 16);
+    expect(rowAt16.placed.tbl).toMatchObject({ x: 0, y: 0, w: 32, h: 12 });
+    expect(rowAt16.placed.kpi).toMatchObject({ x: 32, y: 0, w: 12, h: 4 });
+  });
+
+  it('reflows a realistic dashboard with skyline packing and gap closing at 8, 16 and 20 columns', () => {
     const pieces = [
-      piece('n1', 'number', 'small'),    // 12u (3 cols)
-      piece('n2', 'number', 'small'),    // 12u (3 cols)
-      piece('n3', 'number', 'small'),    // stretched to 24u (6 cols) on canonical 12-col row 0
-      piece('chart', 'chart', 'large'),  // 32u (8 cols)
-      piece('list', 'list', 'small'),    // 16u (4 cols)
-      piece('tbl', 'table', 'full'),     // 48u (12 cols)
+      piece('n1', 'number', 'small'),    // 12u (3 cols), fixed
+      piece('n2', 'number', 'small'),    // 12u (3 cols), fixed
+      piece('n3', 'number', 'small'),    // stretched to 24u (6 cols) on canonical 12-col row 0, fixed
+      piece('chart', 'chart', 'large'),  // 32u (8 cols), stretchy
+      piece('list', 'list', 'small'),    // 16u (4 cols), stretchy
+      piece('tbl', 'table', 'full'),     // 48u (12 cols), stretchy
     ];
     const canonical = freeze(autoPlace(pieces));
 
@@ -111,37 +253,40 @@ describe('reflow', () => {
       expect(out.order).toEqual(canonical.order);
       assertNoOverlaps(out, cols);
       assertReadingOrder(out);
+      assertNoStretchyRightGaps(out, pieces, cols);
       expect(validate(out, cols * CELL)).toEqual([]);
       for (const p of pieces) {
         const min = minimumSize(p);
         expect(out.placed[p.id].w).toBeGreaterThanOrEqual(Math.min(min.w, cols * CELL));
         expect(out.placed[p.id].w).toBeLessThanOrEqual(cols * CELL);
+        expect(out.placed[p.id].h).toBe(canonical.placed[p.id].h);
       }
     }
 
-    // At 8 columns (32u): n1(12) + n2(12) fit on row 0; n3(24) wraps; tbl(48 -> clamped to 32) spans full width
+    // At 8 columns (32u): fixed numbers keep their widths; stretchy list and tbl fill full width.
     const at8 = reflow(canonical, pieces, 8);
     expect(at8.placed.n1).toMatchObject({ x: 0, y: 0, w: 12 });
     expect(at8.placed.n2).toMatchObject({ x: 12, y: 0, w: 12 });
-    expect(at8.placed.n3.y).toBeGreaterThan(0);
-    expect(at8.placed.tbl.w).toBe(32);
+    expect(at8.placed.n3).toMatchObject({ x: 0, y: 4, w: 24 });
+    expect(at8.placed.chart).toMatchObject({ x: 0, y: 8, w: 32 });
+    expect(at8.placed.list).toMatchObject({ x: 0, y: 18, w: 32 });
+    expect(at8.placed.tbl).toMatchObject({ x: 0, y: 26, w: 32 });
 
-    // At 16 columns (64u): n1(12) + n2(12) + n3(24) = 48u on row 0; chart(32) + list(16) = 48u on row 1;
-    // list doesn't backfill above chart, and tbl keeps its canonical 48u width
+    // At 16 columns (64u): skyline puts list(16u) in cols 12..15 at y=0, chart widens 32 -> 48 beside it, tbl widens 48 -> 64.
     const at16 = reflow(canonical, pieces, 16);
     expect(at16.placed.n1).toMatchObject({ x: 0, y: 0, w: 12 });
     expect(at16.placed.n2).toMatchObject({ x: 12, y: 0, w: 12 });
     expect(at16.placed.n3).toMatchObject({ x: 24, y: 0, w: 24 });
-    expect(at16.placed.chart.w).toBe(32);
-    expect(at16.placed.list.w).toBe(16);
-    expect(at16.placed.tbl.w).toBe(48);
+    expect(at16.placed.list).toMatchObject({ x: 48, y: 0, w: 16 });
+    expect(at16.placed.chart).toMatchObject({ x: 0, y: 4, w: 48 });
+    expect(at16.placed.tbl).toMatchObject({ x: 0, y: 14, w: 64 });
 
-    // At 20 columns (80u): n1(12) + n2(12) + n3(24) + chart(32) = 80u all fit on row 0!
+    // At 20 columns (80u): chart fits at (48,0), list fills under n1 at (0,4), tbl sits at (16,10) and widens to 64.
     const at20 = reflow(canonical, pieces, 20);
     expect(at20.placed.n1).toMatchObject({ x: 0, y: 0, w: 12 });
     expect(at20.placed.chart).toMatchObject({ x: 48, y: 0, w: 32 });
-    expect(at20.placed.list).toMatchObject({ x: 0, y: at20.placed.chart.h, w: 16 });
-    expect(at20.placed.tbl).toMatchObject({ x: 16, y: at20.placed.chart.h, w: 48 });
+    expect(at20.placed.list).toMatchObject({ x: 0, y: 4, w: 16 });
+    expect(at20.placed.tbl).toMatchObject({ x: 16, y: 10, w: 64 });
   });
 
   it('spans a queue (min 8) across the full 8-column width and clamps pieces whose min exceeds cols', () => {
@@ -169,9 +314,10 @@ describe('reflow', () => {
     assertNoOverlaps(at8, 8);
     assertReadingOrder(at8);
 
-    // At 16 columns, wide_custom keeps its 40u minimum and q_small keeps its 32u width
+    // At 16 columns, stretchy queues widen into empty right space while fixed wide_custom keeps its 40u width.
     const at16 = reflow(canonical, pieces, 16);
-    expect(at16.placed.q_small.w).toBe(32);
+    expect(at16.placed.q_small.w).toBe(64);
+    expect(at16.placed.q_full.w).toBe(64);
     expect(at16.placed.wide_custom.w).toBe(40);
     assertNoOverlaps(at16, 16);
     assertReadingOrder(at16);
@@ -284,8 +430,10 @@ describe('reflow', () => {
       }
     }
 
-    // At 8 cols (32u), s1(24) and s2(24) stack vertically inside the section
+    // At 8 cols (32u), s1 and s2 stack vertically inside the section and widen to fill its 32u width
     const at8 = reflow(made.layout, pieces, 8);
+    expect(at8.placed.s1.w).toBe(32);
+    expect(at8.placed.s2.w).toBe(32);
     expect(at8.placed.s2.y).toBeGreaterThanOrEqual(at8.placed.s1.y + at8.placed.s1.h);
     expect(at8.placed.s3.y).toBeGreaterThanOrEqual(at8.placed.s2.y + at8.placed.s2.h);
 
@@ -294,6 +442,7 @@ describe('reflow', () => {
     expect(at16.sections![0].w).toBe(48);
     expect(at16.placed.solo.x).toBe(48);
     expect(at16.placed.solo.y).toBe(0);
+    expect(at16.placed.tbl.w).toBe(64);
   });
 
   it('supports content-height growth at 16 and 20 columns without clipping at 48u', () => {

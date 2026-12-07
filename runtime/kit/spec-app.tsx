@@ -7,9 +7,9 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import { applyContentHeights } from '../../shared/layout/content.js';
 import { CELL } from '../../shared/layout/defaults.js';
 import { engineKind } from '../../shared/layout/for-spec.js';
-import { columnsForWidth, reflow, type ColumnCount } from '../../shared/layout/reflow.js';
+import { MAX_12_COL_WIDTH, columnsForWidth, reflow, type ColumnCount, type ReflowPiece } from '../../shared/layout/reflow.js';
 import { SPACING_GAPS } from '../../shared/layout/arrange.js';
-import type { Layout, PieceIn, Section } from '../../shared/layout/types.js';
+import type { Layout, Section } from '../../shared/layout/types.js';
 import type { QueryColumn } from '../../shared/query.js';
 import {
   App, Grid, Cell, Piece, Stats, NumberPiece, TablePiece, QueuePiece, ListPiece, ChartPiece, ChecklistPiece, TimelinePiece,
@@ -285,10 +285,11 @@ export function SpecApp({ spec, logic, custom = {} }: { spec: Spec; logic: Recor
   };
 
   const layout = spec.layout as Layout | undefined;
-  const layoutPieces = useMemo<PieceIn[]>(
+  const layoutPieces = useMemo<ReflowPiece[]>(
     () => spec.pieces.map((p: any) => ({
       id: p.id,
       kind: engineKind(p.kind),
+      specKind: p.kind,
       size: p.size,
       ...(typeof p.minW === 'number' ? { minW: p.minW } : {}),
       ...(typeof p.minH === 'number' ? { minH: p.minH } : {}),
@@ -305,11 +306,12 @@ export function SpecApp({ spec, logic, custom = {} }: { spec: Spec; logic: Recor
 }
 
 /* ------------------------------------------------------------------ the square grid */
-// Canonical layout is 12 square columns (48 quarter-cell units); Arrange always edits 12 columns.
-// When viewing, column count follows the grid width (8, 12, 16 or 20) so cells stay ~64–96 px;
+// Canonical layout is 12 square columns (48 quarter-cell units); Arrange always edits 12 columns
+// (capped to 1679 px and centred on screens wider than the 12-column band).
+// When viewing, column count follows the grid width (640–759 → 8; 760–1679 → 12; 1680–2239 → 16; 2240+ → 20);
 // under 640 px pieces stack in reading order. Stored heights are minimums and grow from content.
 const GAP = 12;
-function SquareGrid({ layout: saved, pieces, render }: { layout: Layout; pieces: readonly PieceIn[]; render: (id: string) => ReactNode }) {
+function SquareGrid({ layout: saved, pieces, render }: { layout: Layout; pieces: readonly ReflowPiece[]; render: (id: string) => ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   // While arranging, the builder's arrange layer (runtime/builder-controls) drives positions through this event, so
@@ -323,6 +325,7 @@ function SquareGrid({ layout: saved, pieces, render }: { layout: Layout; pieces:
   }, []);
   const arranged = !!override;
   const cols: ColumnCount = arranged || !width || width < 640 ? 12 : columnsForWidth(width);
+  const reflowed = !arranged && cols !== 12;
   const layout = useMemo(
     () => (arranged ? override! : cols === 12 ? saved : reflow(saved, pieces, cols)),
     [arranged, override, cols, saved, pieces],
@@ -330,7 +333,8 @@ function SquareGrid({ layout: saved, pieces, render }: { layout: Layout; pieces:
   const gap = SPACING_GAPS[layout.spacing ?? 'normal'] ?? GAP;
   const [need, setNeed] = useState<Record<string, number>>({});
   const gridUnits = cols * CELL;
-  const u = (width + gap) / gridUnits; // one quarter-cell, including its share of the gutter
+  const gridWidth = arranged && width > MAX_12_COL_WIDTH ? MAX_12_COL_WIDTH : width;
+  const u = (gridWidth + gap) / gridUnits; // one quarter-cell, including its share of the gutter
 
   // Measure every piece's NATURAL height in one pass: switch the fill off, read, switch it back on —
   // all before paint. Recomputed from scratch on any width or content change, so pieces shrink back
@@ -402,17 +406,23 @@ function SquareGrid({ layout: saved, pieces, render }: { layout: Layout; pieces:
     return hidden;
   }, [visibleSections, sectionCollapsed]);
 
-  // Stored heights are minimums. Pieces that start on the same row share one height, so neighbours'
-  // bottoms line up when one grows; the engine then moves auto pieces below (pinned ones never move).
-  // Sections also reserve clean top clearance for their 28 px header bar so a section frame never
-  // cuts across a piece above it when content grows.
+  // Stored heights are minimums. At 12 columns, pieces that start on the same row share one height, so neighbours'
+  // bottoms line up when one grows; in re-flowed layouts (8, 16, 20 cols) each piece keeps its own content height
+  // and never stretches to fill the row height. Sections also reserve clean top clearance for their 28 px header bar.
   const effective = useMemo(() => {
-    const rows = new Map<number, string[]>();
-    for (const p of Object.values(layout.placed)) rows.set(p.y, [...(rows.get(p.y) ?? []), p.id]);
     const grown: Record<string, number> = {};
-    for (const ids of rows.values()) {
-      const tallest = Math.max(...ids.map((id) => Math.max(need[id] ?? 0, layout.placed[id].h)));
-      for (const id of ids) if (tallest > layout.placed[id].h) grown[id] = tallest;
+    if (reflowed) {
+      for (const p of Object.values(layout.placed)) {
+        const h = need[p.id] ?? 0;
+        if (h > p.h) grown[p.id] = h;
+      }
+    } else {
+      const rows = new Map<number, string[]>();
+      for (const p of Object.values(layout.placed)) rows.set(p.y, [...(rows.get(p.y) ?? []), p.id]);
+      for (const ids of rows.values()) {
+        const tallest = Math.max(...ids.map((id) => Math.max(need[id] ?? 0, layout.placed[id].h)));
+        for (const id of ids) if (tallest > layout.placed[id].h) grown[id] = tallest;
+      }
     }
     let next = Object.keys(grown).length ? applyContentHeights(layout, grown, gridUnits).layout : layout;
     if (visibleSections.length) {
@@ -458,7 +468,7 @@ function SquareGrid({ layout: saved, pieces, render }: { layout: Layout; pieces:
       next = { ...next, placed };
     }
     return next;
-  }, [layout, need, visibleSections, gridUnits]);
+  }, [layout, need, visibleSections, gridUnits, reflowed]);
 
   useEffect(() => {
     window.dispatchEvent(new CustomEvent('amphion:layout-rendered'));
@@ -492,10 +502,11 @@ function SquareGrid({ layout: saved, pieces, render }: { layout: Layout; pieces:
           ))}
         </div>
       )}
-      <div ref={box} className="k-grid-squares" style={{ position: 'relative', height: width ? bottom * u - gap : undefined, marginTop: hasTopSection ? 28 : undefined,
+      <div ref={box} className="k-grid-squares" style={{ position: 'relative', height: gridWidth ? bottom * u - gap : undefined, marginTop: hasTopSection ? 28 : undefined,
+        ...(arranged ? { maxWidth: MAX_12_COL_WIDTH, marginLeft: 'auto', marginRight: 'auto' } : {}),
         // the dot grid (decided): one dot at every CELL CORNER of the 12 square columns, in the middle of the gutter,
         // so every piece edge lines up with the dots. Pitch = one cell = 4 finest units.
-        ...(width ? { '--cell': `${4 * u}px`, '--u': `${u}px`, '--gutter-half': `${gap / 2}px` } as React.CSSProperties : {}) }}
+        ...(gridWidth ? { '--cell': `${4 * u}px`, '--u': `${u}px`, '--gutter-half': `${gap / 2}px` } as React.CSSProperties : {}) }}
         data-cols={cols} data-unit={u || undefined} data-gap={gap} data-spacing={layout.spacing ?? 'normal'}>
         {width > 0 && visibleSections.map((s) => {
           const members = s.pieceIds.map((id) => effective.placed[id]).filter(Boolean);
@@ -523,7 +534,7 @@ function SquareGrid({ layout: saved, pieces, render }: { layout: Layout; pieces:
           const isFill = layout.fillHeight === id;
           const collapsed = hiddenByCollapse.has(id);
           const boxTop = box.current ? box.current.getBoundingClientRect().top : 140;
-          const fillPx = isFill && !arranged ? Math.max(p.h * u - gap, Math.max(320, window.innerHeight - (boxTop + p.y * u) - 24)) : undefined;
+          const fillPx = isFill && !arranged && !reflowed ? Math.max(p.h * u - gap, Math.max(320, window.innerHeight - (boxTop + p.y * u) - 24)) : undefined;
           return (
             <div key={id} data-area={id} data-fill={isFill ? 'true' : undefined} hidden={collapsed}
               style={{ position: 'absolute', left: p.x * u, top: p.y * u, width: p.w * u - gap, height: fillPx ?? (p.h * u - gap), display: collapsed ? 'none' : 'flex', flexDirection: 'column', transition: 'top 340ms cubic-bezier(.16,1,.3,1), left 340ms cubic-bezier(.16,1,.3,1), width 340ms cubic-bezier(.16,1,.3,1), height 340ms cubic-bezier(.16,1,.3,1), transform 180ms cubic-bezier(.16,1,.3,1)' }}>
