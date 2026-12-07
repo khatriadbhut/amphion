@@ -23,8 +23,11 @@ html,body{margin:0;height:100%;background:radial-gradient(900px 600px at 25% 35%
 .shape{position:absolute;left:0;top:0;width:var(--panel-w);height:var(--panel-h,640px);transform-origin:50% 0;
   background:#141518eb;box-shadow:inset 0 0 0 1px var(--line),0 18px 50px #0009;will-change:transform}
 .tools{position:absolute;top:0;left:50%;transform:translateX(-50%);height:var(--pill-h);display:flex;align-items:center;gap:2px;pointer-events:auto;z-index:2}
-.tools button{width:34px;height:30px;border:0;border-radius:999px;background:transparent;color:#c9c9cf;display:grid;place-items:center;cursor:pointer;transition:background 160ms,color 160ms}
-.tools button:hover{background:#ffffff0f}.tools button.on{background:#ffffff14;color:var(--amber)}
+.tools button{position:relative;z-index:1;width:34px;height:30px;border:0;border-radius:999px;background:transparent;color:#c9c9cf;display:grid;place-items:center;cursor:pointer;transition:color 200ms ease,background 160ms ease;outline:none}
+.tools button:not(.on):hover{background:#ffffff0b}.tools button.on{color:var(--amber)}
+.tools button:focus-visible{box-shadow:0 0 0 1.5px #f2a24b99}  /* keyboard only: a quiet amber ring; no browser blue */
+/* ONE highlight that slides between tools (transform only, so it runs on the GPU) */
+.tools .ind{position:absolute;left:0;top:5px;width:34px;height:30px;border-radius:999px;background:#ffffff17;box-shadow:inset 0 0 0 1px #ffffff12;opacity:0;pointer-events:none;will-change:transform,opacity}
 .tools svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 .tools .gap{width:1px;height:16px;background:#ffffff1f;margin:0 5px}
 .content{position:absolute;top:var(--pill-h);left:0;width:var(--panel-w);padding:14px 24px;box-sizing:border-box;opacity:0;transform:translateY(-6px);pointer-events:none}
@@ -65,8 +68,9 @@ function spring({ stiffness = 380, damping = 34, mass = 1 } = {}) {
   out[0] = 0; out[out.length - 1] = 1;
   return { easing: `linear(${out.join(', ')})`, duration: Math.round(dur), z };
 }
-const OPEN = spring({ stiffness: 380, damping: 34 });   // ~0.87 damping ratio: a hint of overshoot, no wobble
-const CLOSE = spring({ stiffness: 520, damping: 46 });  // closes a little faster and flatter than it opens
+const OPEN = spring({ stiffness: 210, damping: 27 });   // ~0.93 damping ratio: soft, settles without wobble (owner: "a bit smoother, not too slow")
+const CLOSE = spring({ stiffness: 300, damping: 34 });  // ~0.98: a calm close, slightly quicker than the open
+const SLIDE = spring({ stiffness: 520, damping: 40 });  // the highlight gliding between tools: quick, ~0.88, a hint of settle
 
 // ---------- three engines for the same morph; the tool row and content are identical in all three
 const params = new URLSearchParams(location.search);
@@ -113,11 +117,25 @@ function animateShape(from, to, timing) {
   }
 }
 
+// the highlight: interruptible (a new move starts from wherever it is), appears/leaves with a small scale + fade
+const ind = document.createElement('span'); ind.className = 'ind'; tools.prepend(ind);
+let indAnim = null;
+function slideTo(k) {
+  const b = k && tools.querySelector(`button[data-k="${k}"]`);
+  const cs = getComputedStyle(ind), fromT = cs.transform === 'none' ? 'translateX(0px)' : cs.transform, fromO = +cs.opacity;
+  indAnim?.cancel();
+  if (!b) { indAnim = ind.animate([{ transform: fromT, opacity: fromO }, { transform: `${fromT} scale(.82)`, opacity: 0 }], { duration: 180, easing: 'ease-out', fill: 'forwards' }); return; }
+  const to = `translateX(${b.offsetLeft}px)`;
+  indAnim = fromO < 0.05
+    ? ind.animate([{ transform: `${to} scale(.82)`, opacity: 0 }, { transform: `${to} scale(1)`, opacity: 1 }], { duration: SLIDE.duration, easing: SLIDE.easing, fill: 'forwards' })
+    : ind.animate([{ transform: fromT, opacity: fromO }, { transform: to, opacity: 1 }], { duration: SLIDE.duration, easing: SLIDE.easing, fill: 'forwards' });
+}
 function setOpen(k) {
   const was = current; current = k;
   const from = box(!!was, was ? PANELS[was].h : 0), to = box(!!k, k ? PANELS[k].h : 0);
   document.body.classList.toggle('open', !!k);
   tools.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.k === k));
+  slideTo(k);
   const T = k ? OPEN : CLOSE, stops = T.easing.slice(7, -1).split(',').map(Number);
   const timing = ENGINE === 'flip' ? { duration: T.duration, stops } : { duration: T.duration, easing: T.easing };
   if (k && was && k !== was) { // switch tools: cross-fade content while the height morphs
@@ -127,7 +145,7 @@ function setOpen(k) {
     });
   } else if (k) { // open: shape first, content follows
     content.innerHTML = PANELS[k].html;
-    content.animate([{ opacity: 0, transform: 'translateY(-6px)' }, { opacity: 1, transform: 'none' }], { duration: 220, delay: 70, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'both' });
+    content.animate([{ opacity: 0, transform: 'translateY(-6px)' }, { opacity: 1, transform: 'none' }], { duration: 320, delay: 120, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'both' });
   } else { // close: content leaves fast, then the shape shrinks
     content.animate([{ opacity: 1 }, { opacity: 0, transform: 'translateY(-4px)' }], { duration: 90, easing: 'ease-in', fill: 'forwards' });
   }
