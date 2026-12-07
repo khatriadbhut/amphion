@@ -85,6 +85,25 @@ Amphion pairs a chat-driven build loop with direct manipulation in an Obsidian d
 | `Shift+Click` | In Arrange mode, multi-select pieces to align, equalize widths, distribute, or make a section |
 | `⌘Z` / `⇧⌘Z` | In Arrange mode, undo or redo layout gestures |
 
+### Sharing
+
+**Share → Team** sets **Use**, **Edit**, or **None** for each directory group. Use opens the published app and enters data; Edit also changes its design, versions and code. The creator keeps Edit. The panel lists the app's saved collections and company queries, marks patient details, and explains any admin restriction that blocks a group. Every change records group access in the audit log, without row contents. Company queries continue to use the creator's permissions.
+
+**Share → Prospect link** previews the published version and starts with every data source unticked. Tick only the sources to include; patient-detail collections and admin-locked queries are disabled. Each named prospect gets one active link, containing a frozen copy of only the selected sources. It opens signed out on the apps host in the same sealed frame. Calculator inputs work locally; all writes and outside calls are refused. Expiry defaults to 30 days and can be changed before creation. The panel lists opening counts and the last opening, and can revoke links at any time. People can still take screenshots.
+
+Sharing API (editor access and the builder Origin are required for mutations):
+
+| Route | Body / result |
+| --- | --- |
+| `GET /api/apps/:id/access` | Directory groups, current access, source descriptions and restrictions |
+| `PUT /api/apps/:id/access` | `{use: [groupId], edit: [groupId]}` |
+| `POST /api/apps/:id/prospect-links` | `{name, sources: [sourceId], expiresAt?: ISO date, versionId?: publishedVersionId}`; omitted sources means none |
+| `GET /api/apps/:id/prospect-links` | Links, pinned version, expiry, revocation and opening counts |
+| `DELETE /api/apps/:id/prospect-links/:linkId` | Revoke a link |
+| `POST /api/apps/:id/prospect-links/preview` | `{sources: [sourceId], versionId?: publishedVersionId}`; isolated 15-minute preview, excluded from the link list and opening counts |
+
+Source IDs come from `GET …/access`; query IDs also identify their published parameter values. The panel includes `versionId` to refuse creation if another editor changes the publication after preview. Prospect reads never run live queries. Removed collection fields are excluded from snapshots, and historical patient labels still block export. Preview tokens are revoked when replaced or the panel closes. Revoked and expired links refuse page, code and bridge requests immediately; an already-open page also checks on focus and every 30 seconds.
+
 ---
 
 ## Example apps
@@ -141,8 +160,10 @@ npm test
 npm run test:e2e
 ```
 
-- **360 unit & integration tests** (`npm test`): layout geometry and arrange rules, deterministic code generation and piece mapping, permissions, Origin guards, data-fit checks, seed scanning, AI spend ledger, and version ring state.
-- **39 Playwright browser & security tests** (`npm run test:e2e`): full builder lifecycle, direct arranging, sections, spring dock, full-screen preview, Code/Data split hover sync, rotary version ring, and all 46 sealed-frame escape probes. Runs against an isolated fixture server on ports `4520` / `4521` (install Chromium once with `npx playwright install chromium` if needed).
+- **371 unit & integration tests** (`npm test`): layout geometry and arrange rules, deterministic code generation and piece mapping, permissions, Origin guards, data-fit checks, seed scanning, AI spend ledger, version ring state, group sharing and frozen prospect snapshots.
+- **42 Playwright browser & security tests** (`npm run test:e2e -- --workers=1`): full builder lifecycle, direct arranging, sections, spring dock, full-screen preview, Code/Data split hover sync, rotary version ring, group sharing, signed-out prospect links, and all 46 sealed-frame escape probes. Runs against an isolated fixture server on ports `4520` / `4521` (install Chromium once with `npx playwright install chromium` if needed).
+
+The sharing implementation passes TypeScript and all 371 unit/integration tests. Its browser suite could not start in the restricted workspace: listening on `127.0.0.1:4521` was denied with `EPERM`, before any browser assertions ran. With a read-only `node_modules` symlink, run Vitest with `--configLoader runner --cache=false --fsModuleCachePath=/tmp/amphion-sharing-vitest` to keep its cache writable.
 
 ### Build from an evaluation case
 

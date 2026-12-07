@@ -26,7 +26,7 @@ class BridgeError extends Error {
 
 // ---------- rate limits (token buckets): per frame 40/s (bursts of 80), per person 100/s across all frames ----------
 const buckets = new Map<string, { tokens: number; at: number }>();
-function take(key: string, rate: number, burst: number): boolean {
+export function take(key: string, rate: number, burst: number): boolean {
   const t = Date.now();
   const b = buckets.get(key) ?? { tokens: burst, at: t };
   b.tokens = Math.min(burst, b.tokens + ((t - b.at) / 1000) * rate);
@@ -91,7 +91,7 @@ export function bridgeHandler(deps: BridgeDeps) {
 }
 
 /** Any key starting with "__" anywhere in the arguments (e.g. __proto__) is refused outright, not silently dropped. */
-function hasDunderKey(v: unknown, depth = 0): boolean {
+export function hasDunderKey(v: unknown, depth = 0): boolean {
   if (depth > 8 || v === null || typeof v !== 'object') return false;
   return Object.keys(v).some((k) => k.startsWith('__') || hasDunderKey((v as Record<string, unknown>)[k], depth + 1));
 }

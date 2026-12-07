@@ -15,6 +15,21 @@ export const PEOPLE = [
   { id: 'usr_nora', name: 'Nora Adeyemi', title: 'Founder · admin', groups: ['founders', 'admins'], is_admin: 1 },
 ] as const;
 
+const GROUP_NAMES: Record<string, string> = {
+  implementation: 'Implementation', 'intake-ops': 'Intake operations',
+  'customer-success': 'Customer success', sales: 'Sales', compliance: 'Compliance',
+  engineering: 'Engineering', founders: 'Founders', admins: 'Admins',
+};
+
+/** The stand-in directory supplies groups; app access never grants access to individual people. */
+export function directoryGroups(db: DB) {
+  const groups = new Set<string>();
+  for (const row of db.prepare('SELECT groups FROM users').all() as { groups: string }[]) {
+    for (const group of JSON.parse(row.groups) as string[]) groups.add(group);
+  }
+  return [...groups].sort().map(id => ({ id, name: GROUP_NAMES[id] ?? id.replaceAll('-', ' ') }));
+}
+
 export function seedPeople(db: DB) {
   const upsert = db.prepare(`
     INSERT INTO users (id, name, email, title, groups, is_admin)
