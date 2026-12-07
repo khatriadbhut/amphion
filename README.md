@@ -24,19 +24,43 @@ Named after Amphion, who built the walls of Thebes by playing music: the stones 
 
 ## Demo
 
+### Light mode · Schematic
+
 <p align="center">
-  <img src="docs/images/demo.gif" alt="Amphion builder live demo: spring dock, Arrange mode on the dot grid, rotary version ring, Code and Data split view with bidirectional piece hover, and full-screen preview" width="100%">
+  <img src="docs/images/demo-schematic.gif" alt="Amphion builder live demo in Light mode (Schematic): switching from Dark Smoked glass to Light Schematic, drafting grid with dashed connector wires, spring dock, Arrange mode on Harmony's light staff theme, Code and Data split view with bidirectional cobalt piece hover, and rotary version ring" width="100%">
 </p>
 
 <p align="center">
-  <sub>Recorded directly from the live builder: spring-magnified dock, Arrange mode on the 12-column dot grid, rotary version ring, Code &amp; Data split view with bidirectional piece-to-code hover, and <code>F</code> full-screen staff preview.</sub>
+  <sub>Recorded directly from the live builder: switching from <strong>Dark (Smoked glass)</strong> to <strong>Light (Schematic)</strong> with Harmony's light staff theme, dashed cobalt connector wires, spring dock, Arrange mode, Code &amp; Data split with bidirectional piece-to-code hover, and the rotary version ring.</sub>
 </p>
+
+<details>
+<summary>Dark mode walkthrough</summary>
+<br>
+<p align="center">
+  <img src="docs/images/demo.gif" alt="Amphion builder live demo in Dark mode: spring dock, Arrange mode on the dot grid, rotary version ring, Code and Data split view with bidirectional amber piece hover, and full-screen preview" width="100%">
+</p>
+</details>
 
 ---
 
 ## The builder
 
-Amphion pairs a chat-driven build loop with direct manipulation in an Obsidian dark workspace (`#09090a` / `#0f0f11`, hairlines, single amber accent). The live app gets almost the whole screen; tools stay at the edges until you call them.
+Amphion pairs a chat-driven build loop with direct manipulation in one workspace with **two cohesive modes** — toggleable in one click from the top bar or **Settings → Appearance**:
+
+- **Dark (default) · Smoked glass** — frosted translucent panels (`backdrop-filter: blur(26px)`) over a slow warm amber and teal ambient light field, pill prompt bar, amber highlights, and dark app previews.
+- **Light · Schematic** — 28 px architectural drafting grid, crisp paper surfaces, cobalt (`#2550c8`) highlights, dashed SVG connector wires (`prompt → app → versions`), and Harmony's real light staff theme inside the sealed frame.
+
+<table>
+<tr>
+  <td width="50%"><img src="docs/images/builder-smoked.png" alt="Dark mode: Smoked glass workspace with frosted panels and warm ambient glow"><br><sub><strong>Dark · Smoked glass</strong> (default)</sub></td>
+  <td width="50%"><img src="docs/images/builder-schematic.png" alt="Light mode: Schematic workspace with drafting grid, dashed cobalt wires, and Harmony's light staff app"><br><sub><strong>Light · Schematic</strong> (with Harmony's light staff preview &amp; connector wires)</sub></td>
+</tr>
+</table>
+
+<br>
+
+The live app gets almost the whole screen in both modes; tools stay at the edges until you call them.
 
 <table>
 <tr>
@@ -191,8 +215,8 @@ npm test
 npm run test:e2e
 ```
 
-- **439 unit & integration tests** (`npm test`): layout geometry and arrange rules, deterministic code generation and piece mapping, permissions, Origin guards, data-fit checks, seed scanning, AI spend ledger, version ring state, group sharing and frozen prospect snapshots, the connection proxy (address checks, redirects, quotas, kill switch), held sends, and connections inside generated apps.
-- **45 Playwright browser & security tests** (`npm run test:e2e -- --workers=1`): full builder lifecycle, direct arranging, sections, spring dock, full-screen preview, Code/Data split hover sync, rotary version ring, group sharing, signed-out prospect links, admin connections, held-send confirmation (hand-written and kit-generated apps), and all 46 sealed-frame escape probes. Runs against an isolated fixture server on ports `4520` / `4521` (install Chromium once with `npx playwright install chromium` if needed).
+- **452 unit & integration tests** (`npm test`): layout geometry and arrange rules, deterministic code generation and piece mapping, permissions, Origin guards, data-fit checks, seed scanning, AI spend ledger, version ring state, group sharing and frozen prospect snapshots, the connection proxy (address checks, redirects, quotas, kill switch), held sends, and connections inside generated apps.
+- **46 Playwright browser & security tests** (`npm run test:e2e -- --workers=1`): full builder lifecycle, direct arranging, sections, spring dock, full-screen preview, Code/Data split hover sync, Dark (Smoked glass) / Light (Schematic) mode switching, rotary version ring, group sharing, signed-out prospect links, admin connections, held-send confirmation (hand-written and kit-generated apps), and all 46 sealed-frame escape probes. Runs against an isolated fixture server on ports `4520` / `4521` (install Chromium once with `npx playwright install chromium` if needed).
 
 ### Build from an evaluation case
 
