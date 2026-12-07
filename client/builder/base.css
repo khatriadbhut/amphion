@@ -303,8 +303,9 @@ body[data-phase=working] .bar-glyph{animation:pulse 1.1s infinite}
 #ringSvg g:not(.empty){cursor:pointer}
 #ringSvg .empty{pointer-events:none;opacity:.45}
 #ringSvg g.selected .petal{fill:color-mix(in srgb,var(--accent) 14%,var(--panel-2));stroke:var(--accent)}
-#ringSvg g.hovered .petal,#ringSvg g:focus-visible .petal{fill:var(--panel-2);stroke:var(--ink)}
-#ringSvg g:focus-visible{outline:none}
+#ringSvg g.hovered .petal,#ringSvg g:focus-visible .petal{fill:var(--panel-2);stroke:var(--accent);stroke-width:1.4}
+#ringSvg g:focus,#ringSvg g:focus-visible{outline:none}
+.ring-hub:focus:not(:focus-visible){outline:none}
 #ringSvg g.crashed .petal{stroke:var(--bad)}
 .slice-number{font:12px var(--mono);fill:var(--muted);text-anchor:middle;dominant-baseline:middle;pointer-events:none}
 #ringSvg g.selected .slice-number{fill:var(--accent)}

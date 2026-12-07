@@ -24,14 +24,14 @@ Named after Amphion, who built the walls of Thebes by playing music: the stones 
 
 ## Demo
 
-### Light mode · Schematic
+### Full walkthrough · Light mode (Schematic) → Dark mode (Smoked glass)
 
 <p align="center">
-  <img src="docs/images/demo-schematic.gif" alt="Amphion builder live demo in Light mode (Schematic): switching from Dark Smoked glass to Light Schematic, drafting grid with dashed connector wires, spring dock, Arrange mode on Harmony's light staff theme, Code and Data split view with bidirectional cobalt piece hover, and rotary version ring" width="100%">
+  <img src="docs/images/demo-schematic.gif" alt="Amphion end-to-end live demo: typing a Harmony fax-to-order prompt in the centered bar, blob-drop morph animation, live Claude Haiku 5.5 build, Arrange mode draw-to-fit squeeze and collapsible sections on the 12-column dot grid, spring dock, Code and Data split view with bidirectional cobalt hover, rotary version ring, and smooth morph into Dark Smoked glass" width="100%">
 </p>
 
 <p align="center">
-  <sub>Recorded directly from the live builder: switching from <strong>Dark (Smoked glass)</strong> to <strong>Light (Schematic)</strong> with Harmony's light staff theme, dashed cobalt connector wires, spring dock, Arrange mode, Code &amp; Data split with bidirectional piece-to-code hover, and the rotary version ring.</sub>
+  <sub>Real end-to-end build with <strong>Claude Haiku 5.5</strong> (build wait fast-forwarded 4×): centered prompt bar → blob-drop morph → live Harmony <em>Fax to order</em> Bento dashboard → Arrange mode (draw-to-fit squeeze, multi-select <strong>Make section</strong>, Collapse/Expand, save <code>v2</code>) → spring dock → Code &amp; Data split with bidirectional piece-to-code hover → rotary version ring (<code>v1</code> ↔ <code>v2</code>) → smooth corner &amp; surface morph into <strong>Dark (Smoked glass)</strong>.</sub>
 </p>
 
 <details>
@@ -215,7 +215,7 @@ npm test
 npm run test:e2e
 ```
 
-- **452 unit & integration tests** (`npm test`): layout geometry and arrange rules, deterministic code generation and piece mapping, permissions, Origin guards, data-fit checks, seed scanning, AI spend ledger, version ring state, group sharing and frozen prospect snapshots, the connection proxy (address checks, redirects, quotas, kill switch), held sends, and connections inside generated apps.
+- **453 unit & integration tests** (`npm test`): layout geometry and arrange rules, deterministic code generation and piece mapping, permissions, Origin guards, data-fit checks, seed scanning, AI spend ledger, version ring state, group sharing and frozen prospect snapshots, the connection proxy (address checks, redirects, quotas, kill switch), held sends, and connections inside generated apps.
 - **46 Playwright browser & security tests** (`npm run test:e2e -- --workers=1`): full builder lifecycle, direct arranging, sections, spring dock, full-screen preview, Code/Data split hover sync, Dark (Smoked glass) / Light (Schematic) mode switching, rotary version ring, group sharing, signed-out prospect links, admin connections, held-send confirmation (hand-written and kit-generated apps), and all 46 sealed-frame escape probes. Runs against an isolated fixture server on ports `4520` / `4521` (install Chromium once with `npx playwright install chromium` if needed).
 
 ### Build from an evaluation case

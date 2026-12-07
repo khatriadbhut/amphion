@@ -7,10 +7,16 @@ import { checkSpecCode } from '../apps/checks.js';
 import { compileApp } from '../apps/compile.js';
 import type { Build, Plan } from './contract.js';
 
-export function capabilitiesFor(collections: AppSpec['collections'], pieces: Piece[]): AppSpec['capabilities'] {
-  const queries = [...new Set(pieces.flatMap(p => 'source' in p && 'query' in p.source ? [p.source.query] : []))];
-  const unknown = queries.filter(q => !QUERIES.some(known => known.name === q));
+const KNOWN_QUERIES = new Set(QUERIES.map(q => q.name));
+const LOGIC_ROW_REF = /\bctx\.rows(?:\.([a-z][a-z0-9_]*)|\[['"]([a-z][a-z0-9_]*)['"]\])/g;
+
+export function capabilitiesFor(collections: AppSpec['collections'], pieces: Piece[], logic: { body: string }[] = []): AppSpec['capabilities'] {
+  const collectionIds = new Set(collections.map(c => c.id));
+  const pieceQueries = pieces.flatMap(p => 'source' in p && 'query' in p.source ? [p.source.query] : []);
+  const unknown = [...new Set(pieceQueries)].filter(q => !KNOWN_QUERIES.has(q));
   if (unknown.length) throw new SpecError(unknown.map(q => `source.query "${q}": unknown company query; use a name from the catalogue`));
+  const logicQueries = logic.flatMap(l => [...l.body.matchAll(LOGIC_ROW_REF)].map(m => m[1] ?? m[2]).filter(q => KNOWN_QUERIES.has(q) && !collectionIds.has(q)));
+  const queries = [...new Set([...pieceQueries, ...logicQueries])];
   // sites and connections come only from what pieces actually use (a site source; a send on a click), never from the
   // model; whether each is approved is enforced by the bridge at run time and turned into admin requests at Publish
   const sites = [...new Set(pieces.flatMap(p => 'source' in p && 'site' in p.source ? [p.source.site] : []))];
@@ -35,7 +41,7 @@ export function fromBuild(build: Build, plan: Plan, customCode: Record<string, s
   for (const f of plan.formulas) if (!build.logic.some(l => l.id === f.id)) problems.push(`logic: implement planned formula "${f.id}"`);
   if (problems.length) throw new SpecError(problems);
   return AppSpecSchema.parse({ ...app, logic, custom: customCode,
-    capabilities: capabilitiesFor(build.collections, build.pieces), layout: layoutForPieces(build.pieces),
+    capabilities: capabilitiesFor(build.collections, build.pieces, logic), layout: layoutForPieces(build.pieces),
     brief: { purpose: [plan.brief.purpose], askedFor: [plan.understood.slice(0, 200)], saidNoTo: [] } });
 }
 export interface Checked { spec?: AppSpec; source?: string; bundle?: string; problems: string[] }
@@ -45,7 +51,7 @@ export async function checkAll(input: unknown, known?: { connections: Set<string
   const spec = parsed.data;
   const problems = crossCheck(spec);
   try {
-    const expected = capabilitiesFor(spec.collections, spec.pieces);
+    const expected = capabilitiesFor(spec.collections, spec.pieces, spec.logic);
     for (const k of ['collections', 'queries', 'actions', 'connections'] as const) {
       if (JSON.stringify([...spec.capabilities[k]].sort()) !== JSON.stringify([...expected[k]].sort())) problems.push(`capabilities.${k}: must be derived from the app's own collections and piece sources; do not grant extra capabilities`);
     }

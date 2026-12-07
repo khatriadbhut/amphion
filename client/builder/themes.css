@@ -9,7 +9,7 @@
   --bg:#0c0d0e;--ink:#f3f1ec;--muted:#9c9a94;--line:#ffffff18;--panel:#191a1dd4;--panel-2:#ffffff0d;
   --accent:#f0b06a;--accent-ink:#1d1408;--ok:#86d1a6;--warn:#f0c46a;--bad:#ff8a73;
   --font:Geist,system-ui,sans-serif;--mono:"Geist Mono",ui-monospace,monospace;
-  --bar-r:999px;--bar-h:46px;--card-r:18px;--frame-r:18px;--dock-r:20px;
+  --bar-r:24px;--bar-h:46px;--card-r:18px;--frame-r:18px;--dock-r:20px;
   --bar-bg:#1a1b1ed4;--dock-bg:#191a1dc8;--preview-bg:#121314;
   --shadow:0 28px 72px #0000006e,inset 0 1px 0 #ffffff14;
   --bar-shadow:0 24px 64px #00000088,inset 0 1px 0 #ffffff1c;
@@ -17,9 +17,10 @@
 }
 
 :root:not([data-theme="light"]) body{background:#0c0d0e}
-:root:not([data-theme="light"]) .bgfx i{display:block;position:absolute;border-radius:50%;filter:blur(96px);opacity:.5}
-:root:not([data-theme="light"]) .bgfx i:first-child{width:640px;height:640px;left:8%;top:4%;background:#b8652a;animation:smokedDrift 26s ease-in-out infinite alternate}
-:root:not([data-theme="light"]) .bgfx i:last-child{width:580px;height:580px;right:4%;bottom:-8%;background:#245e5a;animation:smokedDrift 32s ease-in-out infinite alternate-reverse}
+:root:not([data-theme="light"]) .bgfx i{display:block;position:absolute;border-radius:50%;filter:blur(96px);opacity:.5;transition:opacity .42s cubic-bezier(.22,1,.36,1)}
+:root[data-theme="light"] .bgfx i{display:block;position:absolute;border-radius:50%;filter:blur(96px);opacity:0;pointer-events:none;transition:opacity .42s cubic-bezier(.22,1,.36,1)}
+:root:not([data-theme="light"]) .bgfx i:first-child,:root[data-theme="light"] .bgfx i:first-child{width:640px;height:640px;left:8%;top:4%;background:#b8652a;animation:smokedDrift 26s ease-in-out infinite alternate}
+:root:not([data-theme="light"]) .bgfx i:last-child,:root[data-theme="light"] .bgfx i:last-child{width:580px;height:580px;right:4%;bottom:-8%;background:#245e5a;animation:smokedDrift 32s ease-in-out infinite alternate-reverse}
 @keyframes smokedDrift{to{transform:translate(110px,54px) scale(1.14)}}
 
 :root:not([data-theme="light"]) .dock-bg,
@@ -47,7 +48,7 @@
 :root:not([data-theme="light"]) .ring-wheel{background:radial-gradient(circle at 30% 24%,#ffffff12,transparent 60%),#141517cc;box-shadow:var(--shadow)}
 :root:not([data-theme="light"]) .ring-hub{background:radial-gradient(circle at 32% 24%,#ffffff20,transparent 58%),#1b1c1fe6;border-color:#ffffff22}
 
-:root:not([data-theme="light"]) .mark-tile{background:linear-gradient(145deg,#f3d4ad,#c98444);color:#2a1a08;border-radius:50%}
+:root:not([data-theme="light"]) .mark-tile{background:linear-gradient(145deg,#f3d4ad,#c98444);color:#2a1a08;border-radius:12px;border:1.5px solid transparent}
 :root:not([data-theme="light"]) .mark-word{font-weight:500}
 :root:not([data-theme="light"]) .appline,
 :root:not([data-theme="light"]) .appstate,
@@ -58,8 +59,8 @@
 :root:not([data-theme="light"]) .bar{padding-left:20px;border-color:#ffffff1c}
 :root:not([data-theme="light"]) body[data-phase=working] .bar::before{content:"";position:absolute;left:0;right:0;bottom:0;height:1px;background:linear-gradient(90deg,transparent,#f0b06a,transparent);background-size:40% 100%;background-repeat:no-repeat;animation:scan 1.2s linear infinite}
 @keyframes scan{from{background-position:-40% 0}to{background-position:140% 0}}
-:root:not([data-theme="light"]) .bar-glyph{width:9px;height:9px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#fff4,#f0b06a);box-shadow:0 0 16px #f0b06a99}
-:root:not([data-theme="light"]) .send{width:36px;height:36px;border-radius:50%;background:#f3f1ec;color:#141414;overflow:hidden}
+:root:not([data-theme="light"]) .bar-glyph{width:9px;height:9px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#fff4,#f0b06a);border:1.5px solid transparent;box-shadow:0 0 16px #f0b06a99;transform:rotate(0deg)}
+:root:not([data-theme="light"]) .send{width:36px;height:36px;border-radius:18px;background:#f3f1ec;color:#141414;overflow:hidden}
 :root:not([data-theme="light"]) .send.timing{background:#dcdad3}
 :root:not([data-theme="light"]) .send .budget rect{rx:16.75px}
 :root:not([data-theme="light"]) .toast{background:#f3f1ec;color:#141414}
@@ -89,8 +90,8 @@
   background-image:linear-gradient(#dfe5e9 1px,transparent 1px),linear-gradient(90deg,#dfe5e9 1px,transparent 1px);
   background-size:28px 28px;
 }
-:root[data-theme="light"] .bgfx i{display:none}
-:root[data-theme="light"] .wires{display:block;z-index:4}
+:root[data-theme="light"] .wires{display:block;z-index:4;opacity:1;transition:opacity .38s cubic-bezier(.22,1,.36,1)}
+:root:not([data-theme="light"]) .wires{display:block;z-index:4;opacity:0;transition:opacity .38s cubic-bezier(.22,1,.36,1)}
 :root[data-theme="light"] .wires path{fill:none;stroke:#2550c8;stroke-width:1.25;stroke-dasharray:4 4;opacity:.65}
 :root[data-theme="light"] body.full-preview .wires{opacity:0}
 
@@ -113,6 +114,7 @@
 :root[data-theme="light"] .ring-card,
 :root[data-theme="light"] .split-pane{border-color:#13202b30}
 :root[data-theme="light"] .frame{border-color:#13202b48}
+:root:not([data-theme="light"]) .appline{border-radius:14px}
 :root[data-theme="light"] .appline{border-radius:4px;background:#fbfcfc;border-color:#13202b30}
 :root[data-theme="light"] .top-icon{border-radius:5px;background:#fbfcfc;border-color:#13202b28}
 :root[data-theme="light"] .avatar{background:#fbfcfc;border-color:#13202b30;color:#13202b}
@@ -150,6 +152,42 @@
 :root[data-theme="light"] .send-confirmation{background:#fbfcfc;color:#13202b;border-color:#13202b38;box-shadow:0 20px 60px #13202b24}
 :root[data-theme="light"] .send-confirmation::backdrop{background:#13202b55}
 :root[data-theme="light"] .confirm{background:#fbfcfc;border-color:#13202b40;box-shadow:0 0 0 100vmax #13202b55}
+
+/* Smooth geometry + surface morph when switching between Dark (Smoked glass) and Light (Schematic) */
+html.theme-morphing body,
+html.theme-morphing .frame,
+html.theme-morphing .split-pane,
+html.theme-morphing .dock-bg,
+html.theme-morphing .dock button,
+html.theme-morphing .bar,
+html.theme-morphing .bar-glyph,
+html.theme-morphing .send,
+html.theme-morphing .mark-tile,
+html.theme-morphing .appline,
+html.theme-morphing .top-icon,
+html.theme-morphing .avatar,
+html.theme-morphing .ring-wheel,
+html.theme-morphing .ring-hub,
+html.theme-morphing .ring-card,
+html.theme-morphing .chat-card,
+html.theme-morphing .chip,
+html.theme-morphing .split-tabs,
+html.theme-morphing .split-tabs button,
+html.theme-morphing .piece-pill,
+html.theme-morphing .toast,
+html.theme-morphing #preview{
+  transition:
+    background-color .38s cubic-bezier(.22,1,.36,1),
+    border-color .38s cubic-bezier(.22,1,.36,1),
+    border-radius .38s cubic-bezier(.22,1,.36,1),
+    color .32s cubic-bezier(.22,1,.36,1),
+    box-shadow .38s cubic-bezier(.22,1,.36,1),
+    transform .38s cubic-bezier(.22,1,.36,1) !important;
+}
+@media (prefers-reduced-motion:reduce){
+  html.theme-morphing *{transition:none !important}
+  .bgfx i,.wires{transition:none !important}
+}
 
 /* Appearance segmented switch in Settings */
 .theme-choice{margin:12px 0 18px}

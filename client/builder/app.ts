@@ -71,11 +71,15 @@ function syncThemeUI() {
   document.querySelectorAll<HTMLButtonElement>('[data-set-theme]').forEach(b => b.setAttribute('aria-pressed', b.dataset.setTheme === S.theme ? 'true' : 'false'));
   requestAnimationFrame(drawWires);
 }
+let themeMorphTimer: ReturnType<typeof setTimeout> | undefined;
 function applyTheme(next: 'dark' | 'light', reloadFrame = true) {
   if (S.theme === next && document.documentElement.dataset.theme === next) return;
+  clearTimeout(themeMorphTimer);
+  document.documentElement.classList.add('theme-morphing');
   S.theme = next;
   try { localStorage.setItem('amphionTheme', next); } catch { /* ignore */ }
   syncThemeUI();
+  themeMorphTimer = setTimeout(() => document.documentElement.classList.remove('theme-morphing'), 440);
   if (reloadFrame && S.app && S.viewing && !S.busy && !S.arranging && !S.publishing) {
     void openVersion(S.viewing, !S.app.canEdit);
   }

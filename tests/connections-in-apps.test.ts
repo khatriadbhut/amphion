@@ -28,4 +28,10 @@ describe('connections inside generated apps', () => {
       pieces: [{ id: 't', kind: 'table', size: 'full', title: 'T', source: { site: 'api.example.com', path: '/x', name: 'items' }, columns: [{ field: 'name' }] }] });
     expect(crossCheck(spec).join(' ')).toMatch(/clashes with a collection/);
   });
+  it('derives known company queries referenced in logic bodies while ignoring unknown names', () => {
+    const caps = capabilitiesFor([], [], [
+      { body: 'return ctx.rows.faxes_received_today.length + ctx.rows["autonomy_rate_by_customer_week"].length + ctx.rows.not_a_real_query.length;' },
+    ]);
+    expect(caps.queries).toEqual(['faxes_received_today', 'autonomy_rate_by_customer_week']);
+  });
 });

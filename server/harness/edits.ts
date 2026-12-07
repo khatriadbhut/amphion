@@ -144,7 +144,7 @@ export function applyEdit(original: AppSpec, edit: Edit, custom: Record<string, 
   for (const [id, placed] of Object.entries(original.layout && typeof original.layout === 'object' && 'placed' in original.layout ? (original.layout as Layout).placed : {})) {
     if (placed.pinned && !aiPlaced.has(id) && spec.pieces.some(p => p.id === id) && JSON.stringify((spec.layout as Layout).placed[id]) !== JSON.stringify(placed)) throw new SpecError([`piece "${id}": preserve hand placement`]);
   }
-  spec.capabilities = capabilitiesFor(spec.collections, spec.pieces);
+  spec.capabilities = capabilitiesFor(spec.collections, spec.pieces, spec.logic);
   // Reference checks below include declarative links and explicit JS ctx references.
   for (const p of original.pieces) if (p.kind === 'inputs' && !spec.pieces.some(n => n.id === p.id)) {
     for (const field of p.fields) for (const l of spec.logic) {
