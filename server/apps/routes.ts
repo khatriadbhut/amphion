@@ -5,10 +5,11 @@ import type { DB } from '../db/index.js';
 import { json, newId, now } from '../db/index.js';
 import { requirePerson } from '../auth/sessions.js';
 import { audit } from '../audit.js';
-import { AppSpecSchema, type AppSpec } from '../../shared/app-spec.js';
+import { AppSpecSchema, crossCheck, type AppSpec } from '../../shared/app-spec.js';
 import { accessOf, canEdit, canUse, isUserApp, type AppRow } from './access.js';
 import { getApp, getVersion, addVersion, publish, type VersionRow } from './store.js';
 import { generateSource } from './generator.js';
+import { checkSpecCode } from './checks.js';
 import { layoutForPieces } from '../../shared/layout/for-spec.js';
 import { validate, type Layout } from '../../shared/layout/index.js';
 import { compileApp } from './compile.js';
@@ -96,6 +97,66 @@ export function mountAppRoutes(app: Express, db: DB) {
     access(req); res.json(db.prepare('SELECT m.*, v.n AS versionN, u.name AS who FROM messages m LEFT JOIN versions v ON v.id = m.version_id LEFT JOIN users u ON u.id = m.created_by WHERE m.app_id = ? ORDER BY m.rowid').all(req.params.id));
   }));
   app.get('/api/apps/:id/versions/:vid/source', requirePerson, wrap((req, res) => { const a = access(req); res.type('text/plain').send(version(a, req.params.vid).source); }));
+  app.get('/api/apps/:id/sources', requirePerson, wrap((req, res) => {
+    const a = access(req);
+    const v = version(a, typeof req.query.version === 'string' && req.query.version ? req.query.version : a.draft_version_id);
+    const s = specOf(v);
+    res.json({
+      versionId: v.id,
+      versionN: v.n,
+      isDraft: v.id === a.draft_version_id,
+      revision: a.revision,
+      logic: (s.logic ?? []).map(l => ({ id: l.id, returns: l.returns, body: l.body })),
+      custom: Object.entries(s.custom ?? {}).map(([id, code]) => ({ id, code })),
+    });
+  }));
+  app.put('/api/apps/:id/sources', requirePerson, wrap(async (req, res) => {
+    const a = access(req);
+    const body = z.object({
+      revision: z.number().int(),
+      logic: z.record(z.string(), z.string().min(1).max(4000)).optional(),
+      custom: z.record(z.string(), z.string().min(1).max(20_000)).optional(),
+    }).strict().parse(req.body);
+    if (body.revision !== a.revision) throw new AppError(409, 'The draft changed. Reload before saving code edits.');
+    const v = version(a, a.draft_version_id);
+    const spec = AppSpecSchema.parse(JSON.parse(v.spec));
+    const edited: string[] = [];
+    if (body.logic) {
+      for (const [id, code] of Object.entries(body.logic)) {
+        const target = spec.logic.find(l => l.id === id);
+        if (!target) throw new AppError(400, `Unknown logic function "${id}".`);
+        if (target.body !== code) { target.body = code; edited.push(id); }
+      }
+    }
+    if (body.custom) {
+      for (const [id, code] of Object.entries(body.custom)) {
+        if (!(id in spec.custom)) throw new AppError(400, `Unknown custom piece "${id}".`);
+        if (spec.custom[id] !== code) { spec.custom[id] = code; edited.push(id); }
+      }
+    }
+    if (!edited.length) return res.json({ versionId: v.id, versionN: v.n, unchanged: true });
+    const refs = crossCheck(spec);
+    if (refs.length) throw new AppError(400, refs[0]);
+    const issues = checkSpecCode(spec);
+    if (issues.length) throw new AppError(400, issues.map(i => `${i.where}: ${i.message}`).join(' '));
+    const source = generateSource(spec);
+    let bundle: string;
+    try {
+      bundle = await compileApp(source);
+    } catch (e) {
+      throw new AppError(400, (e as Error).message || 'Could not compile the edited code.');
+    }
+    const summary = edited.length === 1 ? `Edited ${edited[0]} by hand` : `Edited ${edited.length} code blocks by hand`;
+    const latest = db.prepare('SELECT id FROM versions WHERE app_id = ? ORDER BY n DESC LIMIT 1').pluck().get(a.id);
+    const next = db.transaction(() => {
+      if (getApp(db, a.id)!.revision !== a.revision) throw new AppError(409, 'The draft changed. Reload before saving code edits.');
+      const saved = addVersion(db, a.id, { kind: 'manual', summary, spec, source, bundle, createdBy: req.person!.id, health: 'ok', basedOnId: latest !== v.id ? v.id : null, meta: { manualEdits: edited } });
+      message(req, summary, saved.id);
+      audit(db, { appId: a.id, userId: req.person!.id, action: 'app.manual_edit', detail: { versionId: saved.id, edited } });
+      return saved;
+    })();
+    res.json({ versionId: next.id, versionN: next.n });
+  }));
   app.get('/api/apps/:id/data', requirePerson, wrap((req, res) => {
     const a = access(req);
     const v = version(a, typeof req.query.version === 'string' && req.query.version ? req.query.version : a.draft_version_id);

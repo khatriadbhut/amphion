@@ -6,7 +6,7 @@ import { FINAL_FLOW, IslandDock, isReducedMotion, spring } from './island.js';
 import { HistoryPanel } from './history-panel.js';
 import { FullscreenReveal } from './fullscreen-reveal.js';
 import { attachScrollFade, refreshScrollFade } from './scroll-fade.js';
-import { mapSourcePieces, type SourcePieceMap } from './code-map.js';
+import { highlightCodeLine, mapSourcePieces, type SourcePieceMap } from './code-map.js';
 import type { Layout } from '../../shared/layout/types.js';
 import { mountSharing } from './sharing.js';
 
@@ -863,6 +863,7 @@ function closeSplit(keepHighlight = false) {
   S.splitSource = undefined;
   S.splitMap = undefined;
   S.hotPiece = null;
+  splitEditing = false;
   document.body.classList.remove('resizing-split');
   document.body.classList.remove('split-open');
   S.frame?.host.command('inspect', { on: false });
@@ -890,6 +891,7 @@ function closeSplit(keepHighlight = false) {
     handleEl.hidden = true;
     piecesEl.hidden = true;
     $('splitCopy').hidden = true;
+    $('splitEdit').hidden = true;
     drawWires();
   };
 
@@ -1022,27 +1024,97 @@ function highlightCodePiece(pieceId: string | null, from: 'app' | 'code') {
   }
   applyCodeHighlight(pieceId, from);
 }
+let splitEditing = false;
 async function renderSplitContent() {
   const mode = S.split, a = S.app;
   if (!mode) return;
-  const body = $('splitBody'), piecesBar = $('splitPieces'), copyBtn = $('splitCopy');
+  const body = $('splitBody'), piecesBar = $('splitPieces'), copyBtn = $('splitCopy'), editBtn = $('splitEdit');
   buttons($('splitPane'), '.split-tabs button', b => b.setAttribute('aria-selected', b.dataset.split === mode ? 'true' : 'false'));
-  S.frame?.host.command('inspect', { on: mode === 'code' });
-  if (mode !== 'code') S.frame?.host.command('hover_piece', {});
-  if (!a) { piecesBar.hidden = true; copyBtn.hidden = true; setSplitMeta(''); body.innerHTML = '<div class="data-view"><p class="data-note">Build an app first.</p></div>'; refreshScrollFade(body); return; }
-  if (!a.canEdit) { piecesBar.hidden = true; copyBtn.hidden = true; setSplitMeta(''); body.innerHTML = '<div class="data-view"><p class="data-note">Only editors can inspect this app.</p></div>'; refreshScrollFade(body); return; }
+  S.frame?.host.command('inspect', { on: mode === 'code' && !splitEditing });
+  if (mode !== 'code' || splitEditing) S.frame?.host.command('hover_piece', {});
+  if (!a) { piecesBar.hidden = true; copyBtn.hidden = true; editBtn.hidden = true; splitEditing = false; setSplitMeta(''); body.innerHTML = '<div class="data-view"><p class="data-note">Build an app first.</p></div>'; refreshScrollFade(body); return; }
+  if (!a.canEdit) { piecesBar.hidden = true; copyBtn.hidden = true; editBtn.hidden = true; splitEditing = false; setSplitMeta(''); body.innerHTML = '<div class="data-view"><p class="data-note">Only editors can inspect this app.</p></div>'; refreshScrollFade(body); return; }
   body.innerHTML = '<div class="data-view"><p class="data-note">Loading…</p></div>';
   const vid = S.viewing ?? a.draftVersionId;
   if (mode === 'code') {
-    const res = await fetch(`/api/apps/${a.id}/versions/${vid}/source`);
+    if (splitEditing) {
+      const srcData = await api<{
+        versionId: string; versionN: number; isDraft: boolean; revision: number;
+        logic: { id: string; returns: string; body: string }[];
+        custom: { id: string; code: string }[];
+      }>(`/api/apps/${a.id}/sources?version=${encodeURIComponent(vid)}`);
+      if (S.split !== 'code' || S.app?.id !== a.id || !splitEditing) return;
+      piecesBar.hidden = true;
+      copyBtn.hidden = true;
+      editBtn.hidden = false;
+      editBtn.textContent = 'View source';
+      setSplitMeta(`v${srcData.versionN} · editing sources`);
+      const hasAny = srcData.logic.length > 0 || srcData.custom.length > 0;
+      if (!hasAny || !srcData.isDraft) {
+        body.innerHTML = `<div class="src-editor"><p class="data-note">${!srcData.isDraft ? 'Switch to the current draft to edit logic or custom pieces.' : 'This app has no logic functions or custom pieces to edit.'}</p></div>`;
+        refreshScrollFade(body);
+        return;
+      }
+      const logicCards = srcData.logic.map(l => `<div class="src-card"><div class="src-card-head"><span>${esc(l.id)}(ctx)</span><small>returns ${esc(l.returns)}</small></div><textarea class="src-area" data-logic="${esc(l.id)}" spellcheck="false">${esc(l.body)}</textarea></div>`).join('');
+      const customCards = srcData.custom.map(c => `<div class="src-card"><div class="src-card-head"><span>custom · ${esc(c.id)}</span><small>TSX component</small></div><textarea class="src-area" data-custom="${esc(c.id)}" spellcheck="false" style="min-height:160px">${esc(c.code)}</textarea></div>`).join('');
+      body.innerHTML = `<form class="src-editor" id="srcEditForm"><p class="data-note">Edit logic functions or custom pieces directly. Saving checks safety rules, compiles on the server, and creates a new version.</p><p class="src-err" id="srcEditErr" hidden></p>${logicCards}${customCards}<div class="src-bar"><button type="submit" class="primary" id="srcSaveBtn">Save version</button><button type="button" class="ghost" id="srcCancelBtn">Cancel</button></div></form>`;
+      const form = $<HTMLFormElement>('srcEditForm');
+      const errEl = $('srcEditErr');
+      const saveBtn = $<HTMLButtonElement>('srcSaveBtn');
+      const doSave = async () => {
+        if (saveBtn.disabled) return;
+        saveBtn.disabled = true;
+        errEl.hidden = true;
+        const logic: Record<string, string> = {};
+        const custom: Record<string, string> = {};
+        form.querySelectorAll<HTMLTextAreaElement>('textarea[data-logic]').forEach(t => { logic[t.dataset.logic!] = t.value; });
+        form.querySelectorAll<HTMLTextAreaElement>('textarea[data-custom]').forEach(t => { custom[t.dataset.custom!] = t.value; });
+        try {
+          const saved = await api<{ versionId: string; versionN: number; unchanged?: boolean }>(`/api/apps/${a.id}/sources`, 'PUT', {
+            revision: S.app?.revision ?? srcData.revision,
+            ...(Object.keys(logic).length ? { logic } : {}),
+            ...(Object.keys(custom).length ? { custom } : {}),
+          });
+          if (saved.unchanged) {
+            splitEditing = false;
+            await renderSplitContent();
+            return;
+          }
+          splitEditing = false;
+          await refresh();
+          await openVersion(saved.versionId);
+          toast(`Saved v${saved.versionN}.`);
+        } catch (ex) {
+          errEl.textContent = (ex as Error).message || 'Could not save code edits.';
+          errEl.hidden = false;
+        } finally {
+          saveBtn.disabled = false;
+        }
+      };
+      form.onsubmit = e => { e.preventDefault(); void doSave(); };
+      form.onkeydown = e => {
+        if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') { e.preventDefault(); void doSave(); }
+      };
+      $('srcCancelBtn').onclick = () => { splitEditing = false; void renderSplitContent(); };
+      refreshScrollFade(body);
+      return;
+    }
+
+    const [res, srcMeta] = await Promise.all([
+      fetch(`/api/apps/${a.id}/versions/${vid}/source`),
+      api<{ isDraft: boolean; logic: unknown[]; custom: unknown[] }>(`/api/apps/${a.id}/sources?version=${encodeURIComponent(vid)}`).catch(() => null),
+    ]);
     if (!res.ok) throw new Error('Could not load this version’s source.');
     const source = await res.text();
-    if (S.split !== 'code' || S.app?.id !== a.id) return;
+    if (S.split !== 'code' || S.app?.id !== a.id || splitEditing) return;
     S.splitSource = source;
     S.splitMap = mapSourcePieces(source);
     const v = S.versions.find(x => x.id === vid);
     setSplitMeta(v ? `v${v.n} · read-only` : 'read-only');
     copyBtn.hidden = false;
+    const canEditSources = !!srcMeta && srcMeta.isDraft && (srcMeta.logic.length > 0 || srcMeta.custom.length > 0);
+    editBtn.hidden = !canEditSources;
+    editBtn.textContent = 'Edit logic';
     if (S.splitMap.pieces.length) {
       piecesBar.hidden = false;
       piecesBar.innerHTML = S.splitMap.pieces.map(p => `<button type="button" class="piece-pill" data-piece="${esc(p.id)}" title="Lines ${p.startLine}–${p.endLine}">${esc(p.label)}</button>`).join('');
@@ -1070,7 +1142,7 @@ async function renderSplitContent() {
       if (line.pieceId) row.dataset.piece = line.pieceId;
       if (line.section) row.dataset.section = line.section;
       const num = document.createElement('span'); num.className = 'cl-num'; num.textContent = String(line.num);
-      const txt = document.createElement('span'); txt.className = 'cl-txt'; txt.textContent = line.text || ' ';
+      const txt = document.createElement('span'); txt.className = 'cl-txt'; txt.innerHTML = highlightCodeLine(line.text || ' ');
       row.append(num, txt);
       container.append(row);
     }
@@ -1084,7 +1156,7 @@ async function renderSplitContent() {
     body.onpointerdown = () => { clearTimeout(codeScrollTimer); stopCodeScroll(); };
     refreshScrollFade(body);
   } else {
-    piecesBar.hidden = true; copyBtn.hidden = true; S.splitSource = undefined; S.splitMap = undefined;
+    splitEditing = false; piecesBar.hidden = true; copyBtn.hidden = true; editBtn.hidden = true; S.splitSource = undefined; S.splitMap = undefined;
     const data = await api<{
       versionN: number;
       collections: { id: string; label: string; fields: { id: string; label: string; type: string; options?: string[]; required?: boolean; patientDetail?: boolean }[]; savedCount: number; sampleCount: number; sampleRows: { id: string; updatedAt: string; values: Record<string, unknown> }[] }[];
@@ -1452,6 +1524,7 @@ bar.addEventListener('submit', e => { e.preventDefault(); void submit(input.valu
 $('sheetClose').onclick = () => closePanel();
 $('splitClose').onclick = () => closeSplit();
 $('splitCopy').onclick = () => action(async () => { if (!S.splitSource) return; await navigator.clipboard.writeText(S.splitSource); toast('Copied the source.'); });
+$('splitEdit').onclick = () => { splitEditing = !splitEditing; action(() => renderSplitContent()); };
 buttons($('splitPane'), '.split-tabs button', b => {
   b.onclick = () => {
     const next = b.dataset.split as 'code' | 'data';

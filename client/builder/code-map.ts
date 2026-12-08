@@ -156,3 +156,32 @@ export function mapSourcePieces(source: string): SourcePieceMap {
 
   return { lines, pieces };
 }
+
+const ESC_HTML: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' };
+const escHtml = (s: string) => s.replace(/[&<>"]/g, c => ESC_HTML[c]);
+
+const TOKEN_RE = /(\/\/.*$)|("(?:\\.|[^"\\])*"\s*:)|("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`)|\b(import|from|const|let|var|return|function|export|default|if|else|for|of|in|while|switch|case|break|new|typeof|try|catch|throw|async|await|true|false|null|undefined)\b|\b(-?\d+(?:\.\d+)?)\b/g;
+
+/** Lightweight zero-dependency syntax highlighting for one line of generated TSX/JSON. */
+export function highlightCodeLine(line: string): string {
+  if (!line) return ' ';
+  let out = '';
+  let last = 0;
+  TOKEN_RE.lastIndex = 0;
+  let m: RegExpExecArray | null;
+  while ((m = TOKEN_RE.exec(line)) !== null) {
+    if (m.index > last) out += escHtml(line.slice(last, m.index));
+    const [full, cmt, key, str, kw, num] = m;
+    if (cmt) out += `<span class="tok-cmt">${escHtml(cmt)}</span>`;
+    else if (key) {
+      const colonIdx = key.lastIndexOf(':');
+      out += `<span class="tok-key">${escHtml(key.slice(0, colonIdx))}</span>${escHtml(key.slice(colonIdx))}`;
+    } else if (str) out += `<span class="tok-str">${escHtml(str)}</span>`;
+    else if (kw) out += `<span class="tok-kw">${escHtml(kw)}</span>`;
+    else if (num) out += `<span class="tok-num">${escHtml(num)}</span>`;
+    else out += escHtml(full);
+    last = m.index + full.length;
+  }
+  if (last < line.length) out += escHtml(line.slice(last));
+  return out || ' ';
+}
