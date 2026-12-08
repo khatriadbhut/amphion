@@ -123,6 +123,27 @@ test('one conversation view: no chat card or More room; History opens from the b
   await page.locator('#historyBody .vlink').first().click();await expect(page.locator('#ring')).toHaveClass(/open/);await expect(page.locator('#history')).toBeHidden();
 });
 
+test('hovering the chat bar or typing in the prompt auto-opens conversation history and closes cleanly on exit', async ({ page }) => {
+  await signIn(page); await build(page);
+  await page.locator('#appTitle').hover();
+  await expect(page.locator('#history')).toBeHidden();
+  // Hovering #bar opens conversation history automatically without clicking #histBtn
+  await page.locator('#bar').hover();
+  await expect(page.locator('#history')).toBeVisible();
+  await expect(page.locator('#historyBody')).toContainText('Build a team note');
+  // Moving pointer away closes unpinned history
+  await page.locator('#appTitle').hover();
+  await expect(page.locator('#history')).toBeHidden();
+  // Clicking/typing in #prompt opens history and keeps it visible even when the pointer leaves #bar
+  await page.locator('#prompt').click();
+  await page.locator('#prompt').type('Add a priority column');
+  await page.locator('#appTitle').hover();
+  await expect(page.locator('#history')).toBeVisible();
+  // Esc closes history and keeps it closed
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#history')).toBeHidden();
+});
+
 test('a failed build keeps the request and Adjust returns to the input', async ({page})=>{
   await signIn(page);await page.locator('#prompt').fill('fail build');await page.locator('#send').click();
   await expect(page.locator('#bar')).toHaveClass(/failed/);

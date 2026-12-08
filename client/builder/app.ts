@@ -162,7 +162,103 @@ fullscreenReveal = new FullscreenReveal({
 
 // Keep full-screen auto-hide synced when VersionRing closes itself on mouseleave / focusout.
 new MutationObserver(() => fullscreenReveal.recheck('ring')).observe(ring, { attributes: true, attributeFilter: ['class', 'hidden'] });
-input.addEventListener('blur', () => fullscreenReveal.recheck('bar'));
+
+// Hover on #bar and typing/clicking in #prompt auto-peek conversation history; clicking #histBtn pins it.
+let histPinned = false;
+let histDismissed = false;
+let barHovered = false;
+let historyHovered = false;
+let userEngagedPrompt = false;
+let histOpenTimer: ReturnType<typeof setTimeout> | undefined;
+let histCloseTimer: ReturnType<typeof setTimeout> | undefined;
+function canAutoOpenHistory() {
+  return (
+    !!S.app &&
+    S.app.canEdit &&
+    document.body.dataset.phase !== 'empty' &&
+    (S.messages.length > 0 || S.versions.length > 0) &&
+    $('ask').hidden &&
+    $('warn').hidden &&
+    !S.arranging &&
+    !S.panel
+  );
+}
+function barOrHistoryFocused() {
+  const ae = document.activeElement;
+  if (!ae) return false;
+  if ($('history').contains(ae)) return true;
+  return ae === input && (userEngagedPrompt || input.value.length > 0);
+}
+function openHistory(pin = false) {
+  clearTimeout(histOpenTimer);
+  clearTimeout(histCloseTimer);
+  if (pin) histPinned = true;
+  histDismissed = false;
+  renderMessages();
+  renderVersionList(S.viewing ?? S.versions[0]?.id ?? '');
+  if (!historyPanel.isOpen) historyPanel.open(false);
+}
+function closeHistory(focusButton = false, dismiss = false) {
+  clearTimeout(histOpenTimer);
+  clearTimeout(histCloseTimer);
+  histPinned = false;
+  userEngagedPrompt = false;
+  if (dismiss) histDismissed = true;
+  historyPanel.close(focusButton);
+}
+function scheduleHistoryClose(delay = 260) {
+  clearTimeout(histOpenTimer);
+  clearTimeout(histCloseTimer);
+  if (!historyPanel.isOpen || histPinned) return;
+  histCloseTimer = setTimeout(() => {
+    if (!histPinned && !barHovered && !historyHovered && !barOrHistoryFocused()) {
+      historyPanel.close(false);
+    }
+  }, delay);
+}
+bar.addEventListener('pointerenter', () => {
+  barHovered = true;
+  clearTimeout(histCloseTimer);
+  if (!historyPanel.isOpen && !histDismissed && canAutoOpenHistory()) {
+    clearTimeout(histOpenTimer);
+    histOpenTimer = setTimeout(() => {
+      if (barHovered && !histDismissed && !historyPanel.isOpen && canAutoOpenHistory()) openHistory(false);
+    }, 110);
+  }
+});
+bar.addEventListener('pointerleave', () => {
+  barHovered = false;
+  clearTimeout(histOpenTimer);
+  if (!historyHovered) histDismissed = false;
+  scheduleHistoryClose(260);
+});
+$('historyInner').addEventListener('pointerenter', () => {
+  historyHovered = true;
+  clearTimeout(histCloseTimer);
+});
+$('historyInner').addEventListener('pointerleave', () => {
+  historyHovered = false;
+  if (!barHovered) histDismissed = false;
+  scheduleHistoryClose(260);
+});
+input.addEventListener('pointerdown', () => {
+  userEngagedPrompt = true;
+  histDismissed = false;
+  clearTimeout(histCloseTimer);
+  if (!historyPanel.isOpen && canAutoOpenHistory()) openHistory(false);
+});
+input.addEventListener('input', () => {
+  userEngagedPrompt = true;
+  histDismissed = false;
+  clearTimeout(histCloseTimer);
+  if (!historyPanel.isOpen && canAutoOpenHistory()) openHistory(false);
+});
+input.addEventListener('blur', () => {
+  userEngagedPrompt = false;
+  fullscreenReveal.recheck('bar');
+  scheduleHistoryClose(180);
+});
+$('history').addEventListener('focusout', () => scheduleHistoryClose(180));
 
 // Shared scroll-edge fade helper on all builder scroll areas.
 for (const id of ['sheetBody', 'historyBody', 'splitBody', 'versionList', 'ask']) attachScrollFade($(id), 'y');
@@ -342,7 +438,7 @@ async function refresh() {
 async function openApp(id: string) {
   if (S.busy || S.arranging || S.publishing) { toast('Finish this build or arrangement before switching apps.'); return; }
   const app = await api<App>(`/api/apps/${id}`); ++S.mountSeq; S.app = app; S.publishError = undefined;
-  closeVersions(); historyPanel.close(false); hideChangedCaption(true);
+  histDismissed = false; closeVersions(); closeHistory(false, false); hideChangedCaption(true);
   history.replaceState(null, '', `/?app=${encodeURIComponent(id)}`); // first: a reload mid-open keeps your place
   S.messages = []; S.versions = []; S.viewing = app.draftVersionId ?? app.publishedVersionId!; renderRing();
   S.ready = true; phase('ready'); setStatus(''); input.value = ''; input.placeholder = 'Ask for a change';
@@ -353,7 +449,7 @@ async function openApp(id: string) {
 function setFullPreview(on: boolean) {
   const next = on && !!S.app && !S.arranging;
   if (next && S.panel) closePanel();
-  if (next) { historyPanel.close(false); hideChangedCaption(true); }
+  if (next) { closeHistory(false, false); hideChangedCaption(true); }
   document.body.classList.toggle('full-preview', next);
   $('exitFull').hidden = !next;
   $('fullscreenBtn').setAttribute('aria-pressed', next ? 'true' : 'false');
@@ -400,7 +496,7 @@ function renderApp() {
 function messageHtml(m: Message) {
   return `<div class="msg ${m.role === 'person' ? 'you' : 'ai'}">${esc(m.text)} ${m.versionN && m.role !== 'person' ? `<button type="button" class="vlink" data-v="${esc(m.version_id)}">v${m.versionN}</button>` : ''}${m.failed ? '<span class="meta bad"> Not applied</span>' : ''}</div>`;
 }
-function wireMessages(root: HTMLElement) { buttons(root, '[data-v]', b => { b.onclick = () => { historyPanel.close(false); versionRing.open(); versionRing.turn(b.dataset.v!); }; }); }
+function wireMessages(root: HTMLElement) { buttons(root, '[data-v]', b => { b.onclick = () => { closeHistory(false, true); versionRing.open(); versionRing.turn(b.dataset.v!); }; }); }
 function renderMessages() {
   $('historyBody').innerHTML = S.messages.length ? S.messages.map(messageHtml).join('') : '<p class="hint">Nothing yet.</p>';
   wireMessages($('historyBody'));
@@ -458,7 +554,7 @@ function renderVersionList(selectedId: string) {
   }).join('') || '<p class="hint" style="margin:8px 4px">No matching versions.</p>';
   buttons($('versionList'), '[data-v]', b => {
     b.disabled = blocked;
-    b.onclick = () => { historyPanel.close(false); versionRing.open(); versionRing.turn(b.dataset.v!); };
+    b.onclick = () => { closeHistory(false, true); versionRing.open(); versionRing.turn(b.dataset.v!); };
   });
   refreshScrollFade($('versionList'));
 }
@@ -531,7 +627,7 @@ async function publishVersion(id: string, force = false) {
 async function submit(text: string) {
   if (S.busy || S.publishing || !text.trim()) return;
   if (S.arranging) { toast('Finish arranging your draft first.'); return; }
-  closeVersions(); historyPanel.close(false); hideChangedCaption(true);
+  closeVersions(); closeHistory(false, true); hideChangedCaption(true);
   S.request = text.trim(); S.busy = true; renderRing(); bar.classList.remove('failed'); setStatus('Reading your request…');
   try {
     const reply = await api(S.app ? `/api/apps/${S.app.id}/change` : '/api/build', 'POST', S.app ? { message: S.request } : { request: S.request });
@@ -571,6 +667,7 @@ async function finishJob(job: Job) {
   S.busy = false; S.job = undefined; S.jobState = undefined; sessionStorage.removeItem('builderJob'); budget();
   $('send').removeAttribute('disabled'); $('ask').hidden = true; $('warn').hidden = true;
   if (job.state === 'done') {
+    histDismissed = false;
     setStatus('');
     if (job.result?.appId) {
       S.focusPiece = job.result.pieceIds?.[0]; await openApp(job.result.appId);
@@ -581,7 +678,7 @@ async function finishJob(job: Job) {
       const line = job.result?.answer ?? job.result?.decline?.reason ?? (job.result?.dismissed ? 'Question dismissed. Tell me what to change next.' : 'Tell me what to change next.');
       if (!job.result?.answer || !S.app) S.messages.push({ role: 'person', text: job.request }, { role: 'amphion', text: line });
       renderMessages();
-      if (job.result?.answer || job.result?.decline?.reason) { setHistoryTab('chat'); historyPanel.open(false); }
+      if (job.result?.answer || job.result?.decline?.reason) { setHistoryTab('chat'); openHistory(true); }
       phase(S.app ? 'ready' : 'empty');
     }
   } else {
@@ -589,22 +686,22 @@ async function finishJob(job: Job) {
     if (S.app) { await refresh(); await openVersion(S.app.draftVersionId); } else closeFrame();
     const line = job.error?.replace(/\s*\[.*$/s, '') ?? 'The build was cancelled. Your request is kept.';
     if (!S.messages.some(m => m.role === 'person' && m.job_id === job.jobId)) S.messages.push({ role: 'person', text: job.request, job_id: job.jobId });
-    S.messages.push({ role: 'amphion', text: line }); renderMessages(); setHistoryTab('chat'); historyPanel.open(false);
+    S.messages.push({ role: 'amphion', text: line }); renderMessages(); setHistoryTab('chat'); openHistory(true);
     bar.classList.add('failed', 'has-status');
     status.innerHTML = `<span class="failure-text" title="${esc(line)}">${esc(line)}</span><button type="button" data-retry>Try again</button><button type="button" data-adjust>Adjust</button>`;
-    buttons(status, '[data-retry]', b => { b.onclick = () => action(async () => { bar.classList.remove('failed'); historyPanel.close(false); S.busy = true; const reply = await api(`/api/jobs/${job.jobId}/retry`, 'POST', {}); await followJob(reply.jobId); }); });
-    buttons(status, '[data-adjust]', b => { b.onclick = () => { bar.classList.remove('failed'); historyPanel.close(false); setStatus(''); input.value = job.request; input.focus(); }; });
+    buttons(status, '[data-retry]', b => { b.onclick = () => action(async () => { bar.classList.remove('failed'); closeHistory(false, true); S.busy = true; const reply = await api(`/api/jobs/${job.jobId}/retry`, 'POST', {}); await followJob(reply.jobId); }); });
+    buttons(status, '[data-adjust]', b => { b.onclick = () => { bar.classList.remove('failed'); closeHistory(false, true); setStatus(''); input.value = job.request; input.focus(); }; });
   }
   fullscreenReveal.recheck('bar');
 }
 function showWarning(job: Job) {
-  historyPanel.close(false); hideChangedCaption(true);
+  closeHistory(false, true); hideChangedCaption(true);
   setStatus(''); $('warn').innerHTML = `<span>${esc(job.warning)}</span><button type="button" data-edit>Edit</button><button type="button" data-anyway>Send anyway</button>`; $('warn').hidden = false; placeFloating();
   buttons($('warn'), '[data-edit]', b => { b.onclick = () => action(async () => { S.job = undefined; await api(`/api/jobs/${job.jobId}/cancel`, 'POST', {}); sessionStorage.removeItem('builderJob'); S.busy = false; budget(); $('warn').hidden = true; setStatus(''); input.value = job.request; input.focus(); $('send').removeAttribute('disabled'); fullscreenReveal.recheck('bar'); }); });
   buttons($('warn'), '[data-anyway]', b => { b.onclick = () => action(async () => { b.disabled = true; await api(`/api/jobs/${job.jobId}/answers`, 'POST', { confirmPatientDetails: true }); $('warn').hidden = true; fullscreenReveal.recheck('bar'); }); });
 }
 function showQuestions(job: Job) {
-  historyPanel.close(false); hideChangedCaption(true);
+  closeHistory(false, true); hideChangedCaption(true);
   setStatus(''); const box = $('ask'); box.hidden = false;
   if (typeof job.questions === 'string') {
     box.innerHTML = `<p>${esc(job.questions)}</p><form id="clarification"><input aria-label="Your answer" required maxlength="12000"><button class="primary">Answer</button><button class="ghost" type="button" data-dismiss>Dismiss</button></form>`;
@@ -1179,6 +1276,7 @@ async function panel(name: string) {
   if (S.panel === name) { closePanel(); return; }
   disposeSharing?.(); disposeSharing = undefined;
   closeSplit(true);
+  closeHistory(false, false);
   const wasPanel = S.panel;
   const seq = ++panelSeq;
   S.panel = name;
@@ -1333,15 +1431,22 @@ function closeVersions() { S.publishError = undefined; versionRing.close(); full
 document.addEventListener('pointerdown', e => {
   const target = e.target as Node;
   if (ring.classList.contains('open') && !ring.contains(target)) closeVersions();
-  if (historyPanel.isOpen && !$('history').contains(target) && !bar.contains(target)) historyPanel.close(false);
+  if (historyPanel.isOpen && !$('history').contains(target) && !bar.contains(target)) closeHistory(false, false);
 });
 window.addEventListener('blur', () => {
   setTimeout(() => {
-    if (document.activeElement === S.frame?.iframe) historyPanel.close(false);
+    if (document.activeElement === S.frame?.iframe) {
+      barHovered = false;
+      historyHovered = false;
+      closeHistory(false, false);
+    }
   }, 0);
 });
-$('histBtn').onclick = () => { renderMessages(); renderVersionList(S.viewing ?? S.versions[0]?.id ?? ''); historyPanel.toggle(true); };
-$('historyClose').onclick = () => historyPanel.close(true);
+$('histBtn').onclick = () => {
+  if (historyPanel.isOpen && histPinned) closeHistory(false, true);
+  else openHistory(true);
+};
+$('historyClose').onclick = () => closeHistory(true, true);
 buttons($('history'), '[data-hist-tab]', b => {
   b.onclick = () => setHistoryTab(b.dataset.histTab === 'versions' ? 'versions' : 'chat');
 });
@@ -1358,14 +1463,14 @@ document.addEventListener('keydown', e => {
     if (document.body.classList.contains('full-preview')) { setFullPreview(false); return; }
     if (S.split) { closeSplit(); input.focus(); return; }
     const historyWasOpen = historyPanel.isOpen;
-    closePanel(); closeVersions(); historyPanel.close(false); $('forcePublish').hidden = true;
+    closePanel(); closeVersions(); closeHistory(false, true); $('forcePublish').hidden = true;
     if (S.arranging) { S.frame?.host.command('arrange'); S.arranging = false; S.arrangement = undefined; S.arrangeState = undefined; renderArrangeTools(); $('viewing').hidden = true; $('viewing').textContent = ''; $('arrangeBtn').textContent = 'Arrange'; $('arrangeBtn').setAttribute('aria-pressed', 'false'); if (S.app) action(() => openVersion(S.app!.draftVersionId)); }
     if (historyWasOpen) $('histBtn').focus();
     else input.focus();
     return;
   }
   if (!typing && !e.metaKey && !e.ctrlKey && !e.altKey) {
-    if (e.key === '/' && !input.disabled) { e.preventDefault(); setFullPreview(false); input.focus(); return; }
+    if (e.key === '/' && !input.disabled) { e.preventDefault(); setFullPreview(false); userEngagedPrompt = true; input.focus(); if (canAutoOpenHistory()) openHistory(false); return; }
     if (e.key.toLowerCase() === 'f' && S.app && !S.arranging) { e.preventDefault(); setFullPreview(!document.body.classList.contains('full-preview')); return; }
   }
 });
