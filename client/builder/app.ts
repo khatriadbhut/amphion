@@ -682,6 +682,10 @@ function closeSplit(keepHighlight = false) {
   const paneStyle = getComputedStyle(paneEl);
   const liveO = Number.isFinite(+paneStyle.opacity) ? +paneStyle.opacity : 1;
 
+  clearTimeout(codeScrollTimer);
+  clearTimeout(codeClearTimer);
+  stopCodeScroll();
+  $('splitBody').classList.remove('has-hot');
   S.split = undefined;
   S.splitSource = undefined;
   S.splitMap = undefined;
@@ -759,34 +763,85 @@ function setSplitMeta(text: string, hot = false) {
   el.textContent = text;
   el.classList.toggle('hot', hot);
 }
-function highlightCodePiece(pieceId: string | null, from: 'app' | 'code') {
+let codeScrollRaf = 0;
+let codeScrollTimer: ReturnType<typeof setTimeout> | undefined;
+let codeClearTimer: ReturnType<typeof setTimeout> | undefined;
+function stopCodeScroll() {
+  if (codeScrollRaf) { cancelAnimationFrame(codeScrollRaf); codeScrollRaf = 0; }
+}
+/** Critically-smooth interruptible scroll glide for #splitBody (replaces jerky native scrollIntoView). */
+function smoothScrollCodeTo(body: HTMLElement, target: number) {
+  const maxTop = Math.max(0, body.scrollHeight - body.clientHeight);
+  const to = Math.max(0, Math.min(maxTop, Math.round(target)));
+  stopCodeScroll();
+  const from = body.scrollTop;
+  const dist = to - from;
+  if (Math.abs(dist) < 2) return;
+  if (isReducedMotion()) { body.scrollTop = to; return; }
+  // Scale duration gently with distance (340ms–540ms) so short hops feel crisp and long jumps feel unhurried.
+  const duration = Math.min(540, Math.max(340, 260 + Math.abs(dist) * 0.22));
+  const start = performance.now();
+  const step = (now: number) => {
+    const t = Math.min(1, (now - start) / duration);
+    // Smooth exponential ease-out (zero bounce, matches Liquid Folio)
+    const e = 1 - Math.pow(1 - t, 3.6);
+    body.scrollTop = from + dist * e;
+    if (t < 1) codeScrollRaf = requestAnimationFrame(step);
+    else codeScrollRaf = 0;
+  };
+  codeScrollRaf = requestAnimationFrame(step);
+}
+function scrollCodePieceIntoView(body: HTMLElement, first: HTMLElement, immediate = false) {
+  clearTimeout(codeScrollTimer);
+  const run = () => {
+    if (S.split !== 'code' || !first.isConnected) return;
+    const br = body.getBoundingClientRect();
+    const lr = first.getBoundingClientRect();
+    // Only glide if the piece's opening line sits outside the comfortable reading zone (12%..74% of pane height).
+    const relTop = lr.top - br.top;
+    if (!immediate && relTop >= br.height * 0.12 && relTop <= br.height * 0.74) return;
+    const targetTop = body.scrollTop + relTop - Math.round(br.height * 0.24);
+    smoothScrollCodeTo(body, targetTop);
+  };
+  if (immediate || isReducedMotion()) run();
+  else codeScrollTimer = setTimeout(run, 75);
+}
+function applyCodeHighlight(pieceId: string | null, from: 'app' | 'code') {
   if (S.split !== 'code') return;
   if (S.hotPiece === pieceId && from === 'app') return;
   S.hotPiece = pieceId;
   const body = $('splitBody');
   body.querySelectorAll<HTMLElement>('.code-line.hot').forEach(el => el.classList.remove('hot'));
   $('splitPieces').querySelectorAll<HTMLElement>('.piece-pill.hot').forEach(el => el.classList.remove('hot'));
+  body.classList.toggle('has-hot', !!pieceId);
   const v = S.versions.find(x => x.id === S.viewing);
   const baseMeta = v ? `v${v.n} · read-only` : 'read-only';
   if (pieceId) {
     const matched = body.querySelectorAll<HTMLElement>(`.code-line[data-piece="${pieceId}"]`);
     matched.forEach(el => el.classList.add('hot'));
-    $('splitPieces').querySelector<HTMLElement>(`.piece-pill[data-piece="${pieceId}"]`)?.classList.add('hot');
+    const pill = $('splitPieces').querySelector<HTMLElement>(`.piece-pill[data-piece="${pieceId}"]`);
+    pill?.classList.add('hot');
     const info = S.splitMap?.pieces.find(p => p.id === pieceId);
     setSplitMeta(info ? `${info.label} · L${info.startLine}–${info.endLine}` : pieceId, true);
     if (from === 'app') {
       const first = body.querySelector<HTMLElement>(`.code-line[data-piece="${pieceId}"][data-section="piece"]`) ?? matched[0];
-      if (first) {
-        const br = body.getBoundingClientRect(), lr = first.getBoundingClientRect();
-        if (lr.top < br.top + 12 || lr.bottom > br.bottom - 12) {
-          first.scrollIntoView({ block: 'center', behavior: isReducedMotion() ? 'instant' : 'smooth' });
-        }
-      }
+      if (first) scrollCodePieceIntoView(body, first, false);
     }
   } else {
+    clearTimeout(codeScrollTimer);
     setSplitMeta(baseMeta, false);
   }
   if (from === 'code') S.frame?.host.command('hover_piece', pieceId ? { id: pieceId } : {});
+}
+function highlightCodePiece(pieceId: string | null, from: 'app' | 'code') {
+  if (S.split !== 'code') return;
+  clearTimeout(codeClearTimer);
+  if (from === 'app' && pieceId === null && S.hotPiece) {
+    // Brief grace hold across 12px gutters between app pieces so the spotlight never flickers off and back on.
+    codeClearTimer = setTimeout(() => applyCodeHighlight(null, 'app'), 95);
+    return;
+  }
+  applyCodeHighlight(pieceId, from);
 }
 async function renderSplitContent() {
   const mode = S.split, a = S.app;
@@ -818,7 +873,8 @@ async function renderSplitContent() {
         b.onpointerleave = () => highlightCodePiece(null, 'code');
         b.onclick = () => {
           highlightCodePiece(pid, 'code');
-          body.querySelector<HTMLElement>(`.code-line[data-piece="${pid}"][data-section="piece"]`)?.scrollIntoView({ block: 'center', behavior: isReducedMotion() ? 'instant' : 'smooth' });
+          const first = body.querySelector<HTMLElement>(`.code-line[data-piece="${pid}"][data-section="piece"]`);
+          if (first) scrollCodePieceIntoView(body, first, true);
           S.frame?.host.command('highlight', { id: pid });
         };
       });
@@ -845,6 +901,8 @@ async function renderSplitContent() {
     };
     container.onpointerleave = () => highlightCodePiece(null, 'code');
     body.replaceChildren(container);
+    body.onwheel = () => { clearTimeout(codeScrollTimer); stopCodeScroll(); };
+    body.onpointerdown = () => { clearTimeout(codeScrollTimer); stopCodeScroll(); };
     refreshScrollFade(body);
   } else {
     piecesBar.hidden = true; copyBtn.hidden = true; S.splitSource = undefined; S.splitMap = undefined;

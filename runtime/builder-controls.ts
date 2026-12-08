@@ -82,16 +82,47 @@ export function builderControls(send: (message: unknown) => void) {
   let inspecting = false;
   let lastHoveredPiece: string | null = null;
   let codeHoverEl: HTMLElement | null = null;
+  let hoverScrollTimer = 0;
+  let hoverScrollRaf = 0;
+
+  const stopHoverScroll = () => {
+    if (hoverScrollRaf) { cancelAnimationFrame(hoverScrollRaf); hoverScrollRaf = 0; }
+  };
+  const smoothScrollWindowTo = (targetY: number) => {
+    const maxY = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+    const to = Math.max(0, Math.min(maxY, Math.round(targetY)));
+    stopHoverScroll();
+    const from = window.scrollY;
+    const dist = to - from;
+    if (Math.abs(dist) < 2) return;
+    if (reducedMotion()) { window.scrollTo(0, to); return; }
+    const duration = Math.min(520, Math.max(320, 240 + Math.abs(dist) * 0.22));
+    const start = performance.now();
+    const step = (now: number) => {
+      const t = Math.min(1, (now - start) / duration);
+      const e = 1 - Math.pow(1 - t, 3.6);
+      window.scrollTo(0, from + dist * e);
+      if (t < 1) hoverScrollRaf = requestAnimationFrame(step);
+      else hoverScrollRaf = 0;
+    };
+    hoverScrollRaf = requestAnimationFrame(step);
+  };
+  const onUserWheel = () => { clearTimeout(hoverScrollTimer); stopHoverScroll(); };
 
   const setCodeHover = (id?: string) => {
+    clearTimeout(hoverScrollTimer);
     if (codeHoverEl) { codeHoverEl.classList.remove('k-code-hover'); codeHoverEl = null; }
     if (!id || !ID.test(id)) return;
     const el = area(id); if (!el) return;
     codeHoverEl = el;
     el.classList.add('k-code-hover');
     const r = el.getBoundingClientRect();
-    if (r.bottom < 0 || r.top > window.innerHeight) {
-      el.scrollIntoView({ block: 'nearest', behavior: reducedMotion() ? 'instant' : 'smooth' });
+    if (r.bottom < 24 || r.top > window.innerHeight - 24) {
+      hoverScrollTimer = window.setTimeout(() => {
+        if (codeHoverEl !== el) return;
+        const cur = el.getBoundingClientRect();
+        smoothScrollWindowTo(window.scrollY + cur.top - Math.round(window.innerHeight * 0.18));
+      }, 80);
     }
   };
   const onInspectMove = (e: PointerEvent) => {
@@ -113,9 +144,13 @@ export function builderControls(send: (message: unknown) => void) {
     if (on) {
       document.addEventListener('pointermove', onInspectMove, { passive: true });
       document.addEventListener('pointerleave', onInspectLeave);
+      window.addEventListener('wheel', onUserWheel, { passive: true });
     } else {
       document.removeEventListener('pointermove', onInspectMove);
       document.removeEventListener('pointerleave', onInspectLeave);
+      window.removeEventListener('wheel', onUserWheel);
+      clearTimeout(hoverScrollTimer);
+      stopHoverScroll();
       lastHoveredPiece = null;
       setCodeHover(undefined);
     }
