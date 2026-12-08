@@ -367,16 +367,20 @@ function SquareGrid({ layout: saved, pieces, render }: { layout: Layout; pieces:
   useLayoutEffect(() => {
     const el = box.current; if (!el) return;
     let frame = 0;
+    let widthFrame = 0;
+    let resizeMeasureTimer = 0;
     let lastW = el.clientWidth;
     const later = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(measure); };
-    // Only re-measure when the grid's WIDTH changes (vertical height changes during arrange moves must not trigger
-    // data-measuring mid-transition, which would cancel the 230 ms squeeze animation).
+    // Only re-measure when the grid's WIDTH changes; coalesce width updates to 1/frame and debounce
+    // data-measuring until resize settles so smooth split-pane glides never cancel piece transitions.
     const ro = new ResizeObserver(() => {
       const w = el.clientWidth;
       if (w === lastW) return;
       lastW = w;
-      setWidth(w);
-      later();
+      cancelAnimationFrame(widthFrame);
+      widthFrame = requestAnimationFrame(() => setWidth(w));
+      clearTimeout(resizeMeasureTimer);
+      resizeMeasureTimer = window.setTimeout(later, 160);
     });
     ro.observe(el);
     // content changes (data arriving, a tab switch, a row added) don't resize a filled piece, so watch them too.
@@ -397,7 +401,7 @@ function SquareGrid({ layout: saved, pieces, render }: { layout: Layout; pieces:
     });
     mo.observe(el, { childList: true, subtree: true, characterData: true });
     setWidth(el.clientWidth);
-    return () => { ro.disconnect(); mo.disconnect(); cancelAnimationFrame(frame); };
+    return () => { ro.disconnect(); mo.disconnect(); cancelAnimationFrame(frame); cancelAnimationFrame(widthFrame); clearTimeout(resizeMeasureTimer); };
   }, [measure, layout.sections, override, liveCollapsed]);
   // On normal loads/updates, measure synchronously before paint so heights fit without flashing.
   // While arranging (override is set), let the 230 ms CSS squeeze transition finish before measuring natural heights,
