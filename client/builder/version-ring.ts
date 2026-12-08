@@ -25,6 +25,34 @@ export function spring(s: Spring, to: number, dt: number, w = 18) {
   }
 }
 
+/** Damped harmonic oscillator matching the Dynamic Island's FINAL_FLOW spring physics. */
+export function islandSpring(s: Spring, to: number, dt: number, stiffness: number, damping: number) {
+  const step = Math.min(0.032, dt);
+  // Sub-step twice for rock-solid numerical accuracy even on 30fps / 4x CPU frames
+  const h = step * 0.5;
+  for (let k = 0; k < 2; k++) {
+    s.v += (stiffness * (to - s.x) - damping * s.v) * h;
+    s.x += s.v * h;
+  }
+  if (Math.abs(to - s.x) < 0.0008 && Math.abs(s.v) < 0.004) {
+    s.x = to;
+    s.v = 0;
+  }
+}
+
+/** Seamless full 360° ring path (used when a single version fills the entire ring). */
+export function annulusPath(cx: number, cy: number, r0: number, r1: number): string {
+  const f = (n: number) => n.toFixed(2);
+  return [
+    `M ${f(cx + r1)} ${f(cy)}`,
+    `A ${f(r1)} ${f(r1)} 0 1 0 ${f(cx - r1)} ${f(cy)}`,
+    `A ${f(r1)} ${f(r1)} 0 1 0 ${f(cx + r1)} ${f(cy)}`,
+    `M ${f(cx + r0)} ${f(cy)}`,
+    `A ${f(r0)} ${f(r0)} 0 1 1 ${f(cx - r0)} ${f(cy)}`,
+    `A ${f(r0)} ${f(r0)} 0 1 1 ${f(cx + r0)} ${f(cy)} Z`,
+  ].join(' ');
+}
+
 export function sectorPath(cx: number, cy: number, r0: number, r1: number, a0: number, a1: number, k: number) {
   const span = a1 - a0;
   if (span <= 0.04 || r1 - r0 <= 1.5) return '';
@@ -59,11 +87,13 @@ export interface RingHoldState {
 }
 
 interface Slice {
+  id: string;
   group: SVGGElement;
   path: SVGPathElement;
   label: SVGTextElement;
   live: SVGCircleElement;
   hi: Spring;
+  presence: Spring;
 }
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -97,7 +127,7 @@ export class VersionRing {
   private visible: RingVersion[] = [];
   private slices: Slice[] = [];
   private selected = '';
-  private hover = -1;
+  private hoverId: string | null = null;
   private rotation: Spring = { x: 0, v: 0 };
   private target = 0;
   private raf = 0;
@@ -180,7 +210,7 @@ export class VersionRing {
     }, { passive: false });
 
     this.dial.addEventListener('pointerleave', () => {
-      this.hover = -1;
+      this.hoverId = null;
       this.kick();
     });
 
@@ -348,20 +378,36 @@ export class VersionRing {
     this.hub.setAttribute('aria-expanded', 'false');
     this.pill.inert = true;
     this.acc = 0;
-    this.hover = -1;
+    this.hoverId = null;
     this.animatePill(false);
     this.kick();
   }
 
   update(versions: RingVersion[], selected: string, disabled: boolean, publishing: boolean) {
+    const prevIds = new Set(this.slices.map(s => s.id));
+    const prevSelectedIdx = this.visible.findIndex(v => v.id === this.selected);
+    const prevSelectedId = this.selected;
     this.versions = [...versions].sort((a, b) => a.n - b.n);
     this.disabled = disabled;
     this.root.setAttribute('aria-busy', String(publishing));
     this.root.dataset.loading = publishing ? (this.reduce.matches ? 'static' : 'travelling') : 'idle';
+    const nextWin = versionWindow(this.versions, this.versions.findIndex(v => v.id === selected));
+    // Same app gaining a version if at least one existing slice stays in the ring
+    const sameApp = prevIds.size > 0 && nextWin.versions.some(v => prevIds.has(v.id));
     if (selected !== this.selected) {
+      const addedNewSelected = sameApp && !prevIds.has(selected) && !this.reduce.matches;
       this.selected = selected;
-      this.target = 0;
-      this.rotation = { x: 0, v: 0 };
+      if (addedNewSelected && prevSelectedIdx >= 0 && nextWin.versions.length > 1) {
+        // Keep angular continuity as the new version springs in between and glides to top-left
+        const nextIdx = nextWin.versions.findIndex(v => v.id === selected);
+        const prevStillIdx = nextWin.versions.findIndex(v => v.id === prevSelectedId);
+        const shift = prevStillIdx >= 0 && nextIdx >= 0 ? shortTurn(prevStillIdx, nextIdx, nextWin.versions.length) : 1;
+        this.target = 0;
+        this.rotation = { x: -shift, v: 0 };
+      } else {
+        this.target = 0;
+        this.rotation = { x: 0, v: 0 };
+      }
       this.pending = false;
       this.root.dataset.settled = 'true';
       this.cancelHold();
@@ -374,7 +420,7 @@ export class VersionRing {
       }
     }
     this.publishing = publishing;
-    this.buildSlices();
+    this.buildSlices(sameApp);
     this.updateMiddleVisuals();
     this.kick();
   }
@@ -387,11 +433,11 @@ export class VersionRing {
     const allFrom = this.versions.findIndex(v => v.id === this.selected);
     const allTo = this.versions.findIndex(v => v.id === id);
     if (allTo < 0) return;
-    this.target += from >= 0 && to >= 0 ? shortTurn(from, to, this.slices.length) : Math.sign(allTo - allFrom);
+    this.target += from >= 0 && to >= 0 ? shortTurn(from, to, Math.max(1, this.slices.length)) : Math.sign(allTo - allFrom);
     this.selected = id;
     this.pending = true;
     this.root.dataset.settled = 'false';
-    this.buildSlices();
+    this.buildSlices(true);
     this.onTarget(id);
     this.kick();
   }
@@ -401,53 +447,74 @@ export class VersionRing {
     this.turn(this.versions[mod(i + direction, this.versions.length)]?.id);
   }
 
-  private buildSlices() {
+  private createSlice(v: RingVersion, animateIn: boolean): Slice {
+    const group = svg('g');
+    const path = svg('path');
+    const label = svg('text');
+    const live = svg('circle');
+    path.classList.add('petal');
+    label.classList.add('slice-number');
+    live.classList.add('slice-live');
+    live.setAttribute('r', '2');
+    group.append(path, label, live);
+    const slice: Slice = {
+      id: v.id,
+      group,
+      path,
+      label,
+      live,
+      hi: { x: animateIn ? 0 : (v.id === this.selected ? 1 : 0), v: 0 },
+      presence: { x: animateIn ? 0.001 : 1, v: 0 },
+    };
+    group.addEventListener('pointerenter', () => { this.hoverId = slice.id; this.kick(); });
+    group.addEventListener('click', () => this.turn(slice.id));
+    group.addEventListener('keydown', e => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        this.turn(slice.id);
+      }
+    });
+    return slice;
+  }
+
+  private buildSlices(animateNew: boolean) {
     const win = versionWindow(this.versions, this.versions.findIndex(v => v.id === this.selected));
     this.visible = win.versions;
-    const count = this.visible.length ? Math.max(6, this.visible.length) : 0;
-    while (this.slices.length < count) {
-      const group = svg('g');
-      const path = svg('path');
-      const label = svg('text');
-      const live = svg('circle');
-      path.classList.add('petal');
-      label.classList.add('slice-number');
-      live.classList.add('slice-live');
-      live.setAttribute('r', '2');
-      group.append(path, label, live);
-      this.dial.append(group);
-      const index = this.slices.length;
-      group.addEventListener('pointerenter', () => { this.hover = index; this.kick(); });
-      group.addEventListener('click', () => this.turn(this.visible[index]?.id));
-      group.addEventListener('keydown', e => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          this.turn(this.visible[index]?.id);
-        }
-      });
-      this.slices.push({ group, path, label, live, hi: { x: 0, v: 0 } });
+    const byId = new Map(this.slices.map(s => [s.id, s]));
+    const nextIds = new Set(this.visible.map(v => v.id));
+
+    // Remove slices no longer in the visible window
+    for (const s of this.slices) {
+      if (!nextIds.has(s.id)) s.group.remove();
     }
-    while (this.slices.length > count) this.slices.pop()!.group.remove();
+
+    // Reuse existing slices by version id so newly added versions fluidly spring in between
+    const nextSlices: Slice[] = [];
+    for (const v of this.visible) {
+      const existing = byId.get(v.id);
+      if (existing) {
+        nextSlices.push(existing);
+      } else {
+        const created = this.createSlice(v, animateNew && !this.reduce.matches);
+        this.dial.append(created.group);
+        nextSlices.push(created);
+      }
+    }
+    this.slices = nextSlices;
+
     this.slices.forEach((s, i) => {
       const v = this.visible[i];
-      s.group.classList.toggle('empty', !v);
-      s.group.classList.toggle('selected', v?.id === this.selected);
-      s.group.setAttribute('role', v ? 'button' : 'presentation');
-      s.group.setAttribute('tabindex', v && !this.disabled ? '0' : '-1');
+      s.group.classList.remove('empty');
+      s.group.classList.toggle('selected', v.id === this.selected);
+      s.group.setAttribute('role', 'button');
+      s.group.setAttribute('tabindex', !this.disabled ? '0' : '-1');
       s.group.setAttribute('aria-disabled', String(this.disabled));
-      if (v) {
-        s.group.dataset.version = String(v.n);
-        s.group.dataset.v = v.id;
-        s.group.setAttribute('aria-label', `Version ${v.n}${v.tags.length ? ` · ${v.tags.join(' · ')}` : ''}${v.health === 'crashed' ? ' · Crashed' : ''}`);
-        s.group.setAttribute('aria-pressed', String(v.id === this.selected));
-      } else {
-        delete s.group.dataset.version;
-        delete s.group.dataset.v;
-        s.group.removeAttribute('aria-label');
-        s.group.removeAttribute('aria-pressed');
-      }
-      s.label.textContent = v ? String(v.n).padStart(2, '0') : '';
-      liveHidden(s.live, !v?.tags.includes('Live'));
+      s.group.dataset.version = String(v.n);
+      s.group.dataset.v = v.id;
+      s.group.setAttribute('aria-label', `Version ${v.n}${v.tags.length ? ` · ${v.tags.join(' · ')}` : ''}${v.health === 'crashed' ? ' · Crashed' : ''}`);
+      s.group.setAttribute('aria-pressed', String(v.id === this.selected));
+      s.label.textContent = String(v.n).padStart(2, '0');
+      liveHidden(s.live, !v.tags.includes('Live'));
     });
   }
 
@@ -532,31 +599,40 @@ export class VersionRing {
     this.root.dataset.loading = this.publishing ? (loading ? 'travelling' : 'static') : 'idle';
     this.updateMiddleVisuals();
 
-    // 3. Smooth rotary spring + fisheye swell on slices
+    // 3. Dynamic Island FINAL_FLOW springs (300/25, ratio ~0.72) for rotation, fisheye, and slice insertion
+    const rotCfg = FINAL_FLOW.open.w;
     if (this.reduce.matches) {
       this.rotation.x = this.target;
       this.rotation.v = 0;
     } else {
-      spring(this.rotation, this.target, dt, 18);
+      islandSpring(this.rotation, this.target, dt, rotCfg.stiffness, rotCfg.damping);
     }
 
     const current = Math.max(0, this.visible.findIndex(v => v.id === this.selected));
+    const hoverIdx = this.hoverId ? this.slices.findIndex(s => s.id === this.hoverId) : -1;
     this.slices.forEach((s, i) => {
       const d = Math.abs(mod(i - current + count / 2, count) - count / 2);
       const to = i === current
         ? 1
-        : !this.disabled && i === this.hover
-          ? 0.55
-          : Math.max(0, 0.25 * Math.cos(Math.min(d / 1.6, 1) * Math.PI / 2));
+        : !this.disabled && i === hoverIdx
+          ? 0.58
+          : count <= 2
+            ? 0
+            : Math.max(0, 0.22 * Math.cos(Math.min(d / 1.6, 1) * Math.PI / 2));
       if (this.reduce.matches) {
         s.hi.x = to;
         s.hi.v = 0;
+        s.presence.x = 1;
+        s.presence.v = 0;
       } else {
-        spring(s.hi, to, dt, 18);
+        islandSpring(s.hi, to, dt, rotCfg.stiffness, rotCfg.damping);
+        islandSpring(s.presence, 1, dt, rotCfg.stiffness, rotCfg.damping);
       }
     });
 
-    const weights = this.slices.map(s => 1 + 0.65 * Math.max(0, s.hi.x));
+    // Full 360° ring: slices always complete the full circle; fisheye scales gently for 2–3 slices
+    const fisheyeGain = count <= 1 ? 0 : count === 2 ? 0.28 : count === 3 ? 0.42 : 0.65;
+    const weights = this.slices.map(s => Math.max(0.0001, s.presence.x) * (1 + fisheyeGain * Math.max(0, s.hi.x)));
     const sum = weights.reduce((a, b) => a + b, 0);
     const spans = weights.map(w => (w / sum) * TAU);
     let a = -Math.PI * 0.75 + (this.target - this.rotation.x) * (TAU / count) - spans[current] / 2;
@@ -565,19 +641,29 @@ export class VersionRing {
       const i = (current + j) % count;
       const s = this.slices[i];
       const h = Math.max(0, s.hi.x);
-      const mid = a + spans[i] / 2;
-      const rc = 52 + h * 5.5;
-      const hw = 15.5 * (1 + 0.16 * h);
-      const gap = 1.4 / rc;
-      const pop = !this.disabled && i === this.hover ? 3.5 * h : 0;
+      const p = Math.max(0, s.presence.x);
+      const mid = count === 1 ? -Math.PI * 0.75 : a + spans[i] / 2;
+      const rc = 52 + h * 5.2 - Math.max(0, 1 - p) * 5;
+      const hw = 15.5 * (1 + 0.14 * h) * Math.min(1.04, 0.72 + 0.28 * p);
+      const pop = !this.disabled && i === hoverIdx ? 3.5 * h : 0;
       const cx = 80 + Math.cos(mid) * pop;
       const cy = 80 + Math.sin(mid) * pop;
-      s.path.setAttribute('d', sectorPath(cx, cy, rc - hw, rc + hw, a + gap, a + spans[i] - gap, 4.5));
-      s.group.classList.toggle('hovered', i === this.hover);
+      const isFullRing = count === 1 && spans[i] >= TAU - 0.04;
+      if (isFullRing) {
+        s.path.setAttribute('d', annulusPath(cx, cy, rc - hw, rc + hw));
+        s.path.setAttribute('fill-rule', 'evenodd');
+      } else {
+        const gap = (1.5 / rc) * Math.min(1, p);
+        s.path.setAttribute('d', sectorPath(cx, cy, rc - hw, rc + hw, a + gap, a + spans[i] - gap, 4.5));
+        s.path.removeAttribute('fill-rule');
+      }
+      s.group.style.opacity = p >= 0.995 ? '' : Math.min(1, p * 1.35).toFixed(3);
+      s.group.classList.toggle('hovered', i === hoverIdx);
       const x = cx + Math.cos(mid) * rc;
       const y = cy + Math.sin(mid) * rc;
       s.label.setAttribute('x', x.toFixed(2));
       s.label.setAttribute('y', (y + 0.5).toFixed(2));
+      s.label.style.opacity = spans[i] < 0.24 ? '0' : '';
       s.live.setAttribute('cx', x.toFixed(2));
       s.live.setAttribute('cy', (y + 9).toFixed(2));
       a += spans[i];
@@ -589,7 +675,8 @@ export class VersionRing {
       this.root.dataset.settled = 'true';
       this.onSelect(this.selected);
     }
-    if (!this.raf && (turning || loading || holdMoving || this.slices.some(s => s.hi.v !== 0))) {
+    const slicesMoving = this.slices.some(s => s.hi.v !== 0 || s.presence.v !== 0);
+    if (!this.raf && (turning || loading || holdMoving || slicesMoving)) {
       this.raf = requestAnimationFrame(t => this.tick(t));
     }
   }

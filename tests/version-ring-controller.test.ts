@@ -175,4 +175,30 @@ describe('version ring input and animation lifecycle', () => {
     f.ring.update(f.versions, 'v7', true, false); f.advance(120);
     expect(f.select).not.toHaveBeenCalled(); expect(f.root.dataset.settled).toBe('true');
   });
+  it('completes the full ring with no empty slices and springs newly added versions in between', () => {
+    const f = fixture(3, false);
+    f.advance(80);
+    // 3 versions -> exactly 3 slices completing the full ring, zero empty placeholder slices
+    expect(f.dial.children).toHaveLength(3);
+    expect(f.dial.children.every(g => !g.classes.has('empty'))).toBe(true);
+    const v3NodeBefore = f.dial.children[2];
+
+    // Adding v4 reuses existing slice nodes and springs v4 smoothly in between
+    const nextVersions: RingVersion[] = [
+      ...f.versions.map(v => ({ ...v, tags: [] })),
+      { id: 'v4', n: 4, tags: ['Draft'], health: 'ok' },
+    ];
+    f.ring.update(nextVersions, 'v4', false, false);
+    expect(f.dial.children).toHaveLength(4);
+    expect(f.dial.children[2]).toBe(v3NodeBefore);
+    f.advance(2); // early birth frame: v4 is emerging (partial opacity, narrow arc)
+    const earlyOpacity = Number(f.dial.children[3].style.opacity || '1');
+    expect(earlyOpacity).toBeLessThan(0.9);
+    const earlyPath = f.dial.children[3].children[0].attrs.get('d');
+    f.advance(10); // mid-spring
+    expect(f.dial.children[3].children[0].attrs.get('d')).not.toBe(earlyPath);
+    f.advance(100); // settled
+    expect(f.dial.children[3].style.opacity).toBe('');
+    expect(f.frames.size).toBe(0);
+  });
 });

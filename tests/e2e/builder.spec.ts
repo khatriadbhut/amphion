@@ -63,7 +63,9 @@ test('change creates v2; restore moves only Draft; the next edit records based o
   await expect(page.locator('#changedNote')).toContainText('v2');
   await holdToPublish(page);
   await expect(page.locator('#appState')).toContainText('Live v2');
-  await page.locator('#ringSvg [data-version="1"]').click();
+  // On a 2-slice full ring, click v1's slice band (at its label position) rather than the C-arc bounding-box centre over the hub
+  const v1Label = (await page.locator('#ringSvg [data-version="1"] .slice-number').boundingBox())!;
+  await page.mouse.click(v1Label.x + v1Label.width / 2, v1Label.y + v1Label.height / 2);
   await expect(page.locator('#appState')).toContainText('read only');
   expect(await page.locator('iframe').count()).toBe(1);
   await page.getByRole('button', { name: 'Restore', exact: true }).click();

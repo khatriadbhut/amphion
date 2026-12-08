@@ -764,32 +764,48 @@ function setSplitMeta(text: string, hot = false) {
   el.classList.toggle('hot', hot);
 }
 let codeScrollRaf = 0;
+let codeScrollPos = 0;
+let codeScrollVel = 0;
+let codeScrollTarget = 0;
+let codeScrollLast = 0;
 let codeScrollTimer: ReturnType<typeof setTimeout> | undefined;
 let codeClearTimer: ReturnType<typeof setTimeout> | undefined;
 function stopCodeScroll() {
   if (codeScrollRaf) { cancelAnimationFrame(codeScrollRaf); codeScrollRaf = 0; }
+  codeScrollVel = 0;
 }
-/** Critically-smooth interruptible scroll glide for #splitBody (replaces jerky native scrollIntoView). */
+/** Velocity-preserving critically-damped spring scroller for #splitBody: re-targeting mid-glide keeps momentum smooth. */
 function smoothScrollCodeTo(body: HTMLElement, target: number) {
   const maxTop = Math.max(0, body.scrollHeight - body.clientHeight);
-  const to = Math.max(0, Math.min(maxTop, Math.round(target)));
-  stopCodeScroll();
-  const from = body.scrollTop;
-  const dist = to - from;
-  if (Math.abs(dist) < 2) return;
-  if (isReducedMotion()) { body.scrollTop = to; return; }
-  // Scale duration gently with distance (340ms–540ms) so short hops feel crisp and long jumps feel unhurried.
-  const duration = Math.min(540, Math.max(340, 260 + Math.abs(dist) * 0.22));
-  const start = performance.now();
-  const step = (now: number) => {
-    const t = Math.min(1, (now - start) / duration);
-    // Smooth exponential ease-out (zero bounce, matches Liquid Folio)
-    const e = 1 - Math.pow(1 - t, 3.6);
-    body.scrollTop = from + dist * e;
-    if (t < 1) codeScrollRaf = requestAnimationFrame(step);
-    else codeScrollRaf = 0;
-  };
-  codeScrollRaf = requestAnimationFrame(step);
+  const to = Math.max(0, Math.min(maxTop, target));
+  if (isReducedMotion()) { stopCodeScroll(); body.scrollTop = Math.round(to); return; }
+  codeScrollTarget = to;
+  if (!codeScrollRaf) {
+    codeScrollPos = body.scrollTop;
+    codeScrollVel = 0;
+    if (Math.abs(codeScrollTarget - codeScrollPos) < 1.5) return;
+    codeScrollLast = performance.now();
+    const stiffness = 115;
+    const damping = 21.5; // critically damped (~1.00) — silky glide, zero overshoot
+    const step = (now: number) => {
+      const dt = Math.min(0.032, Math.max(0.001, (now - codeScrollLast) / 1000));
+      codeScrollLast = now;
+      const h = dt * 0.5;
+      for (let k = 0; k < 2; k++) {
+        codeScrollVel += (stiffness * (codeScrollTarget - codeScrollPos) - damping * codeScrollVel) * h;
+        codeScrollPos += codeScrollVel * h;
+      }
+      body.scrollTop = codeScrollPos;
+      if (Math.abs(codeScrollTarget - codeScrollPos) < 0.6 && Math.abs(codeScrollVel) < 4) {
+        body.scrollTop = Math.round(codeScrollTarget);
+        codeScrollRaf = 0;
+        codeScrollVel = 0;
+      } else {
+        codeScrollRaf = requestAnimationFrame(step);
+      }
+    };
+    codeScrollRaf = requestAnimationFrame(step);
+  }
 }
 function scrollCodePieceIntoView(body: HTMLElement, first: HTMLElement, immediate = false) {
   clearTimeout(codeScrollTimer);
