@@ -1,9 +1,11 @@
-// Fluid rotary version ring: true-filleted annular sectors from the owner's ring.html,
-// rebuilt on island.ts's Final spring motion language.
-//   - Rest: compact bottom-right wheel (~91 px). Hover/focus peeks out gently (~120 px), never maximises.
+// Fluid Direction A rotary version ring (closest to the owner's ring.html):
+//   - Fixed, restrained size (~144 px); NEVER scales up or maximises on hover.
+//   - Quiet neutral smoked glass at rest; hover brightens, pops active/hovered slice,
+//     and glides out the compact inline pill beside the ring.
 //   - Scroll (40 px / 150 ms), arrow keys, or slice click turn smoothly; app mounts once settled.
-//   - Press and hold the center hub (~720 ms) fills a circular arc and publishes the selected version;
-//     early release smoothly rewinds the arc; publishing runs a circular loader until complete.
+//   - Press and hold the middle hub (~720 ms): pure white rises smoothly bottom-to-top inside
+//     ONLY the middle circle (outer slices stay calm), inverting the text cleanly; early release
+//     rewinds smoothly; publishing orbits a crisp white arc around the hub until complete.
 
 import { FINAL_FLOW, isReducedMotion, spring as makeSpring } from './island.js';
 
@@ -11,16 +13,13 @@ export const TAU = Math.PI * 2;
 const mod = (a: number, b: number) => ((a % b) + b) % b;
 
 export const HOLD_PUBLISH_MS = 720;
-const REST_SCALE = 0.38;
-const PEEK_SCALE = 0.50;
-const PEEK_NUDGE = -3;
 
 export interface Spring { x: number; v: number }
 export function spring(s: Spring, to: number, dt: number, w = 18) {
   const step = Math.min(0.032, dt);
   s.v += (w * w * (to - s.x) - 2 * w * s.v) * step;
   s.x += s.v * step;
-  if (Math.abs(to - s.x) < 0.001 && Math.abs(s.v) < 0.002) {
+  if (Math.abs(to - s.x) < 0.0008 && Math.abs(s.v) < 0.002) {
     s.x = to;
     s.v = 0;
   }
@@ -28,7 +27,7 @@ export function spring(s: Spring, to: number, dt: number, w = 18) {
 
 export function sectorPath(cx: number, cy: number, r0: number, r1: number, a0: number, a1: number, k: number) {
   const span = a1 - a0;
-  if (span <= 0.04 || r1 - r0 <= 2) return '';
+  if (span <= 0.04 || r1 - r0 <= 1.5) return '';
   const at = (r: number, a: number) => [cx + Math.cos(a) * r, cy + Math.sin(a) * r];
   k = Math.max(0.5, Math.min(k, (r1 - r0) / 2 - 0.5, (span * r0) / 2 - 0.5));
   const to = Math.asin(Math.min(0.99, k / (r1 - k)));
@@ -64,7 +63,6 @@ interface Slice {
   path: SVGPathElement;
   label: SVGTextElement;
   live: SVGCircleElement;
-  draft: SVGCircleElement;
   hi: Spring;
 }
 
@@ -88,7 +86,8 @@ export class VersionRing {
   private readonly wheel: HTMLElement;
   private readonly hub: HTMLButtonElement;
   private readonly pill: HTMLElement;
-  private readonly holdArc: SVGCircleElement | null;
+  private readonly holdFill: HTMLElement | null;
+  private readonly spinArc: SVGCircleElement | null;
   private readonly onSelect: (id: string) => void;
   private readonly onTarget: (id: string) => void;
   private readonly onPublish: (id: string) => void;
@@ -110,10 +109,9 @@ export class VersionRing {
   private publishing = false;
   private isOpen = false;
   private pinnedOpen = false;
-  private loader = 0;
   private spinDeg = 0;
 
-  // Press-and-hold state
+  // Middle-only press-and-hold liquid rise state
   private holding = false;
   private holdPointerId: number | null = null;
   private holdKey: string | null = null;
@@ -121,13 +119,8 @@ export class VersionRing {
   private holdProgress = 0;
   private holdFired = false;
 
-  // WAAPI animations for smooth interruptible peek & pill reveal
-  private wheelAnim: Animation | null = null;
   private pillAnim: Animation | null = null;
   private hubAnim: Animation | null = null;
-  private wheelScale = REST_SCALE;
-  private wheelNudge = 0;
-
   private reduce = matchMedia('(prefers-reduced-motion: reduce)');
 
   constructor(opts: VersionRingOptions) {
@@ -136,13 +129,12 @@ export class VersionRing {
     this.wheel = this.root.querySelector<HTMLElement>('.ring-wheel')!;
     this.hub = this.root.querySelector<HTMLButtonElement>('#knob')!;
     this.pill = this.root.querySelector<HTMLElement>('#dial')!;
-    this.holdArc = this.root.querySelector<SVGCircleElement>('#ringHoldArc');
+    this.holdFill = this.root.querySelector<HTMLElement>('#ringHoldFill');
+    this.spinArc = this.root.querySelector<SVGCircleElement>('#ringSpinArc');
     this.onSelect = opts.onSelect;
     this.onTarget = opts.onTarget;
     this.onPublish = opts.onPublish;
     this.onHoldState = opts.onHoldState;
-
-    this.wheel.style.transform = `translate3d(0px, 0px, 0) scale(${REST_SCALE})`;
 
     this.root.addEventListener('mouseenter', () => this.open());
     this.root.addEventListener('mouseleave', () => {
@@ -192,13 +184,13 @@ export class VersionRing {
       this.kick();
     });
 
-    // Press-and-hold on the hub to publish the selected version.
+    // Press-and-hold on the center hub fills ONLY the middle circle white and publishes.
     this.hub.addEventListener('pointerdown', e => {
       if (e.button !== 0 || !this.canPublishSelected()) return;
       e.preventDefault();
       this.open();
       this.holdPointerId = e.pointerId;
-      try { this.hub.setPointerCapture(e.pointerId); } catch { /* synthetic events may not capture */ }
+      try { this.hub.setPointerCapture(e.pointerId); } catch { /* synthetic events */ }
       this.beginHold();
     });
     const endPointerHold = (e: PointerEvent) => {
@@ -212,7 +204,6 @@ export class VersionRing {
     this.hub.addEventListener('pointerup', endPointerHold);
     this.hub.addEventListener('pointercancel', endPointerHold);
 
-    // Keyboard press-and-hold (Enter or Space held on focused hub).
     this.hub.addEventListener('keydown', e => {
       if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) {
         if (!this.canPublishSelected()) return;
@@ -276,27 +267,11 @@ export class VersionRing {
     this.kick();
   }
 
-  private liveWheelTransform(): { scale: number; nudge: number } {
-    const cs = getComputedStyle(this.wheel);
-    if (cs.transform === 'none') return { scale: this.wheelScale, nudge: this.wheelNudge };
-    const m = new DOMMatrix(cs.transform);
-    return { scale: m.a || this.wheelScale, nudge: m.e || this.wheelNudge };
-  }
-
-  private animateOpenState(open: boolean): void {
-    const toScale = open ? PEEK_SCALE : REST_SCALE;
-    const toNudge = open ? PEEK_NUDGE : 0;
-    const from = this.liveWheelTransform();
-    this.wheelAnim?.cancel();
-    this.wheelAnim = null;
-    this.wheelScale = toScale;
-    this.wheelNudge = toNudge;
-
+  private animatePill(open: boolean): void {
     this.pillAnim?.cancel();
     this.pillAnim = null;
 
     if (isReducedMotion()) {
-      this.wheel.style.transform = `translate3d(${toNudge}px, ${toNudge}px, 0) scale(${toScale})`;
       this.pill.style.transform = 'none';
       const fromO = +getComputedStyle(this.pill).opacity;
       this.pill.style.visibility = 'visible';
@@ -320,23 +295,15 @@ export class VersionRing {
     }
 
     const sp = makeSpring(open ? FINAL_FLOW.open.w : FINAL_FLOW.close.w);
-    this.wheelAnim = this.wheel.animate(
-      [
-        { transform: `translate3d(${from.nudge}px, ${from.nudge}px, 0) scale(${from.scale})` },
-        { transform: `translate3d(${toNudge}px, ${toNudge}px, 0) scale(${toScale})` },
-      ],
-      { duration: sp.duration, easing: sp.easing, fill: 'forwards' },
-    );
-
     const pillCs = getComputedStyle(this.pill);
     const pillFromO = Number.isFinite(+pillCs.opacity) ? +pillCs.opacity : (open ? 0 : 1);
-    const pillFromTx = pillCs.transform === 'none' ? (open ? 12 : 0) : new DOMMatrix(pillCs.transform).e;
+    const pillFromTx = pillCs.transform === 'none' ? (open ? 10 : 0) : new DOMMatrix(pillCs.transform).e;
     this.pill.style.visibility = 'visible';
 
     if (open) {
       this.pillAnim = this.pill.animate(
         [
-          { opacity: pillFromO, transform: `translate3d(${pillFromTx}px, 0, 0) scale(.96)` },
+          { opacity: pillFromO, transform: `translate3d(${pillFromTx}px, 0, 0) scale(.97)` },
           { opacity: 1, transform: 'translate3d(0px, 0, 0) scale(1)' },
         ],
         { duration: sp.duration, easing: sp.easing, fill: 'forwards' },
@@ -347,7 +314,7 @@ export class VersionRing {
           { opacity: pillFromO, transform: `translate3d(${pillFromTx}px, 0, 0) scale(1)` },
           { opacity: 0, transform: 'translate3d(10px, 0, 0) scale(.97)' },
         ],
-        { duration: Math.min(220, sp.duration), easing: 'cubic-bezier(.4,0,.2,1)', fill: 'forwards' },
+        { duration: Math.min(200, sp.duration), easing: 'cubic-bezier(.4,0,.2,1)', fill: 'forwards' },
       );
       this.pillAnim = anim;
       anim.finished.then(() => {
@@ -368,7 +335,7 @@ export class VersionRing {
     this.root.classList.add('open');
     this.hub.setAttribute('aria-expanded', 'true');
     this.pill.inert = false;
-    this.animateOpenState(true);
+    this.animatePill(true);
     this.kick();
   }
 
@@ -382,7 +349,7 @@ export class VersionRing {
     this.pill.inert = true;
     this.acc = 0;
     this.hover = -1;
-    this.animateOpenState(false);
+    this.animatePill(false);
     this.kick();
   }
 
@@ -400,16 +367,15 @@ export class VersionRing {
       this.cancelHold();
     }
     if (publishing !== this.publishing) {
-      this.loader = 0;
       this.spinDeg = 0;
       if (!publishing) {
         this.holdProgress = 0;
         this.holdFired = false;
-        this.updateHoldVisuals();
       }
     }
     this.publishing = publishing;
     this.buildSlices();
+    this.updateMiddleVisuals();
     this.kick();
   }
 
@@ -444,14 +410,11 @@ export class VersionRing {
       const path = svg('path');
       const label = svg('text');
       const live = svg('circle');
-      const draft = svg('circle');
       path.classList.add('petal');
       label.classList.add('slice-number');
       live.classList.add('slice-live');
-      draft.classList.add('slice-draft');
-      live.setAttribute('r', '2.7');
-      draft.setAttribute('r', '2.7');
-      group.append(path, label, live, draft);
+      live.setAttribute('r', '2');
+      group.append(path, label, live);
       this.dial.append(group);
       const index = this.slices.length;
       group.addEventListener('pointerenter', () => { this.hover = index; this.kick(); });
@@ -462,14 +425,13 @@ export class VersionRing {
           this.turn(this.visible[index]?.id);
         }
       });
-      this.slices.push({ group, path, label, live, draft, hi: { x: 0, v: 0 } });
+      this.slices.push({ group, path, label, live, hi: { x: 0, v: 0 } });
     }
     while (this.slices.length > count) this.slices.pop()!.group.remove();
     this.slices.forEach((s, i) => {
       const v = this.visible[i];
       s.group.classList.toggle('empty', !v);
       s.group.classList.toggle('selected', v?.id === this.selected);
-      s.group.classList.toggle('crashed', v?.health === 'crashed');
       s.group.setAttribute('role', v ? 'button' : 'presentation');
       s.group.setAttribute('tabindex', v && !this.disabled ? '0' : '-1');
       s.group.setAttribute('aria-disabled', String(this.disabled));
@@ -486,41 +448,31 @@ export class VersionRing {
       }
       s.label.textContent = v ? String(v.n).padStart(2, '0') : '';
       liveHidden(s.live, !v?.tags.includes('Live'));
-      liveHidden(s.draft, !v?.tags.includes('Draft'));
     });
   }
 
-  private updateHoldVisuals(): void {
-    const arc = this.holdArc;
-    const p = this.holdProgress;
+  private updateMiddleVisuals(): void {
+    const p = this.publishing ? 1 : this.holdProgress;
     this.root.style.setProperty('--hold', p.toFixed(3));
-    if (this.publishing) {
-      if (arc) {
-        arc.style.opacity = '1';
-        if (this.reduce.matches) {
-          arc.style.strokeDasharray = '100';
-          arc.style.strokeDashoffset = '0';
-          arc.style.transform = '';
-        } else {
-          arc.style.strokeDasharray = '34 66';
-          arc.style.strokeDashoffset = '0';
-          arc.style.transform = `rotate(${this.spinDeg.toFixed(1)}deg)`;
-        }
+    if (this.holdFill) {
+      const topPct = p <= 0.002 ? 100 : Math.max(0, (1 - p) * 100);
+      this.holdFill.style.clipPath = `inset(${topPct.toFixed(2)}% 0 0 0)`;
+    }
+    if (this.spinArc) {
+      if (this.publishing) {
+        this.spinArc.style.opacity = '1';
+        this.spinArc.style.strokeDasharray = this.reduce.matches ? '100' : '32 68';
+        this.spinArc.style.transform = this.reduce.matches ? '' : `rotate(${this.spinDeg.toFixed(1)}deg)`;
+      } else {
+        this.spinArc.style.opacity = '0';
+        this.spinArc.style.transform = '';
       }
-      this.hub.style.transform = 'translate(-50%, -50%)';
-      return;
     }
-    if (arc) {
-      arc.style.transform = '';
-      arc.style.strokeDasharray = '100';
-      arc.style.strokeDashoffset = (100 * (1 - p)).toFixed(2);
-      arc.style.opacity = p > 0.005 ? '1' : '0';
-    }
-    if (!this.reduce.matches) {
-      const s = 1 - 0.055 * p;
-      this.hub.style.transform = `translate(-50%, -50%) scale(${s.toFixed(4)})`;
+    if (!this.reduce.matches && !this.publishing && this.holdProgress > 0.005) {
+      const s = 1 - 0.055 * this.holdProgress;
+      this.hub.style.transform = `scale(${s.toFixed(4)})`;
     } else {
-      this.hub.style.transform = 'translate(-50%, -50%)';
+      this.hub.style.transform = '';
     }
   }
 
@@ -530,9 +482,9 @@ export class VersionRing {
     const sp = makeSpring(FINAL_FLOW.popSpring);
     this.hubAnim = this.hub.animate(
       [
-        { transform: 'translate(-50%, -50%) scale(.93)' },
-        { transform: 'translate(-50%, -50%) scale(1.04)' },
-        { transform: 'translate(-50%, -50%) scale(1)' },
+        { transform: 'scale(.93)' },
+        { transform: 'scale(1.06)' },
+        { transform: 'scale(1)' },
       ],
       { duration: sp.duration, easing: sp.easing },
     );
@@ -552,12 +504,11 @@ export class VersionRing {
     const count = this.slices.length;
     if (!count) return;
 
-    // 1. Update press-and-hold progress smoothly
+    // 1. Middle-only liquid rise progress
     let holdMoving = false;
     if (this.holding && !this.holdFired) {
       const raw = Math.min(1, (now - this.holdStart) / HOLD_PUBLISH_MS);
-      // Slight gentle curve so it feels responsive from frame 1 and builds tension cleanly
-      this.holdProgress = this.reduce.matches ? raw : raw < 1 ? 1 - Math.pow(1 - raw, 1.35) : 1;
+      this.holdProgress = this.reduce.matches ? raw : raw < 1 ? 1 - Math.pow(1 - raw, 1.25) : 1;
       holdMoving = true;
       if (raw >= 1) {
         this.holdProgress = 1;
@@ -571,12 +522,17 @@ export class VersionRing {
         this.onPublish(this.selected);
       }
     } else if (!this.publishing && this.holdProgress > 0) {
-      // Smooth rewind on early release
-      this.holdProgress = this.reduce.matches ? 0 : Math.max(0, this.holdProgress - dt * 3.8);
+      this.holdProgress = this.reduce.matches ? 0 : Math.max(0, this.holdProgress - dt * 4.2);
       if (this.holdProgress > 0) holdMoving = true;
     }
 
-    // 2. Slice rotation & fisheye highlight springs
+    // 2. Orbiting white hub rim while publishing (outer slices stay calm)
+    const loading = this.publishing && !this.reduce.matches;
+    if (loading) this.spinDeg = (this.spinDeg + dt * 300) % 360;
+    this.root.dataset.loading = this.publishing ? (loading ? 'travelling' : 'static') : 'idle';
+    this.updateMiddleVisuals();
+
+    // 3. Smooth rotary spring + fisheye swell on slices
     if (this.reduce.matches) {
       this.rotation.x = this.target;
       this.rotation.v = 0;
@@ -585,22 +541,13 @@ export class VersionRing {
     }
 
     const current = Math.max(0, this.visible.findIndex(v => v.id === this.selected));
-    const loading = this.publishing && !this.reduce.matches;
-    if (loading) {
-      this.loader += dt * 4.2;
-      this.spinDeg = (this.spinDeg + dt * 260) % 360;
-    }
-    this.root.dataset.loading = this.publishing ? (loading ? 'travelling' : 'static') : 'idle';
-    this.updateHoldVisuals();
-
-    const active = loading ? Math.floor(this.loader) % count : current;
     this.slices.forEach((s, i) => {
-      const d = Math.abs(mod(i - active + count / 2, count) - count / 2);
-      const to = i === active
+      const d = Math.abs(mod(i - current + count / 2, count) - count / 2);
+      const to = i === current
         ? 1
         : !this.disabled && i === this.hover
           ? 0.55
-          : Math.max(0, 0.28 * Math.cos(Math.min(d / 1.6, 1) * Math.PI / 2));
+          : Math.max(0, 0.25 * Math.cos(Math.min(d / 1.6, 1) * Math.PI / 2));
       if (this.reduce.matches) {
         s.hi.x = to;
         s.hi.v = 0;
@@ -612,32 +559,27 @@ export class VersionRing {
     const weights = this.slices.map(s => 1 + 0.65 * Math.max(0, s.hi.x));
     const sum = weights.reduce((a, b) => a + b, 0);
     const spans = weights.map(w => (w / sum) * TAU);
-    // Selected slice faces top-left toward the canvas & inline pill
     let a = -Math.PI * 0.75 + (this.target - this.rotation.x) * (TAU / count) - spans[current] / 2;
-    const holdPull = this.reduce.matches ? 0 : this.holdProgress * 3.5;
 
     for (let j = 0; j < count; j++) {
       const i = (current + j) % count;
       const s = this.slices[i];
       const h = Math.max(0, s.hi.x);
       const mid = a + spans[i] / 2;
-      const rc = 81 + h * 7 - holdPull;
-      const hw = 23 * (1 + 0.18 * h);
-      const gap = 1.6 / rc;
-      const pop = !this.disabled && i === this.hover ? 4 * h : 0;
-      const cx = 120 + Math.cos(mid) * pop;
-      const cy = 120 + Math.sin(mid) * pop;
-      s.path.setAttribute('d', sectorPath(cx, cy, rc - hw, rc + hw, a + gap, a + spans[i] - gap, 6));
-      s.group.style.setProperty('--heat', String(loading ? h : this.holdProgress * (i === current ? 1 : 0.45)));
+      const rc = 52 + h * 5.5;
+      const hw = 15.5 * (1 + 0.16 * h);
+      const gap = 1.4 / rc;
+      const pop = !this.disabled && i === this.hover ? 3.5 * h : 0;
+      const cx = 80 + Math.cos(mid) * pop;
+      const cy = 80 + Math.sin(mid) * pop;
+      s.path.setAttribute('d', sectorPath(cx, cy, rc - hw, rc + hw, a + gap, a + spans[i] - gap, 4.5));
       s.group.classList.toggle('hovered', i === this.hover);
       const x = cx + Math.cos(mid) * rc;
       const y = cy + Math.sin(mid) * rc;
       s.label.setAttribute('x', x.toFixed(2));
-      s.label.setAttribute('y', (y + 1).toFixed(2));
-      for (const [mark, offset] of [[s.live, -4], [s.draft, 4]] as const) {
-        mark.setAttribute('cx', (x + offset).toFixed(2));
-        mark.setAttribute('cy', (y + 13).toFixed(2));
-      }
+      s.label.setAttribute('y', (y + 0.5).toFixed(2));
+      s.live.setAttribute('cx', x.toFixed(2));
+      s.live.setAttribute('cy', (y + 9).toFixed(2));
       a += spans[i];
     }
 

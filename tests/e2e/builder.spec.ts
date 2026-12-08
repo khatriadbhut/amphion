@@ -454,10 +454,10 @@ test('two UI modes: defaults to Dark (Smoked glass) and toggles to Light (Schema
   await expect(page.locator('#preview iframe')).toHaveAttribute('src', /theme=dark/);
   expect(await page.locator('#wires path').count()).toBe(0);
 
-  // Switch to Light · Schematic via top-bar toggle
+  // Switch to Light · Schematic via top-bar toggle (updates sealed iframe live without reload flash)
   await page.locator('#themeBtn').click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
-  await expect(page.locator('#preview iframe')).not.toHaveAttribute('src', /theme=dark/);
+  await expect(page.frameLocator('#preview iframe').locator('html')).toHaveAttribute('data-theme', 'light');
   await expect(page.locator('#wires path').first()).toBeAttached();
 
   // Persists across reload
@@ -469,7 +469,7 @@ test('two UI modes: defaults to Dark (Smoked glass) and toggles to Light (Schema
   await page.locator('#dock button[data-panel="settings"]').click();
   await page.locator('[data-set-theme="dark"]').click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-  await expect(page.locator('#preview iframe')).toHaveAttribute('src', /theme=dark/);
+  await expect(page.frameLocator('#preview iframe').locator('html')).toHaveAttribute('data-theme', 'dark');
   expect(await page.locator('#wires path').count()).toBe(0);
 });
 
@@ -487,18 +487,17 @@ async function seedVersions(page: Page, id: string, count: number) {
   await expect(page.locator('#preview iframe')).toHaveAttribute('title', `App preview v${count}`);
 }
 
-test('ring peeks gently on hover without covering the app, closes on exit, and supports keyboard focus', async ({ page }) => {
+test('ring stays fixed size on hover without maximising, closes on exit, and supports keyboard focus', async ({ page }) => {
   await signIn(page); await build(page);
   await expect(page.locator('#ring')).not.toHaveClass(/open/);
   const restW = (await page.locator('.ring-wheel').boundingBox())!.width;
   await page.locator('#knob').hover();
   await expect(page.locator('#ring')).toHaveClass(/open/);
   await expect(page.locator('#dial')).toBeVisible();
-  await page.waitForTimeout(450);
-  const peekW = (await page.locator('.ring-wheel').boundingBox())!.width;
-  // Gentle hover peek (~120 px), never maximises to the old 176 px wheel
-  expect(peekW).toBeGreaterThan(restW + 10);
-  expect(peekW).toBeLessThan(135);
+  await page.waitForTimeout(300);
+  const hoverW = (await page.locator('.ring-wheel').boundingBox())!.width;
+  // Direction A: ring never maximises or zooms on hover
+  expect(Math.abs(hoverW - restW)).toBeLessThan(2);
   await page.locator('#disc').hover();
   await expect(page.locator('#ring')).toHaveClass(/open/);
   await page.locator('#appTitle').hover();
@@ -573,11 +572,11 @@ for (const reducedMotion of ['reduce', 'no-preference'] as const) {
     await expect(page.locator('#ring')).toHaveAttribute('aria-busy', 'true');
     await expect(page.locator('#ring')).toHaveAttribute('data-loading', reducedMotion === 'reduce' ? 'static' : 'travelling');
     await expect(page.locator('.publish-state')).toHaveText('Publishing…');
-    const paths = () => page.locator('#ringSvg .petal').evaluateAll(nodes => nodes.map(node => node.getAttribute('d')));
-    const before = await paths();
+    const spinTransform = () => page.locator('#ringSpinArc').evaluate(el => (el as HTMLElement).style.transform);
+    const before = await spinTransform();
     await page.waitForTimeout(350);
-    if (reducedMotion === 'reduce') expect(await paths()).toEqual(before);
-    else expect(await paths()).not.toEqual(before);
+    if (reducedMotion === 'reduce') expect(await spinTransform()).toEqual(before);
+    else expect(await spinTransform()).not.toEqual(before);
     expect((await app(page, id)).publishedVersionId).toBeNull();
     await page.screenshot({ path: `test-results/builder-ring-publishing-${reducedMotion}.png` });
     release();

@@ -1353,6 +1353,9 @@ export function builderControls(send: (message: unknown) => void) {
   }
 
   return (msg: any) => {
+    if (msg.action === 'theme' && (msg.theme === 'dark' || msg.theme === 'light')) {
+      document.documentElement.dataset.theme = msg.theme;
+    }
     if (msg.action === 'highlight' && typeof msg.id === 'string' && ID.test(msg.id)) {
       const el = area(msg.id); if (!el) return;
       el.scrollIntoView({ block: 'center', behavior: reducedMotion() ? 'instant' : 'smooth' });

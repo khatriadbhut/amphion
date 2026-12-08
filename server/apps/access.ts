@@ -34,3 +34,9 @@ export function canUse(person: Person, app: AppRow): boolean {
   if (app.archived) return false;
   return canEdit(person, app) || matches(person, accessOf(app).use);
 }
+
+/** My apps and Connections list people's apps only: lab fixtures and prompt-tuning tries are developer tools. */
+const LAB_APP = /^(Example · |Try · )|^(Kit specimen|Sealed frame demo|Attack lab|Navigator)( \(old\))?$/;
+export function isUserApp(title: string): boolean {
+  return !LAB_APP.test(title);
+}

@@ -61,10 +61,11 @@ function fixture(count = 7, reducedMotion = false) {
   const wheel = new Element('div'); wheel.classList.add('ring-wheel');
   const dial = new Element('svg'); dial.setAttribute('id', 'ringSvg');
   const hub = new Element('button'); hub.setAttribute('id', 'knob');
-  const holdArc = new Element('circle'); holdArc.setAttribute('id', 'ringHoldArc');
+  const holdFill = new Element('span'); holdFill.setAttribute('id', 'ringHoldFill');
+  const spinArc = new Element('circle'); spinArc.setAttribute('id', 'ringSpinArc');
   const card = new Element('div'); card.setAttribute('id', 'dial');
-  hub.append(holdArc);
-  wheel.append(dial, hub);
+  hub.append(holdFill);
+  wheel.append(dial, spinArc, hub);
   root.append(card, wheel);
   const versions: RingVersion[] = Array.from({ length: count }, (_, i) => ({ id: `v${i + 1}`, n: i + 1, tags: i === count - 1 ? ['Draft'] : [], health: 'ok' }));
   const select = vi.fn(), target = vi.fn(), publish = vi.fn();
@@ -84,7 +85,7 @@ function fixture(count = 7, reducedMotion = false) {
     }
   };
   const paths = () => dial.children.map(group => group.children[0].attrs.get('d'));
-  return { root, wheel, dial, card, hub, holdArc, versions, ring, select, target, publish, advance, frames, paths, media };
+  return { root, wheel, dial, card, hub, holdFill, spinArc, versions, ring, select, target, publish, advance, frames, paths, media };
 }
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
@@ -152,12 +153,17 @@ describe('version ring input and animation lifecycle', () => {
     expect(f.publish).not.toHaveBeenCalled();
     expect(f.ring.isHolding).toBe(false);
   });
-  it.each([false, true])('publishes with reduced motion = %s, blocks turning, then stops and moves Live', reduced => {
+  it.each([false, true])('publishes with reduced motion = %s, blocks turning, orbits only the middle hub rim, then stops and moves Live', reduced => {
     const f = fixture(7, reduced); f.advance(100);
     f.ring.update(f.versions, 'v7', true, true); f.advance(2);
-    const initial = f.paths(); f.advance(30);
+    const initialSpin = f.spinArc.style.transform;
+    const initialPaths = f.paths();
+    f.advance(30);
     expect(f.root.dataset.loading).toBe(reduced ? 'static' : 'travelling');
-    if (reduced) expect(f.paths()).toEqual(initial); else expect(f.paths()).not.toEqual(initial);
+    // Outer slices stay calm during publishing; only the middle hub rim orbits
+    expect(f.paths()).toEqual(initialPaths);
+    if (reduced) expect(f.spinArc.style.transform).toBe(initialSpin);
+    else expect(f.spinArc.style.transform).not.toBe(initialSpin);
     f.ring.turn('v2'); expect(f.target).not.toHaveBeenCalled();
     f.versions[6].tags.push('Live'); f.ring.update(f.versions, 'v7', false, false); f.advance(120);
     expect(f.root.dataset.loading).toBe('idle'); expect(f.frames.size).toBe(0);

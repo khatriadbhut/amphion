@@ -14,6 +14,8 @@
   --shadow:0 28px 72px #0000006e,inset 0 1px 0 #ffffff14;
   --bar-shadow:0 24px 64px #00000088,inset 0 1px 0 #ffffff1c;
   --seg:#ffffff14;--seg-empty:#ffffff08;--seg-draft:#f3f1ecd9;--seg-live:#86d1a6;--seg-sel:#f0b06a;
+  --ring-slice:#ffffff0c;--ring-slice-stroke:#ffffff1a;--ring-slice-sel:#ffffff1f;--ring-slice-sel-stroke:#ffffff7a;--ring-slice-hover:#ffffff18;
+  --ring-hub-bg:#16171a;--ring-hub-stroke:#ffffff24;--ring-fill:#f5f4f0;--ring-fill-ink:#111214;
   --island-glass:#141518f7;--island-line:#ffffff1a;--island-dim:#050607;--island-dim-opacity:.62;
   --island-icon:#c9c9cf;--island-active:#f2a24b;--island-focus:#f2a24b99;--island-hover:#ffffff0b;
   --island-ind:#ffffff17;--island-ind-line:#ffffff12;--island-divider:#ffffff1f;
@@ -40,8 +42,8 @@
 :root:not([data-theme="light"]) .frame{background:#141517bf}
 :root:not([data-theme="light"]) .split-pane{background:#151619f5}
 :root:not([data-theme="light"]) .changed{background:#191a1dd4;border-color:#ffffff1a}
-:root:not([data-theme="light"]) .ring-wheel{background:radial-gradient(circle at 30% 24%,#ffffff12,transparent 60%),#141517f0;box-shadow:var(--shadow)}
-:root:not([data-theme="light"]) .ring-hub{background:radial-gradient(circle at 32% 24%,#ffffff1a,transparent 58%),#1b1c1ff7;border-color:#ffffff22}
+:root:not([data-theme="light"]) .ring-wheel{background:transparent;box-shadow:none}
+:root:not([data-theme="light"]) .ring-hub{background:var(--ring-hub-bg);border-color:var(--ring-hub-stroke)}
 
 :root:not([data-theme="light"]) .mark-tile{background:linear-gradient(145deg,#f3d4ad,#c98444);color:#2a1a08;border-radius:12px;border:1.5px solid transparent}
 :root:not([data-theme="light"]) .appline,
@@ -75,6 +77,8 @@
   --bar-bg:#fbfcfc;--dock-bg:#fbfcfc;--preview-bg:#f7f6f3;
   --shadow:0 2px 10px #13202b0a;--bar-shadow:0 4px 16px #13202b0f;
   --seg:#d7dfe5;--seg-empty:#e7ecef;--seg-draft:#13202b;--seg-live:#247a56;--seg-sel:#2550c8;
+  --ring-slice:#13202b14;--ring-slice-stroke:#13202b38;--ring-slice-sel:#13202b24;--ring-slice-sel-stroke:#13202ba6;--ring-slice-hover:#13202b1e;
+  --ring-hub-bg:#fbfcfc;--ring-hub-stroke:#13202b30;--ring-fill:#13202b;--ring-fill-ink:#fbfcfc;
   --island-glass:#fbfcfcf7;--island-line:#13202b2e;--island-dim:#13202b;--island-dim-opacity:.28;
   --island-icon:#445462;--island-active:#c87414;--island-focus:#f2a24b99;--island-hover:#13202b0c;
   --island-ind:#13202b12;--island-ind-line:#13202b18;--island-divider:#13202b22;
@@ -136,10 +140,9 @@
 :root[data-theme="light"] #arrangeBtn[aria-pressed=true]{background:#2550c8;color:#ffffff;border-color:#2550c8}
 :root[data-theme="light"] .toast{background:#13202b;color:#fbfcfc;border-radius:6px}
 :root[data-theme="light"] .tog[aria-checked=true]{background:#2550c8}
-:root[data-theme="light"] .ring-wheel{background:#fbfcfc;border:1px dashed #13202b38}
-:root[data-theme="light"] .ring-hub{background:#fbfcfc;border:1.5px solid #13202b;box-shadow:none}
-:root[data-theme="light"] .petal{filter:none;stroke:#13202b28}
-:root[data-theme="light"] #ringSvg g.selected .petal{fill:#2550c81c;stroke:#2550c8}
+:root[data-theme="light"] .ring-wheel{background:transparent;border:0}
+:root[data-theme="light"] .ring-hub{background:var(--ring-hub-bg);border:1.5px solid var(--ring-hub-stroke);box-shadow:var(--shadow)}
+:root[data-theme="light"] .petal{filter:none}
 :root[data-theme="light"] .sheet select{background-color:#f0f3f5;border-color:#13202b30}
 :root[data-theme="light"] .send-confirmation{background:#fbfcfc;color:#13202b;border-color:#13202b38;box-shadow:0 20px 60px #13202b24}
 :root[data-theme="light"] .send-confirmation::backdrop{background:#13202b55}

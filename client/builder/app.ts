@@ -83,19 +83,19 @@ function syncThemeUI() {
 }
 let themeMorphTimer: ReturnType<typeof setTimeout> | undefined;
 let activeThemeTransition: ViewTransitionLike | null = null;
-function applyTheme(next: 'dark' | 'light', reloadFrame = true) {
+function applyTheme(next: 'dark' | 'light', syncFrame = true) {
   if (S.theme === next && document.documentElement.dataset.theme === next) return;
-  const shouldReload = reloadFrame && !!S.app && !!S.viewing && !S.busy && !S.arranging && !S.publishing;
-  const viewingId = S.viewing;
-  const publishedMode = S.app ? !S.app.canEdit : false;
 
   const commitTheme = async () => {
     S.theme = next;
     try { localStorage.setItem('amphionTheme', next); } catch { /* ignore */ }
     syncThemeUI();
     historyPanel.syncPosition();
-    if (shouldReload && viewingId) {
-      await openVersion(viewingId, publishedMode, { awaitReady: true }).catch(() => {});
+    if (syncFrame && S.frame) {
+      // Switch theme live inside the sealed iframe over the private bridge — zero reload flash, preserves app state.
+      // Use a short timer rather than requestAnimationFrame because startViewTransition pauses rAF during its callback.
+      S.frame.host.command('theme', { theme: next });
+      await new Promise<void>(resolve => setTimeout(resolve, 32));
     }
   };
 
@@ -289,6 +289,7 @@ async function openVersion(id: string, published = false, opts?: { awaitReady?: 
     onReady: () => {
       document.body.dataset.ready = '1';
       resolveReady?.();
+      S.frame?.host.command('theme', { theme: S.theme });
       if (S.focusPiece) { S.frame?.host.command('highlight', { id: S.focusPiece }); S.focusPiece = undefined; }
       if (S.split === 'code') S.frame?.host.command('inspect', { on: true });
     },
@@ -447,16 +448,20 @@ function renderVersionList(selectedId: string) {
 }
 function renderVersionCard(id: string) {
   const v = S.versions.find(x => x.id === id); if (!v) return;
-  $('knobNum').textContent = `v${v.n}`;
-  $('ringCounter').textContent = `${String(v.n).padStart(2, '0')} / ${String(S.versions.length).padStart(2, '0')}`;
+  const numText = `v${v.n}`;
+  const ctrText = `${String(v.n).padStart(2, '0')} / ${String(S.versions.length).padStart(2, '0')}`;
+  $('knobNum').textContent = numText;
+  $('ringCounter').textContent = ctrText;
+  $('knobNumInv').textContent = numText;
+  $('ringCounterInv').textContent = ctrText;
   const isDraft = v.id === S.app?.draftVersionId;
   const isLive = v.tags.includes('Live');
   const isCrashed = v.health === 'crashed';
   $('knob').setAttribute('aria-label', isLive
     ? `Version ${v.n}, live. Scroll or arrow keys to switch.`
-    : `Version ${v.n}${isDraft ? ', draft' : ''}. Scroll or arrow keys to switch. Hold to publish.`);
+    : `Version ${v.n}${isDraft ? ', draft' : ''}. Scroll or arrow keys to switch. Hold center to publish.`);
   const blocked = S.busy || !!S.arranging || !!S.publishing;
-  const dot = isCrashed ? 'bad' : isLive ? 'live' : isDraft ? 'draft' : '';
+  const dot = isCrashed ? 'bad' : isLive ? 'live' : '';
   const tagText = isCrashed ? 'Crashed' : isLive ? 'Live' : isDraft ? 'Draft' : formatShortDate(v.when);
   const foot = S.publishing
     ? '<span class="publish-state" role="status">Publishing…</span>'
@@ -467,9 +472,9 @@ function renderVersionCard(id: string) {
         : isLive
           ? '<span class="rp-ok">Live for your team</span>'
           : isDraft
-            ? '<span class="rp-hint">Hold ring to publish</span>'
-            : '<button type="button" class="rp-btn" data-restore>Restore</button><span class="rp-hint">Hold ring to publish</span>';
-  $('disc').innerHTML = `<div class="rp-top"><span class="rp-ver"><i class="vr-dot ${dot}"></i>v${v.n}</span><span class="rp-tag ${dot}">${esc(tagText)}</span><span class="rp-sum" title="${esc(v.summary)}">${esc(v.summary)}</span></div><div class="rp-foot">${foot}</div>`;
+            ? '<span class="rp-hint">Hold center to publish</span>'
+            : '<button type="button" class="rp-btn" data-restore>Restore</button><span class="rp-hint">Hold center to publish</span>';
+  $('disc').innerHTML = `<div class="rp-top"><span class="rp-ver">${dot ? `<i class="vr-dot ${dot}"></i>` : ''}v${v.n}</span><span class="rp-tag ${dot}">${esc(tagText)}</span><span class="rp-sum" title="${esc(v.summary)}">${esc(v.summary)}</span></div><div class="rp-foot">${foot}</div>`;
   buttons($('disc'), '[data-restore]', b => { b.disabled = blocked || id !== S.viewing; b.onclick = () => action(restore); });
   // Crowded ring (L12915): if the Live version is outside the 12 visible slices, show a one-click "Live vN" jump mark on the hub's edge.
   const live = S.versions.find(x => x.id === S.app?.publishedVersionId);
@@ -964,7 +969,14 @@ async function panel(name: string) {
   if (name === 'apps') {
     const apps = await api<{id: string; title: string; state: string; updated: string}[]>('/api/apps');
     if (panelSeq !== seq || S.panel !== name) return;
-    box.innerHTML = `<div class="list">${apps.map(x => `<button class="item" data-app="${x.id}"><span class="led ${x.state.toLowerCase()}"></span><span><b>${esc(x.title)}</b><small>${x.state} · ${esc(new Date(x.updated).toLocaleDateString())}</small></span></button>`).join('') || '<p class="hint">Your apps will appear here.</p>'}</div><button class="wide" data-new>New app</button>`;
+    const fmtDate = (iso: string) => {
+      const d = new Date(iso);
+      return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+    };
+    box.innerHTML = `<button class="wide apps-new" data-new>New app</button><div class="list">${apps.map(x => {
+      const open = S.app?.id === x.id;
+      return `<button class="item${open ? ' on' : ''}" data-app="${x.id}"${open ? ' aria-current="true"' : ''}><span class="led ${x.state.toLowerCase()}"></span><span class="item-meta"><b>${esc(x.title)}</b><small>${x.state} · ${esc(fmtDate(x.updated))}</small></span>${open ? '<span class="item-now">open now</span>' : ''}</button>`;
+    }).join('') || '<p class="hint">Your apps will appear here.</p>'}</div>`;
     buttons(box, '[data-app]', b => { b.onclick = () => action(() => openApp(b.dataset.app!)); });
     buttons(box, '[data-new]', b => { b.onclick = () => { if (S.busy || S.arranging || S.publishing) return toast('Finish this build or arrangement first.'); ++S.mountSeq; closeFrame(); closeSplit(); S.app = undefined; S.messages = []; S.versions = []; S.viewing = undefined; renderApp(); renderRing(); renderMessages(); input.disabled = false; input.value = ''; input.placeholder = 'Describe a tool your team needs'; history.replaceState(null, '', '/'); closePanel(); historyPanel.close(false); hideChangedCaption(true); phase('empty'); input.focus(); }; });
   } else if (name === 'settings') {

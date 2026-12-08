@@ -126,3 +126,11 @@ lines.push('## Every run', '', '| case | run | phase | outcome | allowed | s | r
 fs.writeFileSync(path.join(OUT, 'summary.md'), lines.join('\n'));
 console.log(`\n${lines.slice(0, 40).join('\n')}\n\nWritten to ${OUT}`);
 await ctx.close(); await browser.close(); await api.dispose(); db.close();
+// Archive runner-made apps so evaluation runs don't clutter My apps or Connections (audit/usage rows stay intact).
+const createdIds = [...new Set(results.filter((r) => r.phase === 'create' && r.appId).map((r) => r.appId!))];
+if (createdIds.length) {
+  const wdb = new Database('data/amphion.db');
+  const mark = wdb.prepare('UPDATE apps SET archived = 1 WHERE id = ?');
+  wdb.transaction(() => { for (const id of createdIds) mark.run(id); })();
+  wdb.close();
+}

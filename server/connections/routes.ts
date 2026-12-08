@@ -2,7 +2,7 @@ import type { Express, Request, Response, NextFunction } from 'express';
 import { z } from 'zod';
 import type { DB } from '../db/index.js';
 import { requirePerson, requireAdmin } from '../auth/sessions.js';
-import { canEdit, canUse, type AppRow } from '../apps/access.js';
+import { canEdit, canUse, isUserApp, type AppRow } from '../apps/access.js';
 import { FrameError } from '../apps/frames.js';
 import { audit } from '../audit.js';
 import { SiteDomain } from '../../shared/connections.js';
@@ -28,8 +28,9 @@ export function mountConnections(app: Express, db: DB) {
     res.json({ pendingSites });
   }));
   app.get('/api/connections', wrap((req, res) => {
-    const apps = (db.prepare('SELECT * FROM apps WHERE archived = 0 ORDER BY title').all() as AppRow[]).filter(a => canUse(req.person!, a));
-    const ids = new Map(apps.map(a => [a.id, a]));
+    const allApps = (db.prepare('SELECT * FROM apps WHERE archived = 0 ORDER BY title').all() as AppRow[]).filter(a => canUse(req.person!, a));
+    const ids = new Map(allApps.map(a => [a.id, a]));
+    const apps = allApps.filter(a => isUserApp(a.title));
     const requests = (db.prepare(`SELECT r.app_id AS appId, a.title AS appTitle, r.domain FROM site_requests r JOIN apps a ON a.id = r.app_id
       LEFT JOIN connection_sites s ON s.domain = r.domain WHERE COALESCE(s.approved,0) = 0 ORDER BY r.requested_at DESC`).all() as { appId: string }[]).filter(r => ids.has(r.appId));
     const messages = (db.prepare('SELECT id, app_id AS appId, destination, payload, is_sample AS sample, sent_at AS sentAt FROM sent_messages ORDER BY sent_at DESC LIMIT 500').all() as { appId: string; sample: number; payload: string }[])

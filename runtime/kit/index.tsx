@@ -246,6 +246,7 @@ export interface Column<R> {
   label: string;
   numeric?: boolean;
   nowrap?: boolean;              // compact, content-sized column; defaults to true for numeric columns
+  className?: string;
   digits?: number;
   render?: (row: R) => ReactNode;
   sortable?: boolean;
@@ -286,7 +287,7 @@ export function TablePiece<R extends Record<string, any>>({ columns, rows, onRow
             <thead><tr>{columns.map((c) => {
               const active = sort?.key === c.key;
               return (
-                <th key={c.key} className={cx(c.numeric && 'n', (c.nowrap ?? c.numeric) && 'k-nowrap')} style={{ width: c.width }} aria-sort={active ? (sort!.dir === 'asc' ? 'ascending' : 'descending') : undefined} scope="col">
+                <th key={c.key} className={cx(c.numeric && 'n', (c.nowrap ?? c.numeric) && 'k-nowrap', c.className)} style={{ width: c.width }} aria-sort={active ? (sort!.dir === 'asc' ? 'ascending' : 'descending') : undefined} scope="col">
                   {c.sortable === false ? c.label : (
                     <button onClick={() => setSort({ key: c.key, dir: active && sort!.dir === 'asc' ? 'desc' : 'asc' })}>
                       {c.label}{active && <Icon name={sort!.dir === 'asc' ? 'arrowUp' : 'arrowDown'} size={12} />}
@@ -298,7 +299,7 @@ export function TablePiece<R extends Record<string, any>>({ columns, rows, onRow
             <tbody>
               {slice.map((r, i) => (
                 <tr key={(r.id as string) ?? i} className={rowClass?.(r)} onClick={() => onRowClick?.(r)} tabIndex={onRowClick ? 0 : undefined} onKeyDown={(e) => { if (e.key === 'Enter') onRowClick?.(r); }}>
-                  {columns.map((c) => <td key={c.key} data-label={c.label} className={cx(c.numeric && 'n', (c.nowrap ?? c.numeric) && 'k-nowrap')}>{c.render ? c.render(r) : c.numeric ? fmt(r[c.key], c.digits) : String(r[c.key] ?? '')}</td>)}
+                  {columns.map((c) => <td key={c.key} data-label={c.label} className={cx(c.numeric && 'n', (c.nowrap ?? c.numeric) && 'k-nowrap', c.className)}>{c.render ? c.render(r) : c.numeric ? fmt(r[c.key], c.digits) : String(r[c.key] ?? '')}</td>)}
                 </tr>
               ))}
             </tbody>

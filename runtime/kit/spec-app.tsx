@@ -229,15 +229,27 @@ export function SpecApp({ spec, logic, custom = {} }: { spec: Spec; logic: Recor
       case 'stats':
         return <Stats items={p.items.map((it: any) => ({ label: it.label, value: L(it.logic).value, unit: it.unit, digits: it.digits, note: it.note }))} />;
       case 'number': { const r = L(p.logic); return <NumberPiece {...common} label={p.label} value={r.value} unit={p.unit} digits={p.digits} caption={r.error ?? p.caption} />; }
-      case 'table':
-        return <TablePiece {...common} searchable={p.searchable} rows={d?.rows ?? []} state={stateOf(d, 'Nothing here yet.')}
+      case 'table': {
+        const tableRows: Row[] = d?.rows ?? [];
+        let markedPrimary = false;
+        return <TablePiece {...common} searchable={p.searchable} rows={tableRows} state={stateOf(d, 'Nothing here yet.')}
           defaultSort={p.sort ? { key: p.sort.field, dir: p.sort.dir } : undefined} rowClass={(r: Row) => (p.highlight && matches(r, p.highlight) ? 'overdue' : undefined)}
           columns={p.columns.map((c: any) => {
             const fmt = c.format ?? F[c.field]?.type ?? 'text';
+            const isText = ['text', 'longtext'].includes(fmt);
+            const hasTones = !!F[c.field]?.tones;
+            const longest = fmt === 'select' && !hasTones
+              ? tableRows.reduce((m, r) => Math.max(m, String(r[c.field] ?? '').length), 0)
+              : 0;
+            const longSelect = fmt === 'select' && !hasTones && longest > 16;
+            const nowrap = (!isText && !longSelect) || hasTones;
+            const isPrimary = !markedPrimary && isText && !hasTones;
+            if (isPrimary) markedPrimary = true;
             return { key: c.field, label: c.label ?? label(c.field), numeric: ['number', 'money', 'percent', 'bar'].includes(fmt),
-              nowrap: !['text', 'longtext'].includes(fmt) || !!F[c.field]?.tones,
+              nowrap, className: isPrimary ? 'k-primary-col' : longSelect ? 'k-compact-col' : undefined,
               render: (r: Row) => fmtField(r[c.field], F[c.field], fmt) };
           })} />;
+      }
       case 'queue': {
         const rows: Row[] = d?.rows ?? [];
         return <QueueFromSpec p={p} common={common} rows={rows} F={F} label={label} save={d?.save} state={stateOf(d, 'All caught up.')} />;

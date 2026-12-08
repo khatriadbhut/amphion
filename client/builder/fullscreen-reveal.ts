@@ -27,7 +27,7 @@ interface SlotSpec {
 }
 
 const EDGE_PX = 24;
-const CORNER_PX = 44;
+const CORNER_PX = 64;
 const HIDE_DELAY_MS = 600;
 
 export class FullscreenReveal {
@@ -79,8 +79,8 @@ export class FullscreenReveal {
       ring: {
         el: opts.ring,
         sensor: makeSensor('fs-edge-corner', 'ring'),
-        hiddenX: 116,
-        hiddenY: 116,
+        hiddenX: 176,
+        hiddenY: 176,
         prefix: '',
         shown: true,
         hovered: false,

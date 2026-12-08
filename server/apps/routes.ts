@@ -6,7 +6,7 @@ import { json, newId, now } from '../db/index.js';
 import { requirePerson } from '../auth/sessions.js';
 import { audit } from '../audit.js';
 import { AppSpecSchema, type AppSpec } from '../../shared/app-spec.js';
-import { accessOf, canEdit, canUse, type AppRow } from './access.js';
+import { accessOf, canEdit, canUse, isUserApp, type AppRow } from './access.js';
 import { getApp, getVersion, addVersion, publish, type VersionRow } from './store.js';
 import { generateSource } from './generator.js';
 import { layoutForPieces } from '../../shared/layout/for-spec.js';
@@ -74,9 +74,7 @@ export function mountAppRoutes(app: Express, db: DB) {
   app.use('/api/apps', (_req, res, next) => { res.setHeader('Cache-Control', 'no-store'); next(); });
   app.get('/api/apps', requirePerson, wrap((req, res) => {
     const rows = db.prepare('SELECT * FROM apps WHERE archived = 0 ORDER BY updated_at DESC, id').all() as (AppRow & { updated_at: string })[];
-    // My apps shows people's apps only: the sealed-frame lab's own apps and prompt-tuning tries are developer tools
-    const LAB = /^(Example · |Try · )|^(Kit specimen|Sealed frame demo|Attack lab|Navigator)( \(old\))?$/;
-    res.json(rows.filter(a => canUse(req.person!, a) && !LAB.test(a.title)).map(a => ({ id: a.id, title: a.title, state: a.published_version_id ? 'Live' : 'Draft', updated: a.updated_at, canEdit: canEdit(req.person!, a) })));
+    res.json(rows.filter(a => canUse(req.person!, a) && isUserApp(a.title)).map(a => ({ id: a.id, title: a.title, state: a.published_version_id ? 'Live' : 'Draft', updated: a.updated_at, canEdit: canEdit(req.person!, a) })));
   }));
   app.get('/api/apps/:id', requirePerson, wrap((req, res) => {
     const a = access(req, false), edit = canEdit(req.person!, a);
