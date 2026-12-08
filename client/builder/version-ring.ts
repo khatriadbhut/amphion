@@ -640,14 +640,13 @@ export class VersionRing {
     for (let j = 0; j < count; j++) {
       const i = (current + j) % count;
       const s = this.slices[i];
-      const h = Math.max(0, s.hi.x);
       const p = Math.max(0, s.presence.x);
       const mid = count === 1 ? -Math.PI * 0.75 : a + spans[i] / 2;
-      const rc = 52 + h * 5.2 - Math.max(0, 1 - p) * 5;
-      const hw = 15.5 * (1 + 0.14 * h) * Math.min(1.04, 0.72 + 0.28 * p);
-      const pop = !this.disabled && i === hoverIdx ? 3.5 * h : 0;
-      const cx = 80 + Math.cos(mid) * pop;
-      const cy = 80 + Math.sin(mid) * pop;
+      // Keep every slice flush on one clean concentric ring (no outward bulge/step on selection)
+      const rc = 54;
+      const hw = 16;
+      const cx = 80;
+      const cy = 80;
       const isFullRing = count === 1 && spans[i] >= TAU - 0.04;
       if (isFullRing) {
         s.path.setAttribute('d', annulusPath(cx, cy, rc - hw, rc + hw));
