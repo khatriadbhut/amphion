@@ -41,18 +41,21 @@ interface ArrangeState {
   promptSection?: { ids: string[]; extra: { id: string; title: string }[] } | null;
   emptyRemoved?: boolean;
 }
-interface ViewTransitionLike {
-  finished: Promise<void>;
-  skipTransition?: () => void;
-}
 const S: { app?: App; versions: Version[]; messages: Message[]; viewing?: string; frame?: ReturnType<typeof mountSealedFrame>; frameKey?: string; mountSeq: number; job?: string; busy: boolean; request: string; panel?: string; split?: 'code' | 'data'; splitSource?: string; splitMap?: SourcePieceMap; hotPiece?: string | null; jobState?: string; awaiting: boolean; ready: boolean; arranging?: boolean; arrangement?: Layout; arrangeState?: ArrangeState; focusPiece?: string; crashNotified?: string; publishing?: string; publishError?: string; holdingPublish?: boolean; historyTab: 'chat' | 'versions'; theme: 'dark' | 'light' } = { versions: [], messages: [], busy: false, request: '', mountSeq: 0, awaiting: false, ready: false, historyTab: 'chat', theme: (() => { try { return localStorage.getItem('amphionTheme') === 'light' ? 'light' : 'dark'; } catch { return 'dark'; } })() };
 const SUN_ICON = '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/>';
 const MOON_ICON = '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>';
 const BAR_BOTTOM = 14;
 
+let wireClearTimer: ReturnType<typeof setTimeout> | undefined;
 function drawWires() {
   const svg = $('wires');
-  if (S.theme !== 'light' || document.body.classList.contains('full-preview')) { svg.innerHTML = ''; return; }
+  if (S.theme !== 'light' || document.body.classList.contains('full-preview')) {
+    if (isReducedMotion() || !document.documentElement.classList.contains('theme-morphing')) {
+      svg.innerHTML = '';
+    }
+    return;
+  }
+  clearTimeout(wireClearTimer);
   const pt = (el: Element, side: 'top' | 'bottom' | 'left' | 'right') => {
     const r = el.getBoundingClientRect();
     return side === 'top' ? [r.left + r.width / 2, r.top] : side === 'bottom' ? [r.left + r.width / 2, r.bottom] : side === 'left' ? [r.left, r.top + r.height / 2] : [r.right, r.top + r.height / 2];
@@ -82,40 +85,36 @@ function syncThemeUI() {
   requestAnimationFrame(drawWires);
 }
 let themeMorphTimer: ReturnType<typeof setTimeout> | undefined;
-let activeThemeTransition: ViewTransitionLike | null = null;
 function applyTheme(next: 'dark' | 'light', syncFrame = true) {
   if (S.theme === next && document.documentElement.dataset.theme === next) return;
+  clearTimeout(themeMorphTimer);
+  clearTimeout(wireClearTimer);
 
-  const commitTheme = async () => {
-    S.theme = next;
-    try { localStorage.setItem('amphionTheme', next); } catch { /* ignore */ }
-    syncThemeUI();
-    historyPanel.syncPosition();
-    if (syncFrame && S.frame) {
-      // Switch theme live inside the sealed iframe over the private bridge — zero reload flash, preserves app state.
-      // Use a short timer rather than requestAnimationFrame because startViewTransition pauses rAF during its callback.
-      S.frame.host.command('theme', { theme: next });
-      await new Promise<void>(resolve => setTimeout(resolve, 32));
-    }
-  };
-
-  const doc = document as Document & { startViewTransition?: (cb: () => void | Promise<void>) => ViewTransitionLike };
-  if (typeof doc.startViewTransition === 'function') {
-    clearTimeout(themeMorphTimer);
+  const reduced = isReducedMotion();
+  if (!reduced) {
+    // Enable live CSS transitions BEFORE flipping data-theme so every border-radius, colour,
+    // grid, orb, wire, and sealed app surface interpolates smoothly in real time (no flat snapshot cross-fade).
+    document.documentElement.classList.add('theme-morphing');
+    void document.documentElement.offsetHeight;
+  } else {
     document.documentElement.classList.remove('theme-morphing');
-    activeThemeTransition?.skipTransition?.();
-    const vt = doc.startViewTransition(() => commitTheme());
-    activeThemeTransition = vt;
-    void vt.finished.finally(() => {
-      if (activeThemeTransition === vt) activeThemeTransition = null;
-    });
-    return;
   }
 
-  clearTimeout(themeMorphTimer);
-  document.documentElement.classList.add('theme-morphing');
-  void commitTheme();
-  themeMorphTimer = setTimeout(() => document.documentElement.classList.remove('theme-morphing'), 440);
+  S.theme = next;
+  try { localStorage.setItem('amphionTheme', next); } catch { /* ignore */ }
+  syncThemeUI();
+  island.syncThemeCorners(!reduced);
+  historyPanel.syncPosition();
+  if (syncFrame && S.frame) {
+    S.frame.host.command('theme', { theme: next });
+  }
+
+  if (!reduced) {
+    themeMorphTimer = setTimeout(() => {
+      document.documentElement.classList.remove('theme-morphing');
+      if (S.theme !== 'light') $('wires').innerHTML = '';
+    }, 560);
+  }
 }
 
 const bar = $('bar'), input = $<HTMLInputElement>('prompt'), status = $('status'), ring = $('ring'), preview = $('preview');
@@ -646,86 +645,89 @@ function cancelSplitAnims() {
   splitAnims = [];
 }
 
+function setSplitInnerWidth(paneEl: HTMLElement, px: number | null) {
+  const val = px === null ? '' : `${Math.round(px)}px`;
+  paneEl.querySelectorAll<HTMLElement>('.split-head, .split-pieces, .split-body').forEach(el => {
+    el.style.minWidth = val;
+  });
+}
+function targetSplitWidth(paneEl: HTMLElement): number {
+  const total = $('canvasSplit').getBoundingClientRect().width;
+  const raw = paneEl.style.getPropertyValue('--split-w').trim();
+  let desired = Math.round(total * 0.46);
+  if (raw.endsWith('px')) desired = parseFloat(raw) || desired;
+  else if (raw.endsWith('%')) desired = Math.round(total * (parseFloat(raw) || 46) / 100);
+  return Math.max(300, Math.min(total - 312, desired));
+}
+const SPLIT_EASE = 'cubic-bezier(0.32, 0.72, 0, 1)';
 function closeSplit(keepHighlight = false) {
   if (!S.split && !splitClosing) return;
   const seq = ++splitSeq;
-  const frameEl = document.querySelector<HTMLElement>('.frame')!;
-  const paneEl = $('splitPane'), handleEl = $('splitHandle');
-  const frameBeforeW = frameEl.getBoundingClientRect().width;
-  const paneBeforeW = paneEl.getBoundingClientRect().width || 420;
+  const paneEl = $('splitPane'), handleEl = $('splitHandle'), bodyEl = $('splitBody');
+  const liveW = paneEl.getBoundingClientRect().width;
+  const liveHandleW = handleEl.hidden ? 0 : handleEl.getBoundingClientRect().width;
   const paneStyle = getComputedStyle(paneEl);
-  const liveTx = paneStyle.transform === 'none' ? 0 : new DOMMatrix(paneStyle.transform).e;
   const liveO = Number.isFinite(+paneStyle.opacity) ? +paneStyle.opacity : 1;
-  const r = parseFloat(paneStyle.borderTopLeftRadius) || 18;
 
   S.split = undefined;
   S.splitSource = undefined;
   S.splitMap = undefined;
   S.hotPiece = null;
   document.body.classList.remove('resizing-split');
+  document.body.classList.remove('split-open');
   S.frame?.host.command('inspect', { on: false });
   S.frame?.host.command('hover_piece', {});
   if (!keepHighlight) syncDockActive();
 
   cancelSplitAnims();
-  handleEl.hidden = true;
-  splitClosing = true;
-  paneEl.classList.add('closing');
-  paneEl.style.width = `${paneBeforeW}px`;
-  document.body.classList.remove('split-open');
 
   const finishClose = () => {
     if (splitSeq !== seq) return;
     cancelSplitAnims();
     splitClosing = false;
-    paneEl.classList.remove('closing');
-    paneEl.style.width = '';
-    paneEl.style.clipPath = '';
-    paneEl.style.transform = '';
+    paneEl.classList.remove('closing', 'split-animating');
+    paneEl.style.flexBasis = '';
     paneEl.style.opacity = '';
-    frameEl.style.transform = '';
-    frameEl.style.transformOrigin = '';
+    handleEl.style.width = '';
+    handleEl.style.opacity = '';
+    bodyEl.style.transform = '';
+    setSplitInnerWidth(paneEl, null);
     paneEl.hidden = true;
+    handleEl.hidden = true;
     $('splitPieces').hidden = true;
     $('splitCopy').hidden = true;
     drawWires();
   };
 
-  if (isReducedMotion()) {
-    const pAnim = paneEl.animate([{ opacity: liveO }, { opacity: 0 }], { duration: 100, easing: 'ease-out', fill: 'forwards' });
-    splitAnims.push(pAnim);
-    pAnim.finished.then(finishClose).catch(() => {});
+  if (isReducedMotion() || liveW < 2) {
+    finishClose();
     return;
   }
 
-  const frameAfterW = frameEl.getBoundingClientRect().width;
-  const startScaleX = frameAfterW > 0 ? frameBeforeW / frameAfterW : 1;
-  const endTx = paneBeforeW + 12;
-  const sp = spring(FINAL_FLOW.close.w);
-  const N = Math.max(24, Math.round(sp.duration / 14));
+  splitClosing = true;
+  paneEl.classList.add('split-animating');
+  setSplitInnerWidth(paneEl, Math.max(liveW, targetSplitWidth(paneEl)));
 
-  frameEl.style.transformOrigin = 'left center';
-  const fAnim = frameEl.animate(
-    [{ transform: `scaleX(${startScaleX})` }, { transform: 'scaleX(1)' }],
-    { duration: sp.duration, easing: sp.easing },
+  const dur = 420;
+  const pAnim = paneEl.animate(
+    [
+      { flexBasis: `${liveW}px`, opacity: liveO, borderColor: 'var(--line)' },
+      { flexBasis: '0px', opacity: 0, borderColor: 'transparent' },
+    ],
+    { duration: dur, easing: SPLIT_EASE, fill: 'forwards' },
   );
-
-  const paneFrames: Keyframe[] = [];
-  for (let i = 0; i <= N; i++) {
-    const t = i / N;
-    const e = sp.value(sp.duration * t);
-    const tx = liveTx + (endTx - liveTx) * e;
-    const clipR = Math.min(paneBeforeW, Math.max(0, tx));
-    const op = t < 0.55 ? liveO : liveO * Math.max(0, 1 - (t - 0.55) / 0.45);
-    paneFrames.push({
-      offset: t,
-      transform: `translate3d(${tx}px, 0, 0)`,
-      clipPath: `inset(0px ${clipR}px 0px 0px round ${r}px)`,
-      opacity: op,
-    });
-  }
-  const pAnim = paneEl.animate(paneFrames, { duration: sp.duration, easing: 'linear', fill: 'forwards' });
-  splitAnims.push(fAnim, pAnim);
+  const hAnim = handleEl.animate(
+    [
+      { width: `${liveHandleW}px`, opacity: liveO },
+      { width: '0px', opacity: 0 },
+    ],
+    { duration: dur, easing: SPLIT_EASE, fill: 'forwards' },
+  );
+  const bAnim = bodyEl.animate(
+    [{ transform: 'translate3d(0, 0, 0)' }, { transform: 'translate3d(14px, 0, 0)' }],
+    { duration: dur, easing: SPLIT_EASE, fill: 'forwards' },
+  );
+  splitAnims.push(pAnim, hAnim, bAnim);
   pAnim.finished.then(finishClose).catch(() => {});
 }
 
@@ -860,25 +862,21 @@ async function openSplit(mode: 'code' | 'data') {
   }
 
   const seq = ++splitSeq;
-  const frameEl = document.querySelector<HTMLElement>('.frame')!;
-  const paneEl = $('splitPane'), handleEl = $('splitHandle');
-  const frameBeforeW = frameEl.getBoundingClientRect().width;
+  const paneEl = $('splitPane'), handleEl = $('splitHandle'), bodyEl = $('splitBody');
   const wasClosing = splitClosing;
+  const liveW = wasClosing ? paneEl.getBoundingClientRect().width : 0;
+  const liveHandleW = wasClosing && !handleEl.hidden ? handleEl.getBoundingClientRect().width : 0;
   const prevStyle = wasClosing ? getComputedStyle(paneEl) : null;
-  const livePaneTx = prevStyle && prevStyle.transform !== 'none' ? new DOMMatrix(prevStyle.transform).e : null;
-  const livePaneO = prevStyle && Number.isFinite(+prevStyle.opacity) ? +prevStyle.opacity : 0;
+  const liveO = prevStyle && Number.isFinite(+prevStyle.opacity) ? +prevStyle.opacity : 0;
 
   cancelSplitAnims();
   splitClosing = false;
-  paneEl.classList.remove('closing');
-  paneEl.style.width = '';
-  paneEl.style.clipPath = '';
-  paneEl.style.transform = '';
+  paneEl.classList.remove('closing', 'split-animating');
+  paneEl.style.flexBasis = '';
   paneEl.style.opacity = '';
-  frameEl.style.transform = '';
-  frameEl.style.transformOrigin = '';
-  handleEl.style.transform = '';
+  handleEl.style.width = '';
   handleEl.style.opacity = '';
+  bodyEl.style.transform = '';
 
   S.split = mode;
   document.body.classList.add('split-open');
@@ -886,50 +884,41 @@ async function openSplit(mode: 'code' | 'data') {
   handleEl.hidden = false;
   syncDockActive();
 
-  const frameAfterW = frameEl.getBoundingClientRect().width;
-  const paneAfterW = paneEl.getBoundingClientRect().width || 420;
-  const r = parseFloat(getComputedStyle(paneEl).borderTopLeftRadius) || 18;
+  const targetW = targetSplitWidth(paneEl);
 
   if (isReducedMotion()) {
-    const pAnim = paneEl.animate([{ opacity: livePaneO }, { opacity: 1 }], { duration: 110, easing: 'ease-out' });
+    setSplitInnerWidth(paneEl, null);
+    const pAnim = paneEl.animate([{ opacity: liveO }, { opacity: 1 }], { duration: 110, easing: 'ease-out' });
     const hAnim = handleEl.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 110, easing: 'ease-out' });
     splitAnims.push(pAnim, hAnim);
     pAnim.finished.then(() => { if (splitSeq === seq) { splitAnims = []; drawWires(); } }).catch(() => {});
   } else {
-    const sp = spring(FINAL_FLOW.open.w);
-    const startScaleX = frameAfterW > 0 ? frameBeforeW / frameAfterW : 1;
-    const startTx = livePaneTx !== null ? livePaneTx : paneAfterW + 12;
-    const N = Math.max(24, Math.round(sp.duration / 14));
-
-    frameEl.style.transformOrigin = 'left center';
-    const fAnim = frameEl.animate(
-      [{ transform: `scaleX(${startScaleX})` }, { transform: 'scaleX(1)' }],
-      { duration: sp.duration, easing: sp.easing },
+    paneEl.classList.add('split-animating');
+    setSplitInnerWidth(paneEl, targetW);
+    const dur = 520;
+    const pAnim = paneEl.animate(
+      [
+        { flexBasis: `${liveW}px`, opacity: liveO, borderColor: 'transparent' },
+        { flexBasis: `${targetW}px`, opacity: 1, borderColor: 'var(--line)' },
+      ],
+      { duration: dur, easing: SPLIT_EASE },
     );
-
-    const paneFrames: Keyframe[] = [];
-    for (let i = 0; i <= N; i++) {
-      const t = i / N;
-      const e = sp.value(sp.duration * t);
-      const tx = startTx * (1 - e);
-      const clipR = Math.min(paneAfterW, Math.max(0, tx));
-      const op = livePaneO + (1 - livePaneO) * Math.min(1, t * 2.6);
-      paneFrames.push({
-        offset: t,
-        transform: `translate3d(${tx}px, 0, 0)`,
-        clipPath: `inset(0px ${clipR}px 0px 0px round ${r}px)`,
-        opacity: op,
-      });
-    }
-    const pAnim = paneEl.animate(paneFrames, { duration: sp.duration, easing: 'linear' });
     const hAnim = handleEl.animate(
-      [{ transform: `translate3d(${startTx}px, 0, 0)`, opacity: 0 }, { transform: 'translate3d(0, 0, 0)', opacity: 1 }],
-      { duration: sp.duration, easing: sp.easing },
+      [
+        { width: `${liveHandleW}px`, opacity: liveO },
+        { width: '12px', opacity: 1 },
+      ],
+      { duration: dur, easing: SPLIT_EASE },
     );
-    splitAnims.push(fAnim, pAnim, hAnim);
+    const bAnim = bodyEl.animate(
+      [{ transform: 'translate3d(16px, 0, 0)' }, { transform: 'translate3d(0, 0, 0)' }],
+      { duration: dur, easing: SPLIT_EASE },
+    );
+    splitAnims.push(pAnim, hAnim, bAnim);
     pAnim.finished.then(() => {
       if (splitSeq !== seq) return;
-      frameEl.style.transformOrigin = '';
+      paneEl.classList.remove('split-animating');
+      setSplitInnerWidth(paneEl, null);
       splitAnims = [];
       drawWires();
     }).catch(() => {});
@@ -1213,6 +1202,7 @@ $('arrangeBtn').onclick=()=>action(async()=>{
 });
 async function main() {
   syncThemeUI();
+  island.syncThemeCorners(false);
   placeBar();
   try {
     let me;

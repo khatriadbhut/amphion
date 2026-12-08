@@ -66,7 +66,7 @@ html[data-theme='dark'] {
   --field-edge-hover: #3a3a41;
   --accent: #f2a24b;
   --hover: rgba(255, 255, 255, 0.025);
-  --overdue-wash: transparent;
+  --overdue-wash: #0f0f11;
   --grid-dot: rgba(255, 255, 255, 0.07);
   --hero-shadow: none;
   --tooltip-shadow: 0 8px 24px -8px rgba(0, 0, 0, 0.8);
@@ -81,9 +81,9 @@ html[data-theme='dark'] {
   --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%2376767e' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
   --s-done: #7fd39a; --s-waiting: #e7b85a; --s-blocked: #ff6b57; --s-info: #9aa4b5; --s-neutral: #76767e;
 }
-/* Obsidian structure: hairline-framed sections on one surface (no fills, no rings, no shadows) */
-html[data-theme='dark'] .k-piece, html[data-theme='dark'] .k-stats { background: var(--page); /* page colour: hides the grid under a piece, no card look */ box-shadow: none; border: 1px solid var(--rule); border-radius: 10px; }
-html[data-theme='dark'] .k-piece.hero { box-shadow: none; border-color: #2a2a30; }
+/* Obsidian structure: hairline-framed sections on one surface (no fills, no shadows; inset ring avoids 1px border jump on theme morph) */
+html[data-theme='dark'] .k-piece, html[data-theme='dark'] .k-stats { background: var(--page); /* page colour: hides the grid under a piece, no card look */ box-shadow: inset 0 0 0 1px var(--rule); border-radius: 10px; }
+html[data-theme='dark'] .k-piece.hero { box-shadow: inset 0 0 0 1px #2a2a30; }
 html[data-theme='dark'] .k-stat + .k-stat { box-shadow: inset 1px 0 0 var(--rule); }
 html[data-theme='dark'] .k-stat .v, html[data-theme='dark'] .k-number .k-big, html[data-theme='dark'] .k-result .k-big { font-weight: 300; letter-spacing: -0.03em; }
 html[data-theme='dark'] .k-stat .l, html[data-theme='dark'] .k-number .cap { font-size: 12px; }
@@ -127,6 +127,38 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .muted { color: var(--muted); }
 :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; border-radius: 4px; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }
+
+/* Smooth live theme morph inside the sealed frame (synced with the builder's 520ms corner & colour transition) */
+html.k-theme-morph,
+html.k-theme-morph body,
+html.k-theme-morph .k-piece,
+html.k-theme-morph .k-stats,
+html.k-theme-morph .k-stat,
+html.k-theme-morph .k-head,
+html.k-theme-morph .k-title,
+html.k-theme-morph .k-apptitle,
+html.k-theme-morph .k-appsub,
+html.k-theme-morph .k-status,
+html.k-theme-morph .k-table th,
+html.k-theme-morph .k-table td,
+html.k-theme-morph .k-pill,
+html.k-theme-morph .k-dot,
+html.k-theme-morph .k-count,
+html.k-theme-morph .k-tile,
+html.k-theme-morph .k-input,
+html.k-theme-morph .k-btn,
+html.k-theme-morph .k-chip,
+html.k-theme-morph .k-li,
+html.k-theme-morph .k-qrow,
+html.k-theme-morph .k-sticky-band,
+html.k-theme-morph .k-sec-frame,
+html.k-theme-morph .k-avatar {
+  transition:
+    background-color .52s cubic-bezier(.22, 1, .36, 1),
+    color .52s cubic-bezier(.22, 1, .36, 1),
+    border-color .52s cubic-bezier(.22, 1, .36, 1),
+    border-radius .52s cubic-bezier(.22, 1, .36, 1) !important;
+}
 
 /* ---------- app shell ---------- */
 .k-app { max-width: 2600px; margin: 0 auto; padding: 10px 18px 28px; }

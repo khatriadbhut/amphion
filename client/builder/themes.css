@@ -55,7 +55,7 @@
 :root:not([data-theme="light"]) .bar{padding-left:20px;border-color:#ffffff1c}
 :root:not([data-theme="light"]) body[data-phase=working] .bar::before{content:"";position:absolute;left:0;right:0;bottom:0;height:1px;background:linear-gradient(90deg,transparent,#f0b06a,transparent);background-size:40% 100%;background-repeat:no-repeat;animation:scan 1.2s linear infinite}
 @keyframes scan{from{background-position:-40% 0}to{background-position:140% 0}}
-:root:not([data-theme="light"]) .bar-glyph{width:9px;height:9px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#fff4,#f0b06a);border:1.5px solid transparent;box-shadow:0 0 16px #f0b06a99;transform:rotate(0deg)}
+:root:not([data-theme="light"]) .bar-glyph{width:9px;height:9px;border-radius:5px;background:radial-gradient(circle at 35% 35%,#fff4,#f0b06a);border:1.5px solid transparent;box-shadow:0 0 16px #f0b06a99;transform:rotate(0deg)}
 :root:not([data-theme="light"]) .send{width:36px;height:36px;border-radius:18px;background:#f3f1ec;color:#141414;overflow:hidden}
 :root:not([data-theme="light"]) .send.timing{background:#dcdad3}
 :root:not([data-theme="light"]) .send .budget rect{rx:16.75px}
@@ -84,11 +84,12 @@
   --island-ind:#13202b12;--island-ind-line:#13202b18;--island-divider:#13202b22;
 }
 
-:root[data-theme="light"] body{
-  background-color:#eef1f2;
+body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;opacity:0;
   background-image:linear-gradient(#dfe5e9 1px,transparent 1px),linear-gradient(90deg,#dfe5e9 1px,transparent 1px);
-  background-size:28px 28px;
-}
+  background-size:28px 28px}
+:root[data-theme="light"] body{background-color:#eef1f2}
+:root[data-theme="light"] body::before{opacity:1}
+:root[data-theme="light"] body.full-preview::before{opacity:0}
 :root[data-theme="light"] .wires{display:block;z-index:4;opacity:1}
 :root:not([data-theme="light"]) .wires{display:block;z-index:4;opacity:0}
 :root[data-theme="light"] .wires path{fill:none;stroke:#2550c8;stroke-width:1.25;stroke-dasharray:4 4;opacity:.65}
@@ -117,11 +118,13 @@
 
 :root[data-theme="light"] .bar{padding-left:16px}
 :root[data-theme="light"] body[data-phase=working] .bar::before{content:"";position:absolute;left:0;right:0;bottom:0;height:2px;background:linear-gradient(90deg,transparent,#2550c8,transparent);background-size:40% 100%;background-repeat:no-repeat;animation:scan 1.2s linear infinite}
-:root[data-theme="light"] .bar-glyph{border-radius:0;width:8px;height:8px;background:none;border:1.5px solid #2550c8;transform:rotate(45deg)}
+:root[data-theme="light"] .bar-glyph{border-radius:0px;width:8px;height:8px;background:none;border:1.5px solid #2550c8;transform:rotate(45deg)}
 :root[data-theme="light"] .send{width:36px;height:36px;border-radius:4px;background:#13202b;color:#fbfcfc;overflow:hidden}
 :root[data-theme="light"] .send.timing{background:#293947}
 :root[data-theme="light"] .send .budget rect{rx:4px}
 
+:root[data-theme="light"] .dock button,
+:root[data-theme="light"] .dock .island-ind{border-radius:5px}
 :root[data-theme="light"] .dock button em{background:#13202b;color:#fbfcfc;border-radius:4px}
 :root[data-theme="light"] .primary,
 :root[data-theme="light"] .opt.on{background:#2550c8;color:#ffffff;border-color:#2550c8}
@@ -148,38 +151,23 @@
 :root[data-theme="light"] .send-confirmation::backdrop{background:#13202b55}
 :root[data-theme="light"] .confirm{background:#fbfcfc;border-color:#13202b40;box-shadow:0 0 0 100vmax #13202b55}
 
-/* Cross-fade everything together over 420ms via the View Transitions API */
-::view-transition-old(root),
-::view-transition-new(root){
-  mix-blend-mode:normal;
-  animation-duration:420ms;
-  animation-fill-mode:both;
-}
-::view-transition-old(root){
-  animation-name:amphionThemeHold;
-  animation-timing-function:linear;
-  z-index:1;
-}
-::view-transition-new(root){
-  animation-name:amphionThemeIn;
-  animation-timing-function:cubic-bezier(.22,1,.36,1);
-  z-index:2;
-}
-@keyframes amphionThemeHold{from{opacity:1}to{opacity:1}}
-@keyframes amphionThemeIn{from{opacity:0}to{opacity:1}}
-
-/* Fallback CSS colour/surface transitions where document.startViewTransition is unsupported */
+/* Seamless live mode morph: every corner radius, colour, border, drafting grid, orb, and wire
+   interpolates together over 520ms (no flat bitmap cross-fade) while the sealed iframe morphs in sync. */
 html.theme-morphing body,
 html.theme-morphing .frame,
 html.theme-morphing .frame-head,
 html.theme-morphing .split-pane,
 html.theme-morphing .split-head,
+html.theme-morphing .split-pieces,
+html.theme-morphing .split-handle i,
 html.theme-morphing .bar,
 html.theme-morphing .bar-glyph,
 html.theme-morphing .changed,
 html.theme-morphing .send,
+html.theme-morphing .hist-btn,
 html.theme-morphing .mark-tile,
 html.theme-morphing .appline,
+html.theme-morphing .appstate,
 html.theme-morphing .top-icon,
 html.theme-morphing .avatar,
 html.theme-morphing .ring-wheel,
@@ -197,33 +185,54 @@ html.theme-morphing .toast,
 html.theme-morphing .sheet,
 html.theme-morphing .sheet-head,
 html.theme-morphing .dock button,
-html.theme-morphing #preview{
+html.theme-morphing .dock-gap,
+html.theme-morphing .dock .island-ind,
+html.theme-morphing .primary,
+html.theme-morphing .ghost,
+html.theme-morphing .wide,
+html.theme-morphing .opt,
+html.theme-morphing .tabs,
+html.theme-morphing .tabs button,
+html.theme-morphing #arrangeBtn,
+html.theme-morphing .tog,
+html.theme-morphing .connections-panel .connection-toggle input[type=checkbox],
+html.theme-morphing .item,
+html.theme-morphing .item-now,
+html.theme-morphing .sheet select,
+html.theme-morphing #preview,
+html.theme-morphing #preview iframe{
   transition:
-    background-color .42s cubic-bezier(.22,1,.36,1),
-    border-color .42s cubic-bezier(.22,1,.36,1),
-    border-radius .42s cubic-bezier(.22,1,.36,1),
-    color .42s cubic-bezier(.22,1,.36,1),
-    box-shadow .42s cubic-bezier(.22,1,.36,1),
-    transform .42s cubic-bezier(.22,1,.36,1) !important;
+    background-color .52s cubic-bezier(.22,1,.36,1),
+    border-color .52s cubic-bezier(.22,1,.36,1),
+    border-radius .52s cubic-bezier(.22,1,.36,1),
+    color .52s cubic-bezier(.22,1,.36,1),
+    transform .52s cubic-bezier(.22,1,.36,1) !important;
+}
+html.theme-morphing .ring-slices path,
+html.theme-morphing .ring-slices text,
+html.theme-morphing .ring-spin-arc,
+html.theme-morphing .send .budget rect{
+  transition:
+    fill .52s cubic-bezier(.22,1,.36,1),
+    stroke .52s cubic-bezier(.22,1,.36,1) !important;
 }
 html.theme-morphing .island-shape,
 html.theme-morphing .island-ring,
 html.theme-morphing .history-shape,
 html.theme-morphing .history-ring{
-  transition:background-color .42s cubic-bezier(.22,1,.36,1) !important;
+  transition:background-color .52s cubic-bezier(.22,1,.36,1) !important;
 }
 html.theme-morphing .island-dim{
-  transition:background-color .42s cubic-bezier(.22,1,.36,1),opacity 260ms ease !important;
+  transition:background-color .52s cubic-bezier(.22,1,.36,1),opacity .52s cubic-bezier(.22,1,.36,1) !important;
 }
+html.theme-morphing body::before,
 html.theme-morphing .bgfx i,
 html.theme-morphing .wires{
-  transition:opacity .42s cubic-bezier(.22,1,.36,1) !important;
+  transition:opacity .52s cubic-bezier(.22,1,.36,1) !important;
 }
 @media (prefers-reduced-motion:reduce){
-  ::view-transition-old(root),
-  ::view-transition-new(root){animation-duration:110ms}
   html.theme-morphing *{transition:none !important}
-  .bgfx i,.wires{transition:none !important}
+  body::before,.bgfx i,.wires{transition:none !important}
 }
 
 /* Compact two-option Appearance switch in Settings */

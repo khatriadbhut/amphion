@@ -1352,9 +1352,20 @@ export function builderControls(send: (message: unknown) => void) {
     window.removeEventListener('amphion:layout-rendered', onLayoutRendered);
   }
 
+  let themeMorphTimer = 0;
   return (msg: any) => {
     if (msg.action === 'theme' && (msg.theme === 'dark' || msg.theme === 'light')) {
-      document.documentElement.dataset.theme = msg.theme;
+      if (document.documentElement.dataset.theme === msg.theme) return;
+      clearTimeout(themeMorphTimer);
+      if (!reducedMotion()) {
+        document.documentElement.classList.add('k-theme-morph');
+        void document.documentElement.offsetHeight;
+        document.documentElement.dataset.theme = msg.theme;
+        themeMorphTimer = window.setTimeout(() => document.documentElement.classList.remove('k-theme-morph'), 560);
+      } else {
+        document.documentElement.classList.remove('k-theme-morph');
+        document.documentElement.dataset.theme = msg.theme;
+      }
     }
     if (msg.action === 'highlight' && typeof msg.id === 'string' && ID.test(msg.id)) {
       const el = area(msg.id); if (!el) return;

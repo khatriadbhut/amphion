@@ -53,6 +53,8 @@ export const PH = 40;
 export const PANEL_W = 460;
 export const R_PILL = 20;
 export const R_PANEL = 26;
+export const R_PILL_LIGHT = 7;
+export const R_PANEL_LIGHT = 8;
 export const M = 34;
 export const SHAPE_W = PANEL_W + 2 * M;
 
@@ -100,8 +102,14 @@ export function spring({ stiffness, damping, mass = 1 }: SpringConfig): SpringCu
   };
 }
 
-export function box(open: boolean, h = PH): ShapeBox {
-  return open ? { w: PANEL_W, h, r: R_PANEL } : { w: PW, h: PH, r: R_PILL };
+function isLightTheme(): boolean {
+  return typeof document !== 'undefined' && document.documentElement.dataset.theme === 'light';
+}
+
+export function box(open: boolean, h = PH, light = isLightTheme()): ShapeBox {
+  return open
+    ? { w: PANEL_W, h, r: light ? R_PANEL_LIGHT : R_PANEL }
+    : { w: PW, h: PH, r: light ? R_PILL_LIGHT : R_PILL };
 }
 
 export function parseClip(c: string, shapeH: number): ShapeBox | null {
@@ -265,6 +273,45 @@ export class IslandDock {
     this.currentBox = target;
     this.lastStartBox = target;
     this.targetH = target.h;
+  }
+
+  /** Smoothly morph island corners when switching Dark (pill) <-> Light (schematic). */
+  syncThemeCorners(animate = true): void {
+    const target = box(this.isOpen, this.isOpen ? this.targetH : PH);
+    if (!animate || this.reducedMotion()) {
+      this.snapShape(target);
+      return;
+    }
+    const live = parseClip(getComputedStyle(this.shape).clipPath, this.shapeH) ?? this.currentBox;
+    if (Math.abs(live.r - target.r) < 0.25 && Math.abs(live.w - target.w) < 0.5 && Math.abs(live.h - target.h) < 0.5) {
+      return;
+    }
+    this.anims.forEach((a) => a.cancel());
+    this.anims = [];
+    this.lastStartBox = live;
+    this.animStartedAt = performance.now();
+    this.currentBox = target;
+    this.targetH = target.h;
+
+    const D = 520;
+    const N = 32;
+    const shapeFrames: Keyframe[] = [];
+    const ringFrames: Keyframe[] = [];
+    // Smooth exponential ease-out matching the builder's 520ms corner & colour morph
+    const ease = (t: number) => 1 - Math.pow(1 - t, 3.2);
+    for (let i = 0; i <= N; i++) {
+      const t = i / N;
+      const e = ease(t);
+      const w = live.w + (target.w - live.w) * e;
+      const h = live.h + (target.h - live.h) * e;
+      const r = live.r + (target.r - live.r) * e;
+      shapeFrames.push({ offset: t, clipPath: this.ins(w, h, r) });
+      ringFrames.push({ offset: t, clipPath: hairlinePath(w, h, r) });
+    }
+    this.anims.push(
+      this.shape.animate(shapeFrames, { duration: D, easing: 'linear', fill: 'forwards' }),
+      this.ring.animate(ringFrames, { duration: D, easing: 'linear', fill: 'forwards' }),
+    );
   }
 
   /** Interruptible per-axis spring morph (ported verbatim from flow.html). */
