@@ -29,6 +29,11 @@ export function useCollection(id: string | undefined) {
   const [error, setError] = useState<string | null>(null);
   const load = useCallback(() => { if (!id) return; setError(null); app.list(id).then(setRows, (e: Error) => setError(e.message)); }, [id]);
   useEffect(load, [load]);
+  useEffect(() => {
+    const onReload = () => load();
+    window.addEventListener('amphion:data-changed', onReload);
+    return () => window.removeEventListener('amphion:data-changed', onReload);
+  }, [load]);
   const save = async (row: Record<string, any>, existing?: Row) => {
     const { id: rid, _rev, _updatedAt, ...clean } = { ...(existing ?? {}), ...row } as any;
     const saved = await app.save(id, clean, existing ? { id: existing.id, rev: existing._rev } : {});
@@ -231,24 +236,8 @@ export function SpecApp({ spec, logic, custom = {} }: { spec: Spec; logic: Recor
       case 'number': { const r = L(p.logic); return <NumberPiece {...common} label={p.label} value={r.value} unit={p.unit} digits={p.digits} caption={r.error ?? p.caption} />; }
       case 'table': {
         const tableRows: Row[] = d?.rows ?? [];
-        let markedPrimary = false;
-        return <TablePiece {...common} searchable={p.searchable} rows={tableRows} state={stateOf(d, 'Nothing here yet.')}
-          defaultSort={p.sort ? { key: p.sort.field, dir: p.sort.dir } : undefined} rowClass={(r: Row) => (p.highlight && matches(r, p.highlight) ? 'overdue' : undefined)}
-          columns={p.columns.map((c: any) => {
-            const fmt = c.format ?? F[c.field]?.type ?? 'text';
-            const isText = ['text', 'longtext'].includes(fmt);
-            const hasTones = !!F[c.field]?.tones;
-            const longest = fmt === 'select' && !hasTones
-              ? tableRows.reduce((m, r) => Math.max(m, String(r[c.field] ?? '').length), 0)
-              : 0;
-            const longSelect = fmt === 'select' && !hasTones && longest > 16;
-            const nowrap = (!isText && !longSelect) || hasTones;
-            const isPrimary = !markedPrimary && isText && !hasTones;
-            if (isPrimary) markedPrimary = true;
-            return { key: c.field, label: c.label ?? label(c.field), numeric: ['number', 'money', 'percent', 'bar'].includes(fmt),
-              nowrap, className: isPrimary ? 'k-primary-col' : isText && !hasTones ? 'k-text-col' : longSelect ? 'k-compact-col' : undefined,
-              render: (r: Row) => fmtField(r[c.field], F[c.field], fmt) };
-          })} />;
+        const collection = p.source?.collection ? collections[p.source.collection] : p.collection ? collections[p.collection] : undefined;
+        return <TableFromSpec p={p} common={common} rows={tableRows} F={F} label={label} collection={collection} save={d?.save} remove={d?.remove} state={stateOf(d, 'Nothing here yet.')} />;
       }
       case 'queue': {
         const rows: Row[] = d?.rows ?? [];
@@ -623,6 +612,131 @@ function SquareGrid({ layout: saved, pieces, render }: { layout: Layout; pieces:
         })}
       </div>
     </>
+  );
+}
+
+/* ------------------------------------------------------------------ table from spec (with inline row edit for collections) */
+function TableFromSpec({ p, common, rows, F, label, collection, save, remove, state }: any) {
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [draft, setDraft] = useState<Record<string, any>>({});
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const editRef = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (editingId) requestAnimationFrame(() => editRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }));
+  }, [editingId]);
+  const editable = !!save && !!collection;
+  const editingRow = editingId ? rows.find((r: Row) => r.id === editingId) : undefined;
+  const editFields: any[] = useMemo(() => {
+    if (!collection) return [];
+    const seen = new Set<string>();
+    const ordered: any[] = [];
+    for (const c of p.columns ?? []) {
+      const f = collection.fields.find((x: any) => x.id === c.field);
+      if (f && !seen.has(f.id)) { seen.add(f.id); ordered.push(f); }
+    }
+    for (const f of collection.fields ?? []) {
+      if (!seen.has(f.id)) { seen.add(f.id); ordered.push(f); }
+    }
+    return ordered;
+  }, [collection, p.columns]);
+
+  const startEdit = (r: Row) => {
+    if (!editable) return;
+    if (editingId === r.id) { setEditingId(null); setErr(null); return; }
+    const next: Record<string, any> = {};
+    for (const f of editFields) next[f.id] = r[f.id] ?? '';
+    setEditingId(r.id);
+    setDraft(next);
+    setErr(null);
+  };
+  const submitEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingRow || !save) return;
+    setBusy(true); setErr(null);
+    try {
+      const patch: Record<string, any> = {};
+      for (const f of editFields) {
+        const raw = draft[f.id];
+        if (f.type === 'boolean') patch[f.id] = raw === true || raw === 'Yes';
+        else if (['number', 'money', 'percent'].includes(f.type)) patch[f.id] = raw === '' || raw === null || raw === undefined ? null : Number(raw);
+        else patch[f.id] = raw;
+      }
+      await save(patch, editingRow);
+      setEditingId(null);
+    } catch (ex: any) {
+      setErr(ex?.message || 'Could not save changes.');
+    } finally {
+      setBusy(false);
+    }
+  };
+  const deleteRow = async () => {
+    if (!editingRow || !remove) return;
+    setBusy(true); setErr(null);
+    try {
+      await remove(editingRow);
+      setEditingId(null);
+    } catch (ex: any) {
+      setErr(ex?.message || 'Could not remove this entry.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  let markedPrimary = false;
+  const columns = p.columns.map((c: any) => {
+    const fmt = c.format ?? F[c.field]?.type ?? 'text';
+    const isText = ['text', 'longtext'].includes(fmt);
+    const hasTones = !!F[c.field]?.tones;
+    const longest = fmt === 'select' && !hasTones
+      ? rows.reduce((m: number, r: Row) => Math.max(m, String(r[c.field] ?? '').length), 0)
+      : 0;
+    const longSelect = fmt === 'select' && !hasTones && longest > 16;
+    const nowrap = (!isText && !longSelect) || hasTones;
+    const isPrimary = !markedPrimary && isText && !hasTones;
+    if (isPrimary) markedPrimary = true;
+    return {
+      key: c.field, label: c.label ?? label(c.field), numeric: ['number', 'money', 'percent', 'bar'].includes(fmt),
+      nowrap, className: isPrimary ? 'k-primary-col' : isText && !hasTones ? 'k-text-col' : longSelect ? 'k-compact-col' : undefined,
+      render: (r: Row) => fmtField(r[c.field], F[c.field], fmt),
+    };
+  });
+
+  return (
+    <div className="k-table-host">
+      <TablePiece {...common} searchable={p.searchable} rows={rows} state={state}
+        status={common.status ?? (rows.length > 0 && editable ? <>Showing <b>{rows.length}</b>. Click a row to edit.</> : undefined)}
+        defaultSort={p.sort ? { key: p.sort.field, dir: p.sort.dir } : undefined}
+        onRowClick={editable ? startEdit : undefined}
+        rowClass={(r: Row) => [p.highlight && matches(r, p.highlight) ? 'overdue' : '', editingId === r.id ? 'editing' : ''].filter(Boolean).join(' ') || undefined}
+        columns={columns} />
+      {editable && editingRow && (
+        <form ref={editRef} className="k-row-edit" onSubmit={submitEdit} onKeyDown={(e) => { if (e.key === 'Escape') { setEditingId(null); setErr(null); } }}>
+          <div className="k-row-edit-grid">
+            {editFields.map((f: any) => {
+              const val = draft[f.id];
+              const set = (v: any) => setDraft((prev) => ({ ...prev, [f.id]: v }));
+              const control = f.type === 'select'
+                ? <Select options={['', ...(f.options ?? [])]} value={val ?? ''} onChange={(e) => set(e.target.value)} />
+                : f.type === 'boolean'
+                  ? <Select options={['Yes', 'No']} value={val === true || val === 'Yes' ? 'Yes' : 'No'} onChange={(e) => set(e.target.value === 'Yes')} />
+                  : f.type === 'longtext'
+                    ? <TextArea value={val ?? ''} onChange={(e) => set(e.target.value)} />
+                    : <Input type={f.type === 'date' ? 'date' : f.type === 'email' ? 'email' : f.type === 'phone' ? 'tel' : 'text'}
+                        inputMode={['number', 'money', 'percent'].includes(f.type) ? 'decimal' : undefined}
+                        value={val ?? ''} onChange={(e) => set(e.target.value)} />;
+              return <Field key={f.id} id={`re-${f.id}`} label={f.label}>{control}</Field>;
+            })}
+          </div>
+          {err && <div className="k-error" role="alert">{err}</div>}
+          <div className="k-row-edit-acts">
+            <Button type="submit" kind="primary" busy={busy}>Save</Button>
+            <Button type="button" kind="quiet" onClick={() => { setEditingId(null); setErr(null); }}>Cancel</Button>
+            {remove && <Button type="button" kind="quiet" onClick={deleteRow} disabled={busy} style={{ marginLeft: 'auto', color: 'var(--s-blocked)' }}>Remove</Button>}
+          </div>
+        </form>
+      )}
+    </div>
   );
 }
 

@@ -119,6 +119,44 @@ export function mountAppRoutes(app: Express, db: DB) {
     });
     res.json({ versionN: v.n, collections, queries });
   }));
+  app.put('/api/apps/:id/data/:collection/:rowId', requirePerson, wrap((req, res) => {
+    const a = access(req);
+    const v = version(a, typeof req.query.version === 'string' && req.query.version ? req.query.version : a.draft_version_id);
+    const s = specOf(v);
+    const col = (s.collections ?? []).find(c => c.id === req.params.collection);
+    if (!col) throw new AppError(404, 'That collection does not exist in this version.');
+    const existing = db.prepare('SELECT id, row, rev FROM app_data WHERE id = ? AND app_id = ? AND collection = ? AND is_sample = 1').get(req.params.rowId, a.id, col.id) as { id: string; row: string; rev: number } | undefined;
+    if (!existing) throw new AppError(404, 'That sample row was not found.');
+    const body = z.object({ values: z.record(z.string(), z.unknown()) }).strict().parse(req.body);
+    const fieldById = new Map(col.fields.map(f => [f.id, f]));
+    const next = { ...json<Record<string, unknown>>(existing.row, {}) };
+    for (const [k, raw] of Object.entries(body.values)) {
+      const f = fieldById.get(k);
+      if (!f) throw new AppError(400, `Unknown field "${k}".`);
+      if (raw === '' || raw === null || raw === undefined) {
+        next[k] = f.type === 'boolean' ? false : null;
+      } else if (['number', 'money', 'percent'].includes(f.type)) {
+        const n = Number(raw);
+        if (!Number.isFinite(n)) throw new AppError(400, `${f.label} must be a number.`);
+        next[k] = n;
+      } else if (f.type === 'boolean') {
+        next[k] = raw === true || raw === 'true' || raw === 'Yes';
+      } else {
+        next[k] = String(raw).slice(0, 2000);
+      }
+    }
+    const ts = now();
+    db.prepare('UPDATE app_data SET row = ?, rev = rev + 1, updated_by = ?, updated_at = ? WHERE id = ?').run(JSON.stringify(next), req.person!.id, ts, existing.id);
+    audit(db, { appId: a.id, userId: req.person!.id, action: 'app.data_edit', detail: { collection: col.id, rowId: existing.id } });
+    res.json({ id: existing.id, updatedAt: ts, values: next });
+  }));
+  app.delete('/api/apps/:id/data/:collection/:rowId', requirePerson, wrap((req, res) => {
+    const a = access(req);
+    const info = db.prepare('DELETE FROM app_data WHERE id = ? AND app_id = ? AND collection = ? AND is_sample = 1').run(req.params.rowId, a.id, req.params.collection);
+    if (!info.changes) throw new AppError(404, 'That sample row was not found.');
+    audit(db, { appId: a.id, userId: req.person!.id, action: 'app.data_delete', detail: { collection: req.params.collection, rowId: req.params.rowId } });
+    res.json({ ok: true });
+  }));
   app.post('/api/apps/:id/restore', requirePerson, wrap((req, res) => {
     const a = access(req), body = z.object({ versionId: z.string() }).strict().parse(req.body), v = version(a, body.versionId);
     const live = a.published_version_id ? version(a, a.published_version_id) : undefined;

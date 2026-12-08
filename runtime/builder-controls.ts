@@ -1402,6 +1402,9 @@ export function builderControls(send: (message: unknown) => void) {
         document.documentElement.dataset.theme = msg.theme;
       }
     }
+    if (msg.action === 'reload_data') {
+      window.dispatchEvent(new CustomEvent('amphion:data-changed'));
+    }
     if (msg.action === 'highlight' && typeof msg.id === 'string' && ID.test(msg.id)) {
       const el = area(msg.id); if (!el) return;
       el.scrollIntoView({ block: 'center', behavior: reducedMotion() ? 'instant' : 'smooth' });

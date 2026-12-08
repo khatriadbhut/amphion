@@ -1087,7 +1087,7 @@ async function renderSplitContent() {
     piecesBar.hidden = true; copyBtn.hidden = true; S.splitSource = undefined; S.splitMap = undefined;
     const data = await api<{
       versionN: number;
-      collections: { id: string; label: string; fields: { id: string; label: string; type: string; required?: boolean; patientDetail?: boolean }[]; savedCount: number; sampleCount: number; sampleRows: { id: string; updatedAt: string; values: Record<string, unknown> }[] }[];
+      collections: { id: string; label: string; fields: { id: string; label: string; type: string; options?: string[]; required?: boolean; patientDetail?: boolean }[]; savedCount: number; sampleCount: number; sampleRows: { id: string; updatedAt: string; values: Record<string, unknown> }[] }[];
       queries: { name: string; description: string; patientDetails: boolean; columns: { name: string; type: string }[] }[];
     }>(`/api/apps/${a.id}/data?version=${encodeURIComponent(vid)}`);
     if (S.split !== 'data' || S.app?.id !== a.id) return;
@@ -1095,14 +1095,96 @@ async function renderSplitContent() {
     const fmt = (val: unknown) => val === null || val === undefined || val === '' ? '—' : typeof val === 'boolean' ? (val ? 'Yes' : 'No') : typeof val === 'object' ? JSON.stringify(val) : String(val);
     const colsHtml = data.collections.map(c => {
       const table = c.sampleRows.length
-        ? `<div class="data-scroll"><table class="data-table"><thead><tr>${c.fields.map(f => `<th>${esc(f.label)}<small>${esc(f.type)}${f.patientDetail ? ' · <span class="tag">patient detail</span>' : ''}</small></th>`).join('')}</tr></thead><tbody>${c.sampleRows.map(r => `<tr>${c.fields.map(f => `<td title="${esc(fmt(r.values[f.id]))}">${esc(fmt(r.values[f.id]))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`
+        ? `<div class="data-scroll"><table class="data-table" data-col="${esc(c.id)}"><thead><tr>${c.fields.map(f => `<th>${esc(f.label)}<small>${esc(f.type)}${f.patientDetail ? ' · <span class="tag">patient detail</span>' : ''}</small></th>`).join('')}</tr></thead><tbody>${c.sampleRows.map(r => `<tr data-row="${esc(r.id)}">${c.fields.map(f => `<td class="data-editable" data-col="${esc(c.id)}" data-row="${esc(r.id)}" data-field="${esc(f.id)}" title="Click to edit · ${esc(fmt(r.values[f.id]))}">${esc(fmt(r.values[f.id]))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`
         : `<div class="data-scroll"><table class="data-table"><thead><tr><th>Field</th><th>Kind</th><th>Notes</th></tr></thead><tbody>${c.fields.map(f => `<tr><td>${esc(f.label)}</td><td>${esc(f.type)}</td><td>${f.patientDetail ? '<span class="tag">patient detail</span>' : f.required ? 'Required' : '—'}</td></tr>`).join('')}</tbody></table></div>`;
       return `<div class="data-sec"><div class="data-sec-head"><h4>${esc(c.label)}</h4><span class="data-counts"><span>${c.savedCount} saved</span><span>·</span><span>${c.sampleCount} sample rows</span></span></div>${table}</div>`;
     }).join('');
     const queriesHtml = data.queries.length
       ? `<div class="data-sec"><div class="data-sec-head"><h4>Company queries</h4><span class="data-counts">${data.queries.length} read-only</span></div>${data.queries.map(q => `<div class="query-card"><div class="query-head"><span class="query-name">${esc(q.name)}</span>${q.patientDetails ? '<span class="tag">patient details</span>' : ''}</div>${q.description ? `<p class="query-desc">${esc(q.description)}</p>` : ''}${q.columns.length ? `<div class="query-cols">${q.columns.map(col => `<span class="query-col"><b>${esc(col.name)}</b> ${esc(col.type)}</span>`).join('')}</div>` : ''}</div>`).join('')}</div>`
       : '';
-    body.innerHTML = `<div class="data-view"><p class="data-note">Drafts use sample data. Restoring keeps saved entries.</p>${colsHtml}${queriesHtml}${!colsHtml && !queriesHtml ? '<p class="data-note">This app doesn’t store rows or read company data.</p>' : ''}</div>`;
+    const hasEditable = data.collections.some(c => c.sampleRows.length > 0);
+    body.innerHTML = `<div class="data-view"><p class="data-note">${hasEditable ? 'Click any cell to edit sample data. Changes update the live preview immediately.' : 'Drafts use sample data. Restoring keeps saved entries.'}</p>${colsHtml}${queriesHtml}${!colsHtml && !queriesHtml ? '<p class="data-note">This app doesn’t store rows or read company data.</p>' : ''}</div>`;
+    const colMap = new Map(data.collections.map(c => [c.id, c]));
+    body.querySelectorAll<HTMLTableCellElement>('td.data-editable').forEach(td => {
+      td.onclick = () => {
+        if (td.classList.contains('editing')) return;
+        const col = colMap.get(td.dataset.col!);
+        const row = col?.sampleRows.find(r => r.id === td.dataset.row);
+        const field = col?.fields.find(f => f.id === td.dataset.field);
+        if (!col || !row || !field) return;
+        const prev = row.values[field.id];
+        td.classList.add('editing');
+        let ctl: HTMLInputElement | HTMLSelectElement;
+        if (field.type === 'select' && field.options?.length) {
+          const sel = document.createElement('select');
+          for (const opt of ['', ...field.options]) {
+            const o = document.createElement('option'); o.value = opt; o.textContent = opt || '—';
+            if (String(prev ?? '') === opt) o.selected = true;
+            sel.append(o);
+          }
+          ctl = sel;
+        } else if (field.type === 'boolean') {
+          const sel = document.createElement('select');
+          for (const [val, lbl] of [['true', 'Yes'], ['false', 'No']] as const) {
+            const o = document.createElement('option'); o.value = val; o.textContent = lbl;
+            if (Boolean(prev) === (val === 'true')) o.selected = true;
+            sel.append(o);
+          }
+          ctl = sel;
+        } else {
+          const inp = document.createElement('input');
+          inp.type = field.type === 'date' ? 'date' : ['number', 'money', 'percent'].includes(field.type) ? 'number' : 'text';
+          if (inp.type === 'number') inp.step = 'any';
+          inp.value = prev === null || prev === undefined ? '' : String(prev);
+          ctl = inp;
+        }
+        ctl.className = 'data-cell-input';
+        td.replaceChildren(ctl);
+        ctl.focus();
+        if (ctl instanceof HTMLInputElement && ctl.type !== 'date') ctl.select();
+        let done = false;
+        const restore = (val: unknown) => {
+          td.classList.remove('editing');
+          const txt = fmt(val);
+          td.textContent = txt;
+          td.title = `Click to edit · ${txt}`;
+        };
+        const commit = async () => {
+          if (done) return;
+          done = true;
+          const raw = ctl.value;
+          const parsed = field.type === 'boolean'
+            ? raw === 'true'
+            : ['number', 'money', 'percent'].includes(field.type)
+              ? (raw.trim() === '' ? null : Number(raw))
+              : (raw === '' ? null : raw);
+          if (parsed === prev || (parsed === null && (prev === null || prev === undefined || prev === ''))) {
+            restore(prev);
+            return;
+          }
+          try {
+            const updated = await api<{ id: string; updatedAt: string; values: Record<string, unknown> }>(
+              `/api/apps/${a.id}/data/${encodeURIComponent(col.id)}/${encodeURIComponent(row.id)}?version=${encodeURIComponent(vid)}`,
+              'PUT',
+              { values: { [field.id]: parsed } },
+            );
+            row.values = updated.values;
+            restore(updated.values[field.id]);
+            S.frame?.host.command('reload_data');
+          } catch (ex) {
+            restore(prev);
+            toast((ex as Error).message || 'Could not save cell.');
+          }
+        };
+        ctl.addEventListener('keydown', ev => {
+          const e = ev as KeyboardEvent;
+          if (e.key === 'Escape') { done = true; restore(prev); }
+          else if (e.key === 'Enter') { e.preventDefault(); void commit(); }
+        });
+        if (ctl instanceof HTMLSelectElement) ctl.addEventListener('change', () => { void commit(); });
+        ctl.addEventListener('blur', () => { void commit(); });
+      };
+    });
     body.querySelectorAll<HTMLElement>('.data-scroll').forEach(el => attachScrollFade(el, 'x'));
     refreshScrollFade(body);
   }
