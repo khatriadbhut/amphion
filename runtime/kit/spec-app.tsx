@@ -358,7 +358,7 @@ function SquareGrid({ layout: saved, pieces, render }: { layout: Layout; pieces:
     el.querySelectorAll<HTMLElement>('[data-area]').forEach((a) => {
       if (a.hidden) return;
       const id = a.dataset.area!; const piece = a.firstElementChild as HTMLElement | null;
-      if (piece) next[id] = Math.ceil((piece.getBoundingClientRect().height + gap) / u - 0.01);
+      if (piece) next[id] = Math.max(1, Math.ceil((piece.getBoundingClientRect().height + gap) / u - 0.12));
     });
     el.removeAttribute('data-measuring');
     setNeed((n) => (Object.keys(next).length === Object.keys(n).length && Object.keys(next).every((k) => n[k] === next[k]) ? n : next));
@@ -446,25 +446,64 @@ function SquareGrid({ layout: saved, pieces, render }: { layout: Layout; pieces:
     return hidden;
   }, [visibleSections, sectionCollapsed]);
 
-  // Stored heights are minimums. At 12 columns, pieces that start on the same row share one height, so neighbours'
-  // bottoms line up when one grows; in re-flowed layouts (8, 16, 20 cols) each piece keeps its own content height
-  // and never stretches to fill the row height. Sections also reserve clean top clearance for their 28 px header bar.
+  // When viewing (not arranging), let unpinned pieces hug their natural content height instead of
+  // holding dead bottom space from coarse cell defaults, and only align row-neighbour bottoms when
+  // they are already close (<= 2 quarter-cells) so a short card never stretches beside a tall table.
   const effective = useMemo(() => {
+    let base = layout;
+    if (!arranged) {
+      let shrank = false;
+      const placed = Object.fromEntries(Object.entries(layout.placed).map(([k, v]) => [k, { ...v }]));
+      const byTop = Object.values(layout.placed).sort((a, b) => a.y - b.y || a.x - b.x);
+      for (const orig of byTop) {
+        const cur = placed[orig.id];
+        const natural = need[orig.id] ?? 0;
+        if (!cur.pinned && natural > 0 && natural < cur.h) {
+          cur.h = Math.max(2, natural);
+          shrank = true;
+        }
+      }
+      if (shrank) {
+        for (const orig of byTop) {
+          const cur = placed[orig.id];
+          if (cur.pinned) continue;
+          let minGap = Infinity;
+          let lowest = 0;
+          for (const above of byTop) {
+            if (above.id === orig.id || above.y + above.h > orig.y) continue;
+            const overlapsX = above.x < orig.x + orig.w && orig.x < above.x + above.w;
+            if (!overlapsX) continue;
+            const prev = placed[above.id];
+            minGap = Math.min(minGap, orig.y - (above.y + above.h));
+            lowest = Math.max(lowest, prev.y + prev.h);
+          }
+          if (minGap !== Infinity) cur.y = Math.min(cur.y, lowest + minGap);
+        }
+        base = { ...layout, placed };
+      }
+    }
+
     const grown: Record<string, number> = {};
     if (reflowed) {
-      for (const p of Object.values(layout.placed)) {
+      for (const p of Object.values(base.placed)) {
         const h = need[p.id] ?? 0;
         if (h > p.h) grown[p.id] = h;
       }
     } else {
       const rows = new Map<number, string[]>();
-      for (const p of Object.values(layout.placed)) rows.set(p.y, [...(rows.get(p.y) ?? []), p.id]);
+      for (const p of Object.values(base.placed)) rows.set(p.y, [...(rows.get(p.y) ?? []), p.id]);
       for (const ids of rows.values()) {
-        const tallest = Math.max(...ids.map((id) => Math.max(need[id] ?? 0, layout.placed[id].h)));
-        for (const id of ids) if (tallest > layout.placed[id].h) grown[id] = tallest;
+        const heights = ids.map((id) => Math.max(need[id] ?? 0, base.placed[id].h));
+        const tallest = Math.max(...heights);
+        const shortest = Math.min(...heights);
+        const alignRow = ids.length > 1 && tallest - shortest <= 2;
+        ids.forEach((id, idx) => {
+          const target = alignRow ? tallest : heights[idx];
+          if (target > base.placed[id].h) grown[id] = target;
+        });
       }
     }
-    let next = Object.keys(grown).length ? applyContentHeights(layout, grown, gridUnits).layout : layout;
+    let next = Object.keys(grown).length ? applyContentHeights(base, grown, gridUnits).layout : base;
     if (visibleSections.length) {
       const placed = Object.fromEntries(Object.entries(next.placed).map(([k, v]) => [k, { ...v }]));
       const orderedSecs = [...visibleSections].sort((a, b) => a.y - b.y);
