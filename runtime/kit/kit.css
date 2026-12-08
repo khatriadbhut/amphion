@@ -269,6 +269,7 @@ select.k-input { appearance: none; background-image: var(--select-chevron); back
 .k-table th.k-nowrap { width: 1%; }
 .k-table td.k-nowrap { white-space: nowrap; }
 .k-table th.k-primary-col, .k-table td.k-primary-col { min-width: 190px; }
+.k-table th.k-text-col, .k-table td.k-text-col { min-width: 140px; }
 .k-table th.k-compact-col, .k-table td.k-compact-col { max-width: 155px; }
 .k-table th button { all: unset; cursor: pointer; display: inline-flex; gap: 4px; align-items: center; }
 .k-table th button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; border-radius: 4px; }
@@ -426,6 +427,7 @@ select.k-input { appearance: none; background-image: var(--select-chevron); back
 /* while measuring, pieces take their natural height (no fill, no transition) */
 [data-measuring] [data-area] { height: auto !important; transition: none !important; }
 [data-measuring] [data-area] > * { flex: none !important; }
+[data-resizing] [data-area] { transition: none !important; }
 
 /* ---------- arranging (runtime/builder-controls.ts) ---------- */
 [data-arranging] { --grid-dot: color-mix(in srgb, var(--ink) 30%, transparent); --squeeze: cubic-bezier(.16, 1, .3, 1); } /* the dots come forward */

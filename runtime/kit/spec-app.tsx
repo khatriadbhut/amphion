@@ -246,7 +246,7 @@ export function SpecApp({ spec, logic, custom = {} }: { spec: Spec; logic: Recor
             const isPrimary = !markedPrimary && isText && !hasTones;
             if (isPrimary) markedPrimary = true;
             return { key: c.field, label: c.label ?? label(c.field), numeric: ['number', 'money', 'percent', 'bar'].includes(fmt),
-              nowrap, className: isPrimary ? 'k-primary-col' : longSelect ? 'k-compact-col' : undefined,
+              nowrap, className: isPrimary ? 'k-primary-col' : isText && !hasTones ? 'k-text-col' : longSelect ? 'k-compact-col' : undefined,
               render: (r: Row) => fmtField(r[c.field], F[c.field], fmt) };
           })} />;
       }
@@ -364,35 +364,52 @@ function SquareGrid({ layout: saved, pieces, render }: { layout: Layout; pieces:
     setNeed((n) => (Object.keys(next).length === Object.keys(n).length && Object.keys(next).every((k) => n[k] === next[k]) ? n : next));
   }, [u, gap]);
 
+  const measureRef = useRef(measure);
+  measureRef.current = measure;
+  const sectionsRef = useRef(layout.sections);
+  sectionsRef.current = layout.sections;
+  const overrideRef = useRef(override);
+  overrideRef.current = override;
+  const liveCollapsedRef = useRef(liveCollapsed);
+  liveCollapsedRef.current = liveCollapsed;
+  const resizingRef = useRef(false);
+
   useLayoutEffect(() => {
     const el = box.current; if (!el) return;
     let frame = 0;
     let widthFrame = 0;
     let resizeMeasureTimer = 0;
     let lastW = el.clientWidth;
-    const later = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(measure); };
-    // Only re-measure when the grid's WIDTH changes; coalesce width updates to 1/frame and debounce
-    // data-measuring until resize settles so smooth split-pane glides never cancel piece transitions.
+    const later = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(() => measureRef.current()); };
+    // Create observers once per grid mount (never tear down on width changes).
+    // While width is actively resizing (split glide / drag), pause transitions & skip per-frame
+    // data-measuring reflows so pieces track the frame edge 1:1, then re-measure smoothly on settle.
     const ro = new ResizeObserver(() => {
       const w = el.clientWidth;
       if (w === lastW) return;
       lastW = w;
+      resizingRef.current = true;
+      el.setAttribute('data-resizing', '');
       cancelAnimationFrame(widthFrame);
       widthFrame = requestAnimationFrame(() => setWidth(w));
       clearTimeout(resizeMeasureTimer);
-      resizeMeasureTimer = window.setTimeout(later, 160);
+      resizeMeasureTimer = window.setTimeout(() => {
+        resizingRef.current = false;
+        el.removeAttribute('data-resizing');
+        later();
+      }, 170);
     });
     ro.observe(el);
     // content changes (data arriving, a tab switch, a row added) don't resize a filled piece, so watch them too.
     // Ignore mutations inside the arrange overlay (.k-arrange) so dragging/drawing doesn't fire data-measuring mid-animation.
     const mo = new MutationObserver((records) => {
       if (records.every((r) => (r.target as Element)?.closest?.('.k-arrange') || r.target.parentElement?.closest?.('.k-arrange'))) return;
-      later();
+      if (!resizingRef.current) later();
       // Collapsing never hides validation errors: if an alert/error appears inside a collapsed section, expand it (Astra 21).
-      const secs = layout.sections ?? [];
+      const secs = sectionsRef.current ?? [];
       if (secs.length) {
         for (const s of secs) {
-          const isCol = override ? !!s.collapsed : (liveCollapsed[s.id] ?? !!s.collapsed);
+          const isCol = overrideRef.current ? !!s.collapsed : (liveCollapsedRef.current[s.id] ?? !!s.collapsed);
           if (!isCol) continue;
           const hasErr = s.pieceIds.some((pid) => el.querySelector(`[data-area="${pid}"] [role="alert"], [data-area="${pid}"] .k-error`));
           if (hasErr) setLiveCollapsed((c) => ({ ...c, [s.id]: false }));
@@ -401,17 +418,24 @@ function SquareGrid({ layout: saved, pieces, render }: { layout: Layout; pieces:
     });
     mo.observe(el, { childList: true, subtree: true, characterData: true });
     setWidth(el.clientWidth);
-    return () => { ro.disconnect(); mo.disconnect(); cancelAnimationFrame(frame); cancelAnimationFrame(widthFrame); clearTimeout(resizeMeasureTimer); };
-  }, [measure, layout.sections, override, liveCollapsed]);
-  // On normal loads/updates, measure synchronously before paint so heights fit without flashing.
+    return () => {
+      ro.disconnect(); mo.disconnect();
+      cancelAnimationFrame(frame); cancelAnimationFrame(widthFrame); clearTimeout(resizeMeasureTimer);
+      resizingRef.current = false;
+      el.removeAttribute('data-resizing');
+    };
+  }, []);
+  // On normal loads/layout updates (not mid-width-resize), measure synchronously before paint so heights fit without flashing.
   // While arranging (override is set), let the 230 ms CSS squeeze transition finish before measuring natural heights,
   // otherwise data-measuring's `transition: none` cancels the animation on the very frame the layout changes.
+  const hasWidth = width > 0;
   useLayoutEffect(() => {
-    if (!arranged) { measure(); return; }
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) { measure(); return; }
-    const t = window.setTimeout(measure, 370);
+    if (!hasWidth || resizingRef.current) return;
+    if (!arranged) { measureRef.current(); return; }
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) { measureRef.current(); return; }
+    const t = window.setTimeout(() => measureRef.current(), 370);
     return () => clearTimeout(t);
-  }, [measure, layout, arranged]);
+  }, [hasWidth, layout, arranged, gap]);
 
   // Non-empty sections only (empty sections stay hidden in normal use; arrange mode draws their dotted outline)
   const visibleSections: Section[] = useMemo(() => (layout.sections ?? []).filter((s) => s.pieceIds.length > 0), [layout.sections]);
