@@ -157,6 +157,7 @@ export interface IslandOptions {
   dock: HTMLElement;
   sheet: HTMLElement;
   body: HTMLElement;
+  toast?: HTMLElement;
   onRequestClose: () => void;
 }
 
@@ -167,6 +168,7 @@ export class IslandDock {
   private readonly dock: HTMLElement;
   private readonly sheet: HTMLElement;
   private readonly body: HTMLElement;
+  private readonly toastEl: HTMLElement | null;
   private readonly ind: HTMLSpanElement;
   private readonly motionQuery: MediaQueryList | null;
   private readonly resizeObserver: ResizeObserver;
@@ -178,8 +180,10 @@ export class IslandDock {
   private contentAnims: Animation[] = [];
   private switchAnim: Animation | null = null;
   private closeAnim: Animation | null = null;
+  private toastAnim: Animation | null = null;
 
   private isOpen = false;
+  private toastActive = false;
   private currentPanel: string | null = null;
   private activeTool: string | null = null;
   private switching = false;
@@ -200,9 +204,10 @@ export class IslandDock {
     this.dock = opts.dock;
     this.sheet = opts.sheet;
     this.body = opts.body;
+    this.toastEl = opts.toast ?? null;
     this.motionQuery = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
 
-    this.shapeH = Math.max(760, this.maxPanelH() + 48);
+    this.shapeH = Math.max(840, this.maxPanelH() + 120);
     this.applySurfaceGeometry();
     this.syncReducedMotionVars();
 
@@ -275,9 +280,120 @@ export class IslandDock {
     this.targetH = target.h;
   }
 
+  private measureToast(): { w: number; h: number } {
+    if (!this.toastEl || !this.toastActive) return { w: PW, h: 0 };
+    if (this.isOpen) {
+      this.toastEl.style.width = `${PANEL_W}px`;
+      return { w: PANEL_W, h: Math.ceil(this.toastEl.offsetHeight) };
+    }
+    this.toastEl.style.width = '';
+    const w = Math.max(PW, Math.min(PANEL_W, Math.ceil(this.toastEl.offsetWidth)));
+    this.toastEl.style.width = `${w}px`;
+    return { w, h: Math.ceil(this.toastEl.offsetHeight) };
+  }
+
+  private restingBox(panelH?: number): ShapeBox {
+    if (this.isOpen) {
+      const baseH = panelH ?? this.measurePanelHeight();
+      if (this.toastEl && this.toastActive) {
+        const { h } = this.measureToast();
+        this.toastEl.style.top = `${baseH}px`;
+        return box(true, Math.min(this.shapeH - 8, baseH + h));
+      }
+      return box(true, baseH);
+    }
+    if (this.toastEl && this.toastActive) {
+      const { w, h } = this.measureToast();
+      this.toastEl.style.top = `${PH}px`;
+      const light = isLightTheme();
+      const r = light ? R_PILL_LIGHT : Math.round(R_PILL + ((w - PW) / (PANEL_W - PW)) * 4);
+      return { w, h: PH + h, r };
+    }
+    return box(false);
+  }
+
+  /** Whether an integrated Island toast banner is currently active. */
+  get hasToast(): boolean {
+    return this.toastActive;
+  }
+
+  /** Morph the Dynamic Island smoothly to reveal #toast as a slim built-in banner. */
+  showToast(): void {
+    if (!this.toastEl) return;
+    this.toastAnim?.cancel();
+    this.toastAnim = null;
+    this.toastActive = true;
+    document.body.classList.add('island-toast');
+
+    this.toastEl.style.visibility = 'visible';
+    this.toastEl.style.opacity = '1';
+    this.toastEl.style.transform = 'none';
+
+    const target = this.restingBox(this.isOpen ? this.measurePanelHeight() : undefined);
+    this.animateShape(this.currentBox, target, FINAL_FLOW.open);
+
+    if (this.reducedMotion()) {
+      this.toastAnim = this.toastEl.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 100, easing: 'ease-out' });
+      return;
+    }
+    const anim = this.toastEl.animate(
+      [
+        { opacity: 0, transform: 'translateY(-6px)' },
+        { opacity: 1, transform: 'translateY(0)' },
+      ],
+      { duration: 240, delay: 45, easing: 'cubic-bezier(.22, 1, .36, 1)', fill: 'backwards' },
+    );
+    this.toastAnim = anim;
+    anim.finished.then(() => {
+      if (this.toastAnim === anim) { this.toastAnim = null; anim.cancel(); }
+    }).catch(() => {});
+  }
+
+  /** Smoothly tuck #toast back into the Island pill (or active Island panel). */
+  hideToast(): void {
+    if (!this.toastEl || !this.toastActive) return;
+    this.toastActive = false;
+    document.body.classList.remove('island-toast');
+    this.toastAnim?.cancel();
+    this.toastAnim = null;
+
+    const finishHide = () => {
+      if (!this.toastEl || this.toastActive) return;
+      this.toastEl.classList.remove('show', 'alert');
+      this.toastEl.style.opacity = '0';
+      this.toastEl.style.visibility = 'hidden';
+      this.toastEl.style.transform = '';
+      this.toastEl.style.width = '';
+      this.toastEl.style.top = '';
+    };
+
+    const target = this.restingBox(this.isOpen ? this.measurePanelHeight() : undefined);
+    if (this.reducedMotion()) {
+      finishHide();
+      this.snapShape(target);
+      return;
+    }
+
+    const fromO = +getComputedStyle(this.toastEl).opacity;
+    if (fromO > 0.01) {
+      const anim = this.toastEl.animate(
+        [{ opacity: fromO, transform: 'translateY(0)' }, { opacity: 0, transform: 'translateY(-5px)' }],
+        { duration: 130, easing: 'ease-in', fill: 'forwards' },
+      );
+      this.toastAnim = anim;
+      anim.finished.then(() => {
+        if (this.toastAnim === anim) { this.toastAnim = null; anim.cancel(); finishHide(); }
+      }).catch(() => {});
+    } else {
+      finishHide();
+    }
+
+    this.animateShape(this.currentBox, target, FINAL_FLOW.close);
+  }
+
   /** Smoothly morph island corners when switching Dark (pill) <-> Light (schematic). */
   syncThemeCorners(animate = true): void {
-    const target = box(this.isOpen, this.isOpen ? this.targetH : PH);
+    const target = this.restingBox(this.isOpen ? this.measurePanelHeight() : undefined);
     if (!animate || this.reducedMotion()) {
       this.snapShape(target);
       return;
@@ -521,13 +637,15 @@ export class IslandDock {
 
   measurePanelHeight(): number {
     const raw = PH + this.sheet.offsetHeight;
-    return Math.max(PH + 72, Math.min(this.maxPanelH(), raw));
+    const cap = this.maxPanelH() - (this.toastActive ? 48 : 0);
+    return Math.max(PH + 72, Math.min(cap, raw));
   }
 
   private morphToHeight(h: number): void {
     if (!this.isOpen) return;
-    if (Math.abs(h - this.targetH) < 2 && this.currentBox.w === PANEL_W) return;
-    this.animateShape(this.currentBox, box(true, h), FINAL_FLOW.open);
+    const target = this.restingBox(h);
+    if (Math.abs(target.h - this.targetH) < 2 && this.currentBox.w === target.w) return;
+    this.animateShape(this.currentBox, target, FINAL_FLOW.open);
   }
 
   /** Cross-fade out current panel body before switching to another tool (90ms, matching flow.html). */
@@ -575,7 +693,7 @@ export class IslandDock {
 
     if (!switching) {
       const est = Math.min(this.maxPanelH(), this.lastHeights.get(name) ?? DEFAULT_PANEL_H[name] ?? 360);
-      this.animateShape(this.currentBox, box(true, est), FINAL_FLOW.open);
+      this.animateShape(this.currentBox, this.restingBox(est), FINAL_FLOW.open);
     }
 
     // If an async panel takes longer than ~100ms, show the header + "Loading…" placeholder smoothly.
@@ -620,7 +738,7 @@ export class IslandDock {
     if (this.reducedMotion()) {
       this.sheet.style.opacity = '0';
       this.sheet.style.visibility = 'hidden';
-      this.snapShape(box(false));
+      this.snapShape(this.restingBox());
       this.dim.getAnimations().forEach((a) => a.cancel());
       const targetDimO = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--island-dim-opacity')) || 0.62;
       this.dim.animate([{ opacity: targetDimO }, { opacity: 0 }], { duration: 100, easing: 'ease-out' });
@@ -646,24 +764,26 @@ export class IslandDock {
       this.sheet.style.visibility = 'hidden';
     }
 
-    this.animateShape(this.currentBox, box(false), FINAL_FLOW.close);
+    this.animateShape(this.currentBox, this.restingBox(), FINAL_FLOW.close);
   }
 
   private onWindowResize = (): void => {
-    const nextShapeH = Math.max(760, this.maxPanelH() + 48);
+    const nextShapeH = Math.max(840, this.maxPanelH() + 120);
     if (nextShapeH !== this.shapeH) {
       this.shapeH = nextShapeH;
       this.applySurfaceGeometry();
       if (this.isOpen) {
         const h = this.measurePanelHeight();
         if (this.currentPanel) this.lastHeights.set(this.currentPanel, h);
-        this.snapShape(box(true, h));
+        this.snapShape(this.restingBox(h));
       } else {
-        this.snapShape(box(false));
+        this.snapShape(this.restingBox());
       }
     } else if (this.isOpen && !this.switching && !this.loading) {
       const h = this.measurePanelHeight();
       this.morphToHeight(h);
+    } else if (this.toastActive) {
+      this.snapShape(this.restingBox());
     }
   };
 
@@ -677,5 +797,6 @@ export class IslandDock {
     this.cancelContentAnims();
     this.switchAnim?.cancel();
     this.closeAnim?.cancel();
+    this.toastAnim?.cancel();
   }
 }

@@ -154,7 +154,7 @@ fullscreenReveal = new FullscreenReveal({
   bar,
   ring,
   isPinned: {
-    island: () => !!S.panel,
+    island: () => !!S.panel || island?.hasToast,
     bar: () => historyPanel.isOpen || S.busy || document.activeElement === input || !$('ask').hidden || !$('warn').hidden,
     ring: () => ring.classList.contains('open') || !!S.publishing,
   },
@@ -169,7 +169,23 @@ for (const id of ['sheetBody', 'historyBody', 'splitBody', 'versionList', 'ask']
 attachScrollFade($('splitPieces'), 'x');
 
 let toastTimer: ReturnType<typeof setTimeout>;
-function toast(line: string) { $('toast').textContent = line; $('toast').className = 'toast show'; clearTimeout(toastTimer); toastTimer = setTimeout(() => $('toast').classList.remove('show'), 6500); }
+function hideToast() {
+  clearTimeout(toastTimer);
+  island.hideToast();
+  fullscreenReveal.recheck('island');
+}
+function toast(line: string) {
+  const el = $('toast');
+  const msg = document.createElement('span');
+  msg.className = 'toast-msg';
+  msg.textContent = line;
+  el.replaceChildren(msg);
+  el.className = 'toast show';
+  island.showToast();
+  fullscreenReveal.recheck('island');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(hideToast, 6500);
+}
 function setStatus(line: string) { status.textContent = line; bar.classList.toggle('has-status', !!line); }
 function phase(value: string) { document.body.dataset.phase = value; placeBar(); }
 
@@ -373,9 +389,10 @@ function renderApp() {
   $('arrangeBtn').hidden = publishedOnly || !a.canEdit || S.viewing !== a.draftVersionId || !a.layout;
   if (live?.health === 'crashed' && S.crashNotified !== `${a.id}:${live.id}`) {
     S.crashNotified = `${a.id}:${live.id}`; clearTimeout(toastTimer); const el=$('toast'); el.replaceChildren(); el.className='toast show alert';
-    const text=document.createElement('span');text.textContent=`Version ${live.n} isn't working for people.${a.recovery ? ` Go back to version ${a.recovery.n}?` : ' Ask for a fix in your draft.'}`;el.append(text);
-    if(a.recovery){const back=document.createElement('button');back.textContent='Go back';back.onclick=()=>action(()=>publishVersion(a.recovery!.id));el.append(back);}
-    const ask=document.createElement('button');ask.textContent='Ask about it';ask.onclick=()=>{input.value=`Why did v${live.n} crash? Fix it in my draft.`;el.classList.remove('show');input.focus();};el.append(ask);
+    const text=document.createElement('span');text.className='toast-msg';text.textContent=`Version ${live.n} isn't working for people.${a.recovery ? ` Go back to version ${a.recovery.n}?` : ' Ask for a fix in your draft.'}`;el.append(text);
+    if(a.recovery){const back=document.createElement('button');back.textContent='Go back';back.onclick=()=>{hideToast();action(()=>publishVersion(a.recovery!.id));};el.append(back);}
+    const ask=document.createElement('button');ask.textContent='Ask about it';ask.onclick=()=>{input.value=`Why did v${live.n} crash? Fix it in my draft.`;hideToast();input.focus();};el.append(ask);
+    island.showToast(); fullscreenReveal.recheck('island');
   }
   input.disabled = publishedOnly || !a.canEdit; $('send').toggleAttribute('disabled', publishedOnly || !a.canEdit || S.busy || !!S.publishing);
   $('histBtn').hidden = !a.canEdit;
@@ -615,6 +632,7 @@ const island = new IslandDock({
   dock,
   sheet: $('sheet'),
   body: $('sheetBody'),
+  toast: $('toast'),
   onRequestClose: () => closePanel(),
 });
 let disposeSharing: (() => void) | undefined;

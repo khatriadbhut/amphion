@@ -32,7 +32,6 @@
 :root:not([data-theme="light"]) .changed,
 :root:not([data-theme="light"]) .ask,
 :root:not([data-theme="light"]) .warn,
-:root:not([data-theme="light"]) .toast,
 :root:not([data-theme="light"]) .appline,
 :root:not([data-theme="light"]) .ring-live-jump,
 :root:not([data-theme="light"]) .confirm{
@@ -59,7 +58,6 @@
 :root:not([data-theme="light"]) .send{width:36px;height:36px;border-radius:18px;background:#f3f1ec;color:#141414;overflow:hidden}
 :root:not([data-theme="light"]) .send.timing{background:#dcdad3}
 :root:not([data-theme="light"]) .send .budget rect{rx:16.75px}
-:root:not([data-theme="light"]) .toast{background:#f3f1ec;color:#141414}
 :root:not([data-theme="light"]) .primary,
 :root:not([data-theme="light"]) .opt.on{background:#f3f1ec;color:#141414;border-color:#f3f1ec}
 :root:not([data-theme="light"]) .dock button em{background:#f3f1ec;color:#141414}
@@ -141,7 +139,8 @@ body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;opa
 :root[data-theme="light"] .arrange-tools .at-seg{border-radius:4px}
 :root[data-theme="light"] .split-tabs button[aria-selected=true]{box-shadow:0 1px 2px #13202b18}
 :root[data-theme="light"] #arrangeBtn[aria-pressed=true]{background:#2550c8;color:#ffffff;border-color:#2550c8}
-:root[data-theme="light"] .toast{background:#13202b;color:#fbfcfc;border-radius:6px}
+:root[data-theme="light"] .toast.alert{border-radius:0 0 7px 7px}
+:root[data-theme="light"] .toast button{border-radius:5px}
 :root[data-theme="light"] .tog[aria-checked=true]{background:#2550c8}
 :root[data-theme="light"] .ring-wheel{background:transparent;border:0}
 :root[data-theme="light"] .ring-hub{background:var(--ring-hub-bg);border:1.5px solid var(--ring-hub-stroke);box-shadow:var(--shadow)}
