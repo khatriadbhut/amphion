@@ -21,6 +21,7 @@ import { AppSpecSchema, type AppSpec } from '../shared/app-spec.js';
 import { checkLogicExamples } from '../runtime/logic-checks.js';
 import { QUERIES } from '../server/company/queries.js';
 import { sampleRows } from '../server/apps/sample-data.js';
+import type { PromptParts } from '../server/harness/prompts.js';
 import { applyContentHeights, validate, type Layout } from '../shared/layout/index.js';
 import { referralAnalysis } from './fixtures/referral-analysis.js';
 
@@ -456,6 +457,120 @@ describe('guarded build seeds', () => {
     expect(JSON.parse(h.get(change.id).meta).seedReport).toEqual([]);
   });
 
+  it.each([undefined, { implementation: false, sales: true }, { implementation: true }])(
+    'sends capped, masked draft examples and gates saved values by group (%j)', async policy => {
+      const b = seededBuild();
+      b.collections[0].fields.push({ id: 'details', label: 'Details', type: 'longtext' });
+      const details = 'Sample task details '.repeat(12);
+      b.sample[0].rows = Array.from({ length: 10 }, (_, i) => JSON.stringify({ task: `Invented task ${i}`, details }));
+      const payloads: PromptParts[] = [];
+      const responses = [plan(), b, keeper({ type: 'question' }), { ...edit(), note: 'The draft has 10 sample rows.' }];
+      const { db, h } = setup([], {}, (i, call) => {
+        payloads.push(call.payload as PromptParts);
+        return ok(responses[i]);
+      });
+      if (policy) db.prepare("INSERT INTO settings VALUES ('ai_may_see_app_data', ?)").run(JSON.stringify(policy));
+      const build = h.start('create', 'A tracker', 'usr_maya');
+      await until(h, build.id, 'checking');
+      const { patient, person } = h.context(build.id).pending!.rows.tasks[0];
+      ready(h, build.id);
+      const { appId } = JSON.parse(h.get(build.id).result!);
+      const insert = db.prepare("INSERT INTO app_data (id, app_id, collection, row, created_at, updated_at) VALUES (?, ?, 'tasks', ?, ?, ?)");
+      for (let i = 0; i < 7; i++) insert.run(`live_${i}`, appId, JSON.stringify({ task: `SAVED_TASK_${i}`, patient: 'SAVED_PATIENT', person: 'SAVED_PERSON' }), now(), now());
+      const question = h.start('change', 'How many rows are there?', 'usr_maya', appId);
+      await until(h, question.id, 'done');
+      expect(payloads[3].request).toContain('sampleExamples are made-up draft examples');
+      const shape = payloads[3].untrusted!.data_shape as Record<string, unknown>[];
+      expect(shape[0]).toMatchObject({ sampleRows: 10, realRows: 7,
+        sampleExamples: Array.from({ length: 5 }, (_, i) => ({ task: `Invented task ${i}`, details: details.slice(0, 120), patient: '[sample person]', person: '[sample person]' })) });
+      expect(JSON.stringify(payloads)).not.toMatch(/SAVED_PATIENT|SAVED_PERSON/);
+      expect(JSON.stringify(shape)).not.toContain(patient);
+      expect(JSON.stringify(shape)).not.toContain(person);
+      if (policy?.implementation) {
+        expect(shape[0].realExamples).toEqual(Array.from({ length: 5 }, (_, i) => ({ task: `SAVED_TASK_${i}`, patient: '[redacted]', person: '[redacted]' })));
+      } else {
+        expect(shape[0]).not.toHaveProperty('realExamples');
+        expect(JSON.stringify(payloads)).not.toContain('SAVED_TASK_');
+      }
+    });
+
+  it('fills newly added fields on invented draft rows in place and leaves real rows alone', async () => {
+    const b = seededBuild();
+    const collection = { ...b.collections[0], sampleRows: 1, fields: [...b.collections[0].fields,
+      { id: 'amount', label: 'Amount', type: 'money' }, { id: 'account', label: 'Account', type: 'text', sampleHint: 'customer' }] };
+    const { h, db } = setup([ok(plan()), ok(b), ok(keeper()), ok(editAnswer([{ op: 'set_collection', collection }]))]);
+    const build = h.start('create', 'A tracker', 'usr_maya');
+    await until(h, build.id, 'checking'); ready(h, build.id);
+    const { appId } = JSON.parse(h.get(build.id).result!);
+    db.prepare("INSERT INTO app_data (id, app_id, collection, row, created_at, updated_at) VALUES ('live_task', ?, 'tasks', ?, ?, ?)")
+      .run(appId, '{"task":"Saved task"}', now(), now());
+    const read = () => db.prepare('SELECT id, rev, row FROM app_data WHERE is_sample = 1 ORDER BY id').all() as { id: string; rev: number; row: string }[];
+    const before = read();
+    const change = h.start('change', 'Add amount and account fields', 'usr_maya', appId);
+    await until(h, change.id, 'checking');
+    const preview = h.context(change.id).pending!.rows.tasks;
+    expect(preview).toEqual(before.map(({ row }) => ({ ...JSON.parse(row), amount: expect.any(Number), account: expect.stringMatching(/Medical|Infusion|Respiratory/) })));
+    expect(read()).toEqual(before);
+    ready(h, change.id);
+    expect(read()).toEqual(before.map(({ id, rev }, i) => ({ id, rev: rev + 1, row: JSON.stringify(preview[i]) })));
+    expect(db.prepare("SELECT row FROM app_data WHERE id = 'live_task'").pluck().get()).toBe('{"task":"Saved task"}');
+  });
+
+  it('rolls back field fills and the design if a sample row changes during preview', async () => {
+    const b = seededBuild();
+    const collection = { ...b.collections[0], fields: [...b.collections[0].fields, { id: 'amount', label: 'Amount', type: 'money' }] };
+    const { h, db } = setup([ok(plan()), ok(b), ok(keeper()), ok(editAnswer([{ op: 'set_collection', collection }]))]);
+    const build = h.start('create', 'A tracker', 'usr_maya');
+    await until(h, build.id, 'checking'); ready(h, build.id);
+    const { appId } = JSON.parse(h.get(build.id).result!);
+    const change = h.start('change', 'Add amount', 'usr_maya', appId);
+    await until(h, change.id, 'checking');
+    db.prepare('UPDATE app_data SET row = ?, rev = rev + 1, provided = 1 WHERE id = (SELECT MAX(id) FROM app_data)').run('{"task":"Concurrent edit"}');
+    expect(() => ready(h, change.id)).toThrow('The draft rows changed while this was building.');
+    expect(h.get(change.id).state).toBe('failed');
+    expect(db.prepare('SELECT COUNT(*) FROM versions').pluck().get()).toBe(1);
+    expect(db.prepare('SELECT row FROM app_data ORDER BY id').pluck().all().map(row => JSON.parse(row as string).task))
+      .toEqual(['Call clinic', 'Check mapping', 'Concurrent edit']);
+    expect(db.prepare("SELECT COUNT(*) FROM app_data WHERE json_type(row, '$.amount') IS NOT NULL").pluck().get()).toBe(0);
+  });
+
+  it('keeps new fields blank on supplied draft rows until set_rows fills them', async () => {
+    const b = seededBuild();
+    b.sample = [{ collection: 'tasks', provided: true, rows: ['{"task":"MY_SUPPLIED_TASK"}'] }];
+    const collection = { ...b.collections[0], fields: [...b.collections[0].fields, { id: 'amount', label: 'Amount', type: 'money' }] };
+    const payloads: PromptParts[] = [];
+    const responses = [plan(), b, keeper(), editAnswer([{ op: 'set_collection', collection }]), keeper(),
+      editAnswer([{ op: 'set_rows', collection: 'tasks', rows: ['{"task":"MY_SUPPLIED_TASK","amount":80}'] }])];
+    const { h, db } = setup([], {}, (i, call) => { payloads.push(call.payload as PromptParts); return ok(responses[i]); });
+    const build = h.start('create', 'A tracker', 'usr_maya');
+    await until(h, build.id, 'checking'); ready(h, build.id);
+    const { appId } = JSON.parse(h.get(build.id).result!);
+    const change = h.start('change', 'Add an amount field', 'usr_maya', appId);
+    await until(h, change.id, 'checking');
+    expect(payloads[3].untrusted!.data_shape).toEqual([expect.objectContaining({ sampleRows: 1, sampleExamples: [] })]);
+    expect(h.context(change.id).pending!.rows.tasks[0]).not.toHaveProperty('amount');
+    ready(h, change.id);
+    const stored = () => JSON.parse(db.prepare('SELECT row FROM app_data').pluck().get() as string);
+    expect(stored()).not.toHaveProperty('amount');
+    const fill = h.start('change', 'Set the amount to 80 on my row', 'usr_maya', appId);
+    await until(h, fill.id, 'checking'); ready(h, fill.id);
+    expect(stored()).toMatchObject({ task: 'MY_SUPPLIED_TASK', amount: 80 });
+  });
+
+  it.each(['create', 'change'] as const)('shows the model’s sample disclosure in a successful %s reply', async kind => {
+    const b = seededBuild();
+    const note = 'The draft uses made-up sample rows. Paste yours to use them here.';
+    const answer = kind === 'create' ? { ...b, note } : { ...editAnswer([{ op: 'set_collection', collection: b.collections[0] }]), note };
+    const { h, db } = setup([ok(kind === 'create' ? plan() : keeper()), ok(answer)]);
+    const appId = kind === 'change' ? storedApp(db).app.id : undefined;
+    const j = h.start(kind, 'Set up a tracker using the rows from my list', 'usr_maya', appId);
+    await until(h, j.id, 'checking'); ready(h, j.id);
+    const version = getVersion(db, JSON.parse(h.get(j.id).result!).versionId)!;
+    expect(version.summary).toBe(note);
+    expect(JSON.parse(version.spec)).not.toHaveProperty('note');
+    expect(db.prepare("SELECT text FROM messages WHERE role = 'amphion'").pluck().get()).toBe(note);
+  });
+
   it('keeps exactly the supplied starting rows, with their order and duplicates', async () => {
     const b = seededBuild();
     const items = [{ task: 'Invoice B', amount: 80 }, { task: 'Invoice  A', amount: 120 }, { task: 'Invoice B', amount: 80 }];
@@ -842,7 +957,7 @@ it('accepts disjoint code edits atomically but rejects intersecting spans', () =
   expect(s.logic[0].body).toBe('const a = 1; return a + 2;');
 });
 
-it('retains only intent in the brief and never sends saved row values to either model', async () => {
+it('retains only intent in the brief and keeps saved row values out of both prompts by default', async () => {
   const payloads: unknown[] = [];
   const { db, h } = setup([], {}, (i, req) => { payloads.push(req.payload); return ok(i === 0 ? keeper() : edit([{ op: 'set_title', title: 'Changed note' }])); });
   const s = spec(); s.collections = [{ id: 'notes', label: 'Notes', fields: [{ id: 'text', type: 'text', label: 'Text' }], sampleRows: 0 }]; s.capabilities.collections = ['notes'];
@@ -853,7 +968,7 @@ it('retains only intent in the brief and never sends saved row values to either 
   await until(h, j.id, 'checking');
   expect(JSON.stringify(payloads)).not.toContain('PRIVATE_ROW_SENTINEL');
   expect(JSON.stringify(h.context(j.id).pending!.spec.brief)).not.toContain('Ana Ruiz');
-  expect((payloads[1] as any).untrusted.data_shape[0].count).toBe(1);
+  expect((payloads[1] as any).untrusted.data_shape[0]).toMatchObject({ realRows: 1, sampleRows: 0 });
 });
 
 it('exhausted credits in the keeper fail immediately without dispatching Flash', async () => {

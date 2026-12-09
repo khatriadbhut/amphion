@@ -33,6 +33,14 @@ export function sampleRows(spec: AppSpec, appId: string): Record<string, Record<
   return out;
 }
 
+export function fillSampleFields(appId: string, collection: string, fields: AppSpec['collections'][number]['fields'],
+  row: Record<string, unknown>, index: number): Record<string, unknown> {
+  const missing = fields.filter(f => !Object.hasOwn(row, f.id));
+  if (!missing.length) return row;
+  faker.seed(seedOf(`${appId}:${collection}:added_fields:${index}`));
+  return { ...row, ...Object.fromEntries(missing.map(f => [f.id, value(f, index)])) };
+}
+
 function value(f: AppSpec['collections'][number]['fields'][number], i: number): unknown {
   const hint = `${f.id} ${f.label} ${f.sampleHint ?? ''}`.toLowerCase();
   switch (f.type) {

@@ -137,14 +137,14 @@ function dispatch(deps: BridgeDeps, person: Person, frame: FrameRow, caps: Caps,
         if (count >= 50_000) throw new BridgeError('bad_request', 'This app has reached its row limit.');
         const id = newId('row');
         const t = now();
-        db.prepare(`INSERT INTO app_data (id, app_id, collection, row, rev, is_sample, created_by, created_at, updated_by, updated_at)
-                    VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?, ?)`).run(id, frame.app_id, args.collection, text, sample, person.id, t, person.id, t);
+        db.prepare(`INSERT INTO app_data (id, app_id, collection, row, rev, is_sample, created_by, created_at, updated_by, updated_at, provided)
+                    VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?)`).run(id, frame.app_id, args.collection, text, sample, person.id, t, person.id, t, sample);
         audit(db, { userId: person.id, appId: frame.app_id, action: 'row.create', detail: { collection: args.collection, sample: !!sample } });
         return rowOut({ id, rev: 1, row: text, updated_at: t });
       }
       if (!args.rev) throw new BridgeError('bad_request', 'Updating a row needs the rev you last saw.');
       const t = now();
-      const r = db.prepare(`UPDATE app_data SET row = ?, rev = rev + 1, updated_by = ?, updated_at = ?
+      const r = db.prepare(`UPDATE app_data SET row = ?, rev = rev + 1, updated_by = ?, updated_at = ?, provided = is_sample
                             WHERE id = ? AND app_id = ? AND collection = ? AND is_sample = ? AND rev = ?`)
         .run(text, person.id, t, args.id, frame.app_id, args.collection, sample, args.rev);
       if (r.changes === 0) {

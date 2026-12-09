@@ -4,7 +4,7 @@ import { planFor, buildFor, examplesBlock } from '../server/harness/text/example
 import { KIT_MANUAL } from '../server/harness/text/kit-manual.js';
 import { RULES } from '../server/harness/text/rules.js';
 import { KEEPER_EXAMPLES, KEEPER_RULES } from '../server/harness/text/keeper.js';
-import { stablePrefix, planPrompt } from '../server/harness/prompts.js';
+import { buildPrompt, editPrompt, stablePrefix, planPrompt } from '../server/harness/prompts.js';
 import { HARNESS_EXAMPLES } from '../shared/examples.js';
 import { PieceSchema, ICON_NAMES } from '../shared/app-spec.js';
 import { QUERIES } from '../server/company/queries.js';
@@ -12,6 +12,16 @@ import { QUERIES } from '../server/company/queries.js';
 describe('prompt material', () => {
   it('has no placeholders left', () => {
     for (const t of [RULES, KIT_MANUAL, examplesBlock(), KEEPER_RULES, KEEPER_EXAMPLES]) expect(t).not.toMatch(/TODO\(claude\)/);
+  });
+  it('instructs both builders to disclose made-up samples when referenced rows are absent', () => {
+    const example = HARNESS_EXAMPLES[0];
+    const plan = planFor(example);
+    const app = example.answer;
+    const request = 'Use the rows I pasted from my sheet';
+    for (const prompt of [buildPrompt({ request, plan }), editPrompt({ request, app, exchanges: [] })]) {
+      expect(prompt.system).toMatch(/rows are absent from the conversation,\s+build or edit with made-up sample rows/);
+      expect(prompt.system).toContain('say in your reply note that the rows are made up and invite them to paste theirs');
+    }
   });
   it('each example plan is valid and agrees with its app (same ids, kinds, order)', () => {
     for (const ex of HARNESS_EXAMPLES) {

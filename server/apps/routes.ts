@@ -207,7 +207,7 @@ export function mountAppRoutes(app: Express, db: DB) {
       }
     }
     const ts = now();
-    db.prepare('UPDATE app_data SET row = ?, rev = rev + 1, updated_by = ?, updated_at = ? WHERE id = ?').run(JSON.stringify(next), req.person!.id, ts, existing.id);
+    db.prepare('UPDATE app_data SET row = ?, rev = rev + 1, updated_by = ?, updated_at = ?, provided = 1 WHERE id = ?').run(JSON.stringify(next), req.person!.id, ts, existing.id);
     audit(db, { appId: a.id, userId: req.person!.id, action: 'app.data_edit', detail: { collection: col.id, rowId: existing.id } });
     res.json({ id: existing.id, updatedAt: ts, values: next });
   }));

@@ -94,7 +94,7 @@ export function repairPrompt(i: { stage: 'plan' | 'build' | 'custom' | 'edit'; o
   };
 }
 
-export function editPrompt(i: { app: AppSpec; dataShape: unknown; exchanges: Exchange[]; keeperNote?: string; request: string; available?: string }): PromptParts {
+export function editPrompt(i: { app: AppSpec; exchanges: Exchange[]; keeperNote?: string; request: string; available?: string }): PromptParts {
   const piece = { id: 'weekly_view', kind: 'custom', size: 'full', title: 'Weekly view', purpose: 'Show the weekly totals as a diagram.' };
   const encodingExample = { ops: [{ op: 'add_piece', piece: JSON.stringify(piece), at: { position: 'top' } }],
     code: [], custom: [{ id: piece.id, purpose: piece.purpose }], note: 'Added the weekly view.' };
@@ -105,10 +105,11 @@ export function editPrompt(i: { app: AppSpec; dataShape: unknown; exchanges: Exc
       'In add_piece and replace_piece, piece is a JSON string. Inside that string, every custom piece must have a non-empty purpose. For each new custom piece, also put its id and purpose in the top-level custom writer list.',
       `Example of the encoding for a new custom piece: ${JSON.stringify(encodingExample)}`,
       'Use set_rows to replace a collection’s draft starting rows when asked or when the person supplies rows. Supply collection as the collection id and rows as an ordered array of JSON object strings keyed by its field ids. An empty rows array clears the draft rows. Use set_collection for schema changes. set_rows never changes published data.',
+      'In data_shape, sampleRows counts draft rows and realRows counts saved real rows. sampleExamples are made-up draft examples. realExamples, when present, are saved real rows. Each list shows at most five rows, so use the counts to answer how many rows exist and say which source you are describing. Keep row values out of the app design and change notes.',
       `Today in the draft is ${DATA_CLOCK}. Preserve the dates the person supplied.`,
       '', 'What the person asked for now:', i.request].join('\n'),
-    // decision: whole app (brief + structure), data shape, recent exchanges, then the request last (it is in `request`)
-    untrusted: { source: 'the_current_app', app: i.app, data_shape: i.dataShape, recent_exchanges: i.exchanges, memory_note: i.keeperNote ?? '' },
+    // The harness attaches data_shape at dispatch, after checking the current permission.
+    untrusted: { source: 'the_current_app', app: i.app, recent_exchanges: i.exchanges, memory_note: i.keeperNote ?? '' },
   };
 }
 

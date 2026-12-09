@@ -31,7 +31,7 @@ function templateLogicIds(piece: Piece): string[] {
   return texts.flatMap(text => [...(text ?? '').matchAll(/\{logic:([a-z][a-z0-9_]*)\}/g)].map(match => match[1]));
 }
 export function fromBuild(build: Build, plan: Plan, customCode: Record<string, string>, fixes?: AliasFix[]): AppSpec {
-  const { sample: _sample, ...app } = build;
+  const { sample: _sample, note: _note, ...app } = build;
   const problems: string[] = [];
   const record = (where: string, id: string, keep: boolean, rule: string) => {
     if (fixes && !fixes.some(fix => fix.where === where && fix.before === id && fix.rule === rule)) {

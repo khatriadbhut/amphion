@@ -99,7 +99,7 @@ async function buildCreate(h: Harness, c: JobContext) {
         const draft = h.prepareDraftRows(c, spec, build.sample);
         const checked = await h.checked(c, spec);
         problems = checked.problems;
-        if (!problems.length) { await h.hold(c, checked, draft); return; }
+        if (!problems.length) { c.note = build.note; await h.hold(c, checked, draft); return; }
       } catch (e) { problems = problemsOf(e); }
       pieceId = undefined;
     }

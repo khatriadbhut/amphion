@@ -40,7 +40,7 @@ const displayFields = {
   plan: ['guesses.*', 'questions.*.question', 'questions.*.options.*', 'outline.*.does',
     'decline.reason', 'decline.alternative'],
   planCustom: ['*.purpose'],
-  build: ['title', 'subtitle'],
+  build: ['title', 'subtitle', 'note'],
   collection: ['label', 'fields.*.hint'],
   piece: ['title', 'scope', 'status', 'columns.*.label', 'tabs.*.label', 'actions.*.label',
     'detail.*.title', 'groups.*.title', 'items.*.label', 'items.*.unit', 'items.*.note',
