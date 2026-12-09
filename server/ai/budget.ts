@@ -4,7 +4,7 @@
  *
  * Locked defaults:
  * - New request (`create`): 45,000 ms active time, 10 provider attempts, <= 2 AI repairs.
- * - Edit request (`edit`):  15,000 ms active time (45,000 with custom writing), 8 provider attempts, <= 2 AI repairs.
+ * - Edit request (`edit`):  30,000 ms active time (45,000 with custom writing), 8 provider attempts, <= 2 AI repairs.
  * The product target stays 30 s (the brief: nobody waits more than 30 s; the test sets report it); the extra 15 s is
  * slack so one slow model call finishes late instead of failing (the user, 10 Dec).
  *
@@ -33,7 +33,7 @@ export const REQUEST_BUDGET_DEFAULTS: Readonly<Record<RequestKind, RequestBudget
       maxRepairs: 2,
     }),
     edit: Object.freeze({
-      activeLimitMs: 15_000,
+      activeLimitMs: 30_000,
       maxAttempts: 8,
       maxRepairs: 2,
     }),
@@ -225,18 +225,18 @@ export class RequestBudget {
     return this.remainingActiveMs() >= minMs;
   }
 
-  hasAttemptCapacity(purpose: AiPurpose): boolean {
+  hasAttemptCapacity(purpose: AiPurpose, retry = false): boolean {
     if (this.pausedSinceMs !== null) return false;
     if (this.attemptsUsed >= this.maxAttempts) return false;
-    if (purpose === 'repair' && this.repairsUsed >= this.maxRepairs) return false;
+    if (purpose === 'repair' && !retry && this.repairsUsed >= this.maxRepairs) return false;
     return true;
   }
 
   /**
-   * Consumes one shared provider attempt (and one repair slot if purpose === 'repair').
+   * Consumes one shared provider attempt. A new repair also consumes one repair slot.
    * Must be called immediately before provider dispatch, after ledger reservation succeeds.
    */
-  consumeAttempt(purpose: AiPurpose, provider: AiProviderId): ConsumeAttemptResult {
+  consumeAttempt(purpose: AiPurpose, provider: AiProviderId, retry = false): ConsumeAttemptResult {
     const remainingActiveMs = this.remainingActiveMs();
     if (this.pausedSinceMs !== null) {
       return { ok: false, reason: 'paused', remainingActiveMs };
@@ -247,7 +247,7 @@ export class RequestBudget {
     if (this.attemptsUsed >= this.maxAttempts) {
       return { ok: false, reason: 'attempts_exhausted', remainingActiveMs };
     }
-    if (purpose === 'repair' && this.repairsUsed >= this.maxRepairs) {
+    if (purpose === 'repair' && !retry && this.repairsUsed >= this.maxRepairs) {
       return { ok: false, reason: 'repairs_exhausted', remainingActiveMs };
     }
 
@@ -256,7 +256,7 @@ export class RequestBudget {
     this.byProvider[provider] += 1;
 
     let repairNumber: number | null = null;
-    if (purpose === 'repair') {
+    if (purpose === 'repair' && !retry) {
       this.repairsUsed += 1;
       repairNumber = this.repairsUsed;
     }

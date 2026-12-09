@@ -37,7 +37,7 @@ export const PlanSchema = z.object({
     guess: z.number().int().min(0).max(3),
   }).strict()).max(3),
   /** Pieces in reading order. The build fills in settings; it may not add pieces the plan lacks.
-   *  Empty only when `decline` is set (a refusal needs no pretend app; Codex review note). */
+   *  May be empty when asking for answers before planning, or when declining. */
   outline: z.array(z.object({
     id,
     kind: z.enum(['table', 'queue', 'list', 'detail', 'stats', 'number', 'chart', 'form', 'inputs', 'result', 'checklist', 'timeline', 'text', 'progress', 'button', 'custom']),
@@ -64,7 +64,8 @@ export const PlanSchema = z.object({
     inputs: z.array(id).max(24 * 12),
   }).strict().optional().describe('Data shared by the build and custom writers. Include the collection and field IDs, types, and select options the custom pieces read, plus any calculator input IDs they use. Include empty arrays for unused sources. Omit when no custom piece needs either source.'),
   decline,
-}).strict().refine((p) => p.decline || p.outline.length > 0, { message: 'outline: list at least one piece (or set decline)', path: ['outline'] });
+}).strict().refine((p) => p.decline || p.outline.length > 0 || p.questions.length > 0,
+  { message: 'outline: list at least one piece, ask a question, or set decline', path: ['outline'] });
 export type Plan = z.infer<typeof PlanSchema>;
 
 // ---------------------------------------------------------------- build (Flash)
@@ -76,12 +77,16 @@ export type Plan = z.infer<typeof PlanSchema>;
 // instead was measured "too many states". A stats strip's title is simply not shown.
 const titledPieces = PieceSchema.options.map((o) => o.extend({ title: line(80) }));
 export const BuildPieceSchema = z.discriminatedUnion('kind', titledPieces as unknown as [typeof titledPieces[number], ...typeof titledPieces]);
+const seedRows = z.array(z.string().max(2000)).max(2000)
+  .describe('Each row is a JSON object encoded as a string, with the collection field ids as keys.');
 export const BuildSchema = AppSpecSchema.omit({ custom: true, layout: true, brief: true, capabilities: true, logic: true, pieces: true }).extend({
   pieces: z.array(BuildPieceSchema).min(1).max(24),
   logic: z.array(LogicSchema.omit({ examples: true })).max(40),
   /** Coherent example rows per collection (item 6 AMENDED): each row a JSON object string. Used only through
    *  guardSeedRows(): patient and person fields are overwritten by our generator, text is scanned. */
-  sample: z.array(z.object({ collection: id, rows: z.array(z.string().max(2000)).max(20) }).strict()).max(10),
+  sample: z.array(z.object({ collection: id, rows: seedRows,
+    provided: z.boolean().optional().describe('True when the person supplied the rows or values. Preserve their order and duplicates.'),
+  }).strict()).max(10),
 }).strict();
 export type Build = z.infer<typeof BuildSchema>;
 
@@ -101,9 +106,12 @@ function jsonOf<T extends z.ZodType>(schema: T, what: string, description: strin
   return z.string().min(2).max(20_000).describe(description).transform((text, ctx): z.infer<T> => {
     let value: unknown;
     try { value = JSON.parse(text); } catch { ctx.addIssue({ code: 'custom', message: `${what} is not valid JSON` }); return z.NEVER; }
-    const r = schema.safeParse(value);
-    if (!r.success) { for (const i of r.error.issues.slice(0, 6)) ctx.addIssue({ code: 'custom', message: `${what}.${i.path.join('.')}: ${i.message}` }); return z.NEVER; }
-    return r.data;
+    try { return schema.parse(value); }
+    catch (e) {
+      if (!(e instanceof z.ZodError)) throw e;
+      for (const i of e.issues.slice(0, 6)) ctx.addIssue({ code: 'custom', path: i.path, message: i.message });
+      return z.NEVER;
+    }
   });
 }
 const editPiece = jsonOf(BuildPieceSchema, 'piece',
@@ -115,6 +123,7 @@ export const EditOpSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('move_piece'), id, at: where }).strict(),
   z.object({ op: z.literal('resize_piece'), id, size: z.enum(['small', 'medium', 'large', 'full']) }).strict(),
   z.object({ op: z.literal('set_collection'), collection: jsonOf(CollectionSchema, 'collection', 'A JSON-encoded collection object with permanent field ids.') }).strict(),
+  z.object({ op: z.literal('set_rows'), collection: id, rows: seedRows }).strict(),
   z.object({ op: z.literal('add_logic'), logic: LogicSchema.omit({ examples: true }) }).strict(),
   z.object({ op: z.literal('remove_logic'), id }).strict(),
   z.object({ op: z.literal('set_title'), title: line(80), subtitle: z.string().max(200).optional() }).strict(),

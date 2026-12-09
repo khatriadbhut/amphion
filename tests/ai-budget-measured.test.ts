@@ -30,11 +30,11 @@ describe('RequestBudget', () => {
   it('raises an edit limit without resetting elapsed time and never lowers it', () => {
     let now = 0;
     const budget = new RequestBudget({ kind: 'edit', clockMs: () => now });
-    expect(budget.activeLimitMs).toBe(15_000);
+    expect(budget.activeLimitMs).toBe(30_000);
     now = 12_000;
-    expect(budget.extendTo(30_000)).toBe(true);
-    expect(budget.extendTo(20_000)).toBe(false);
-    expect(budget.snapshot()).toMatchObject({ activeLimitMs: 30_000, activeMs: 12_000, remainingActiveMs: 18_000 });
+    expect(budget.extendTo(45_000)).toBe(true);
+    expect(budget.extendTo(30_000)).toBe(false);
+    expect(budget.snapshot()).toMatchObject({ activeLimitMs: 45_000, activeMs: 12_000, remainingActiveMs: 33_000 });
   });
 
   it('pauses active clock during user questions while tracking wall, userWait, and queue time separately', () => {
@@ -101,7 +101,7 @@ describe('RequestBudget', () => {
 
     // Separate check: 3rd repair blocked even when attempts remain
     const editBudget = new RequestBudget({ kind: 'edit', clockMs: () => now });
-    expect(editBudget.activeLimitMs).toBe(15_000);
+    expect(editBudget.activeLimitMs).toBe(30_000);
     expect(editBudget.maxAttempts).toBe(8);
     expect(editBudget.consumeAttempt('keeper', 'gemini').ok).toBe(true);
     expect(editBudget.consumeAttempt('build', 'gemini').ok).toBe(true);

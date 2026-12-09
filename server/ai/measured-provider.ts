@@ -60,6 +60,8 @@ export interface MeasuredExecuteOptions {
   budget: RequestBudget;
   signal?: AbortSignal;
   pricing?: PricingOptions;
+  /** A repeat dispatch of the same prompt, after its first attempt was charged. */
+  retry?: boolean;
 }
 
 export interface MeasuredCallSuccess {
@@ -192,7 +194,7 @@ export class MeasuredAiProvider {
     request: AiRequest,
     options: MeasuredExecuteOptions,
   ): Promise<MeasuredCallSuccess> {
-    const { budget, signal } = options;
+    const { budget, signal, retry } = options;
 
     // 1. Validate request, provider identity, and token bounds before touching ledger/budget.
     validateRequest(request, this.provider, this.requireOfflineProvider);
@@ -230,7 +232,7 @@ export class MeasuredAiProvider {
     if (budget.remainingActiveMs() <= 0) {
       throw new MeasuredAiError('timeout', 'Active request time budget exhausted before dispatch');
     }
-    if (!budget.hasAttemptCapacity(request.purpose)) {
+    if (!budget.hasAttemptCapacity(request.purpose, retry)) {
       throw new MeasuredAiError('budget_exhausted', 'Attempt or repair budget exhausted');
     }
 
@@ -265,7 +267,7 @@ export class MeasuredAiProvider {
       });
     }
 
-    const consumed = budget.consumeAttempt(request.purpose, this.provider.id);
+    const consumed = budget.consumeAttempt(request.purpose, this.provider.id, retry);
     if (!consumed.ok) {
       this.ledger.releaseNotDispatched(reservation.id, 'budget_exhausted');
       const callerCode: AiErrorCode =

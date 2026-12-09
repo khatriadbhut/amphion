@@ -31,7 +31,7 @@ const build = () => BuildSchema.parse({ schema: 1, title: 'Note', pieces: [{ id:
 const spec = () => fromBuild(build(), plan(), {});
 const edit = (ops: Edit['ops'] = []): Edit => ({ ops, code: [], custom: [], note: 'Changed the title' });
 // what Gemini actually sends: pieces and collections inside ops are JSON strings (contract, 2026-12-07)
-const editAnswer = (ops: any[] = []) => ({ ...edit(), ops: ops.map((o) => ({ ...o, ...(o.piece ? { piece: JSON.stringify(o.piece) } : {}), ...(o.collection ? { collection: JSON.stringify(o.collection) } : {}) })) });
+const editAnswer = (ops: any[] = []) => ({ ...edit(), ops: ops.map((o) => ({ ...o, ...(o.piece ? { piece: JSON.stringify(o.piece) } : {}), ...(o.op === 'set_collection' ? { collection: JSON.stringify(o.collection) } : {}) })) });
 const keeper = (extra: Partial<Keeper> = {}): Keeper => ({ type: 'new', repeats: [], attempts: 0, brief: [], show: [], note: '', ...extra });
 const resources: { db: DB; h: Harness }[] = [];
 function setup(steps: FixtureStep[], options: HarnessOptions = {}, resolver?: FixtureProviderOptions['resolver']) {
@@ -234,6 +234,41 @@ describe('create lifecycle', () => {
     expect(fixture.calls).toHaveLength(1); expect(JSON.parse(h.get(j.id).result!).decline).toEqual(p.decline);
     expect(db.prepare('SELECT COUNT(*) FROM versions').pluck().get()).toBe(0);
   });
+
+  it('plans again once with the answers when the first plan only asks questions', async () => {
+    const first = { ...plan(), outline: [], questions: [{ id: 'audience', question: 'Who will see this?', options: ['Harmony', 'Prospects'], guess: 0 }] };
+    const payloads: any[] = [];
+    const answers = [first, plan(), build()];
+    const { h, fixture } = setup([], {}, (i, req) => { payloads.push(req.payload); return ok(answers[i]); });
+    const j = h.start('create', 'Ask who will see the note before planning', 'usr_maya');
+    await until(h, j.id, 'waiting_for_answers');
+    expect(fixture.calls.map(c => c.purpose)).toEqual(['plan']);
+    h.answer(j.id, { answers: { audience: 1 } });
+    await until(h, j.id, 'checking'); ready(h, j.id);
+    expect(fixture.calls.map(c => c.purpose)).toEqual(['plan', 'plan', 'build']);
+    for (const payload of payloads.slice(1)) expect(payload.request).toContain('Who will see this? → Prospects');
+    expect(JSON.parse(h.get(j.id).budget).repairsUsed).toBe(0);
+  });
+
+  it('keeps referenced formulas and drops unreferenced formulas and pieces outside the outline', async () => {
+    const p = plan(), b = build();
+    p.outline[0].kind = 'result';
+    b.pieces = [{ id: 'extra', kind: 'number', size: 'small', title: 'Extra', label: 'Extra', logic: 'unused' },
+      { id: 'note', kind: 'result', size: 'full', title: 'Total', logic: 'total', assumptions: ['Count {logic:count}'] }];
+    b.logic = ['total', 'unused', 'count'].map(id => ({ id, body: 'return 1;', returns: 'number' as const }));
+    const { h, fixture } = setup([ok(p), ok(b)]);
+    const j = h.start('create', 'A total', 'usr_maya'); await until(h, j.id, 'checking');
+    const pending = h.context(j.id).pending!;
+    expect(pending.spec.pieces.map(piece => piece.id)).toEqual(['note']);
+    expect(pending.spec.logic.map(({ id, examples }) => ({ id, examples }))).toEqual([{ id: 'total', examples: [] }, { id: 'count', examples: [] }]);
+    expect(JSON.parse(h.get(j.id).meta).aliasFixes).toEqual([
+      { where: 'pieces.0', before: 'extra', after: '', rule: 'dropped piece outside plan outline' },
+      { where: 'logic.0', before: 'total', after: 'total', rule: 'accepted referenced unplanned logic' },
+      { where: 'logic.1', before: 'unused', after: '', rule: 'dropped unreferenced unplanned logic' },
+      { where: 'logic.2', before: 'count', after: 'count', rule: 'accepted referenced unplanned logic' },
+    ]);
+    expect(fixture.calls.map(c => c.purpose)).toEqual(['plan', 'build']);
+  });
   it('repairs a preview crash, invalidates the old preview, and saves only after ready', async () => {
     const corrected = build(); corrected.title = 'Fixed note';
     const { h, db, fixture } = setup([ok(plan()), ok(build()), ok(corrected)]);
@@ -365,7 +400,7 @@ describe('guarded build seeds', () => {
       { id: 'task', label: 'Task', type: 'text' }, { id: 'person', label: 'Person', type: 'person' },
       { id: 'patient', label: 'Patient', type: 'text', patientDetail: true },
     ] }];
-    b.sample = [{ collection: 'tasks', rows: ['not JSON', ...['Call clinic', 'Check mapping', 'Book training'].map(task => JSON.stringify({ task, person: 'MODEL_PERSON', patient: 'MODEL_PATIENT', extra: 'drop' }))] }];
+    b.sample = [{ collection: 'tasks', rows: ['not JSON', ...['Call clinic', 'Check mapping', 'Book training'].map(task => JSON.stringify({ task, person: 'MODEL_PERSON', patient: 'MODEL_PATIENT' }))] }];
     return b;
   }
   it('guards parsed seeds before preview, saves identical rows and stores only the report in metadata', async () => {
@@ -376,7 +411,6 @@ describe('guarded build seeds', () => {
     expect(pending.rows.tasks).toHaveLength(3);
     expect(pending.rows.tasks[0]).toMatchObject({ task: 'Call clinic', patient: expect.stringMatching(/^DEMO /) });
     expect(pending.rows.tasks[0].person).not.toBe('MODEL_PERSON');
-    expect(pending.rows.tasks[0]).not.toHaveProperty('extra');
     expect(JSON.parse(h.get(j.id).meta).seedReport).toEqual([{ collection: 'tasks', used: 'seed' }]);
     const rows = pending.rows.tasks;
     ready(h, j.id);
@@ -421,9 +455,103 @@ describe('guarded build seeds', () => {
     expect(db.prepare("SELECT COUNT(*) FROM app_data WHERE app_id = ? AND collection = 'tasks'").pluck().get(appId)).toBe(3);
     expect(JSON.parse(h.get(change.id).meta).seedReport).toEqual([]);
   });
+
+  it('keeps exactly the supplied starting rows, with their order and duplicates', async () => {
+    const b = seededBuild();
+    const items = [{ task: 'Invoice B', amount: 80 }, { task: 'Invoice  A', amount: 120 }, { task: 'Invoice B', amount: 80 }];
+    b.collections[0].fields.push({ id: 'amount', label: 'Amount', type: 'money' });
+    b.sample = [{ collection: 'tasks', provided: true, rows: items.map(row => JSON.stringify(row)) }];
+    const { h, db, fixture } = setup([ok(plan()), ok(b)]);
+    const j = h.start('create', 'Track these invoices: Invoice B $80, Invoice  A $120, Invoice B $80', 'usr_maya');
+    await until(h, j.id, 'checking');
+    const rows = h.context(j.id).pending!.rows.tasks;
+    expect(rows.map(({ task, amount }) => ({ task, amount }))).toEqual(items);
+    expect(rows.every(row => typeof row.patient === 'string' && row.patient.startsWith('DEMO '))).toBe(true);
+    ready(h, j.id);
+    const saved = db.prepare('SELECT row, is_sample FROM app_data ORDER BY created_at, id').all() as { row: string; is_sample: number }[];
+    expect(saved.map(r => JSON.parse(r.row))).toEqual(rows);
+    expect(saved.map(r => r.is_sample)).toEqual([1, 1, 1]);
+    expect(fixture.calls.map(call => call.purpose)).toEqual(['plan', 'build']);
+  });
+
+  it('replaces draft rows atomically, keeps the design version, and preserves an explicit clear on later edits', async () => {
+    const b = seededBuild();
+    const replace = (rows: unknown[]) => ok(edit([{ op: 'set_rows', collection: 'tasks', rows: rows.map(row => JSON.stringify(row)) }]));
+    const { h, db } = setup([ok(plan()), ok(b), ok(keeper()), replace([{ task: 'New task' }]), ok(keeper()), replace([]),
+      ok(keeper()), ok(edit([{ op: 'set_title', title: 'Renamed' }]))]);
+    const j = h.start('create', 'A tracker', 'usr_maya'); await until(h, j.id, 'checking'); ready(h, j.id);
+    const { appId, versionId } = JSON.parse(h.get(j.id).result!);
+    db.prepare("INSERT INTO app_data (id, app_id, collection, row, created_at, updated_at) VALUES ('row_live', ?, 'tasks', ?, ?, ?)")
+      .run(appId, JSON.stringify({ task: 'Published task' }), now(), now());
+    const saved = (sample: number) => (db.prepare('SELECT row FROM app_data WHERE app_id = ? AND is_sample = ? ORDER BY created_at, id')
+      .pluck().all(appId, sample) as string[]).map(row => JSON.parse(row));
+    const change = h.start('change', 'Replace the rows with New task', 'usr_maya', appId);
+    await until(h, change.id, 'checking');
+    expect(h.context(change.id).pending!.rows.tasks).toEqual([expect.objectContaining({ task: 'New task' })]);
+    expect(saved(1)).toHaveLength(3);
+    ready(h, change.id);
+    expect(saved(1)).toEqual([expect.objectContaining({ task: 'New task' })]);
+    expect(JSON.parse(h.get(change.id).result!)).toEqual({ answer: 'Updated the draft rows.' });
+    expect(db.prepare('SELECT draft_version_id FROM apps WHERE id = ?').pluck().get(appId)).toBe(versionId);
+    expect(db.prepare('SELECT COUNT(*) FROM versions').pluck().get()).toBe(1);
+    const clear = h.start('change', 'Clear the draft rows', 'usr_maya', appId); await until(h, clear.id, 'checking'); ready(h, clear.id);
+    const rename = h.start('change', 'Rename the draft', 'usr_maya', appId); await until(h, rename.id, 'checking');
+    expect(h.context(rename.id).pending!.rows.tasks).toEqual([]);
+    ready(h, rename.id);
+    expect(saved(1)).toEqual([]);
+    expect(saved(0)).toEqual([{ task: 'Published task' }]);
+  });
+
+  it('keeps a concurrent draft-row edit made while the replacement was being previewed', async () => {
+    const b = seededBuild();
+    const answer = edit([{ op: 'set_title', title: 'Replaced' }, { op: 'set_rows', collection: 'tasks', rows: ['{"task":"Replacement"}'] }]);
+    const { h, db } = setup([ok(plan()), ok(b), ok(keeper()), ok(answer)]);
+    const first = h.start('create', 'A tracker', 'usr_maya'); await until(h, first.id, 'checking'); ready(h, first.id);
+    const { appId } = JSON.parse(h.get(first.id).result!);
+    const j = h.start('change', 'Rename the draft and replace its sample rows', 'usr_maya', appId);
+    await until(h, j.id, 'checking');
+    db.prepare('UPDATE app_data SET row = ?, rev = rev + 1 WHERE app_id = ? AND is_sample = 1').run('{"task":"Concurrent edit"}', appId);
+    expect(() => ready(h, j.id)).toThrow('The draft rows changed while this was building.');
+    expect(h.get(j.id).state).toBe('failed');
+    expect(db.prepare('SELECT COUNT(*) FROM versions').pluck().get()).toBe(1);
+    expect(db.prepare('SELECT DISTINCT row FROM app_data').pluck().all()).toEqual(['{"task":"Concurrent edit"}']);
+  });
+
+  it.each(['create', 'change'] as const)('repairs unknown row fields in a %s', async kind => {
+    const b = seededBuild();
+    const goodRows = [JSON.stringify({ task: 'Check mapping' })];
+    const badRows = [JSON.stringify({ task: 'Check mapping', extra: 2 })];
+    const answer = (rows: string[]) => kind === 'create'
+      ? { ...b, sample: [{ collection: 'tasks', provided: true, rows }] }
+      : edit([{ op: 'set_rows', collection: 'tasks', rows }]);
+    const payloads: any[] = [];
+    const outputs = [kind === 'create' ? plan() : keeper(), answer(badRows), answer(goodRows)];
+    const { h, db, fixture } = setup([], {}, (i, req) => { payloads.push(req.payload); return ok(outputs[i]); });
+    const app = kind === 'change' ? storedApp(db, fromBuild(b, plan(), {})).app : undefined;
+    const j = h.start(kind, 'Use this row: Check mapping', 'usr_maya', app?.id);
+    await until(h, j.id, 'checking');
+    expect(fixture.calls.map(call => call.purpose)).toEqual([kind === 'create' ? 'plan' : 'keeper', 'build', 'repair']);
+    expect(payloads[2].request).toContain(`${kind === 'create' ? 'sample' : 'ops'}.0.rows.0: unknown field "extra"`);
+    expect(h.context(j.id).pending!.rows.tasks).toEqual([expect.objectContaining({ task: 'Check mapping' })]);
+  });
 });
 
 describe('atomic changes and keeper', () => {
+  it.each([
+    [{ op: 'set_collection', collection: { id: 'notes', label: 'Notes', fields: [{ id: 'note', label: 'Note', type: 'text' }], sample: [] } }, 'ops.0.collection', 'sample'],
+    [{ op: 'replace_piece', piece: { id: 'note', kind: 'text', size: 'full', title: 'Note' } }, 'ops.0.piece.markdown', 'expected string'],
+  ] as const)('repairs invalid JSON-encoded edit objects at %j', async (op, path, problem) => {
+    const payloads: any[] = [];
+    const answers = [keeper(), editAnswer([op]), edit([{ op: 'set_title', title: 'Updated note' }])];
+    const { h, db, fixture } = setup([], {}, (i, req) => { payloads.push(req.payload); return ok(answers[i]); });
+    const { app } = storedApp(db);
+    const j = h.start('change', 'Update this app', 'usr_maya', app.id);
+    await until(h, j.id, 'checking'); ready(h, j.id);
+    expect(fixture.calls.map(call => call.purpose)).toEqual(['keeper', 'build', 'repair']);
+    expect(payloads[2].request).toContain(path);
+    expect(payloads[2].request).toContain(problem);
+  });
+
   it('applies edit operations even when the answer includes a decline', async () => {
     const answer = { ...edit([{ op: 'set_title', title: 'Updated note' }]), decline: { reason: 'The title can be changed.' } };
     const { h, db } = setup([ok(keeper()), ok(answer)]);
@@ -515,7 +643,7 @@ describe('atomic changes and keeper', () => {
     const { app } = storedApp(db);
     const j = h.start('change', 'Update the note', 'usr_maya', app.id);
     await vi.advanceTimersByTimeAsync(14_999);
-    const limit = custom ? 45_000 : 15_000;
+    const limit = custom ? 45_000 : 30_000;
     const call = fixture.calls.at(-1);
     expect(call?.purpose).toBe(custom ? 'custom_piece' : 'build');
     expect(JSON.parse(h.get(j.id).budget).activeLimitMs).toBe(limit);
@@ -602,6 +730,26 @@ describe('atomic changes and keeper', () => {
 });
 
 describe('quota, content privacy and sealed pending previews', () => {
+  it.each([false, true])('retries a malformed response with the same payload (already repairing: %s)', async repairing => {
+    const malformed: FixtureStep = { kind: 'error_known_usage', errorCode: 'malformed_response', usage };
+    const invalid = { ...build(), pieces: [] };
+    const steps = [ok(plan()), ...(repairing ? [ok(invalid)] : []), malformed, ok(build())];
+    const payloads: unknown[] = [];
+    const { h, fixture } = setup([], { budget: { maxRepairs: repairing ? 1 : 0 } }, (i, req) => { payloads.push(req.payload); return steps[i]; });
+    const j = h.start('create', 'A note', 'usr_maya'); await until(h, j.id, 'checking');
+    expect(payloads.at(-1)).toEqual(payloads.at(-2));
+    expect(fixture.calls.map(c => c.purpose)).toEqual(repairing ? ['plan', 'build', 'repair', 'repair'] : ['plan', 'build', 'build']);
+    expect(JSON.parse(h.get(j.id).budget)).toMatchObject({ attemptsUsed: steps.length, repairsUsed: repairing ? 1 : 0 });
+  });
+
+  it('stops after the second malformed provider response', async () => {
+    const malformed: FixtureStep = { kind: 'error_known_usage', errorCode: 'malformed_response', usage };
+    const { h, fixture } = setup([malformed, malformed, ok(plan()), ok(build())]);
+    const j = h.start('create', 'A note', 'usr_maya'); await until(h, j.id, 'failed');
+    expect(fixture.calls.map(c => c.purpose)).toEqual(['plan', 'plan']);
+    expect(JSON.parse(h.get(j.id).budget)).toMatchObject({ attemptsUsed: 2, repairsUsed: 0 });
+  });
+
   it('backs off twice on rate limits and then succeeds; exhausted credits never retry', async () => {
     const limited: FixtureStep = { kind: 'error_known_usage', errorCode: 'rate_limited', usage };
     const { h, fixture } = setup([limited, limited, ok(plan()), ok(build())], { backoffMs: 1 });
@@ -722,7 +870,7 @@ it('a keeper clarification can be answered as a new message and fresh job', asyn
   await until(h, next.id, 'checking'); expect(fixture.calls.map(c => c.purpose)).toEqual(['keeper', 'keeper', 'build']);
 });
 
-it('aborts a hanging edit within its independent fifteen-second budget', async () => {
+it('aborts a hanging edit within an overridden active budget', async () => {
   const { db, h, fixture } = setup([ok(keeper()), { kind: 'hung', ignoreAbort: true }], { budget: { activeLimitMs: 30 } });
   const { app, version } = storedApp(db); const j = h.start('change', 'Change', 'usr_maya', app.id); await until(h, j.id, 'failed');
   expect(fixture.calls.at(-1)?.aborted).toBe(true);
@@ -767,11 +915,15 @@ it('answers questions without allowing model-suggested changes or creating a ver
   expect(db.prepare('SELECT COUNT(*) FROM versions WHERE app_id = ?').pluck().get(app.id)).toBe(1);
   expect(db.prepare("SELECT text FROM messages WHERE app_id = ? AND role = 'amphion'").pluck().get(app.id)).toContain('text shown');
 });
-it('a no-op keeps the thread but creates no version and adds no feature ask to the brief', async () => {
-  const { db, h } = setup([ok(keeper({ brief: [{ op: 'add', list: 'askedFor', line: 'Same title' }] })), ok(edit([{ op: 'set_title', title: 'Note' }]))]);
+it.each([false, true])('an unchanged edit replies honestly and creates no version (explicit decline: %s)', async decline => {
+  const response = decline ? { ...edit(), decline: { reason: 'Moved the totals strip.' } } : edit([{ op: 'set_title', title: 'Note' }]);
+  const { db, h } = setup([ok(keeper({ brief: [{ op: 'add', list: 'askedFor', line: 'Same title' }] })), ok(response)]);
   const { app, version } = storedApp(db);
   const j = h.start('change', 'Keep the title Note', 'usr_maya', app.id); await until(h, j.id, 'done');
-  expect(JSON.parse(h.get(j.id).result!).unchanged).toBe(true);
+  const answer = 'Nothing changed. Try saying what to change in a different way.';
+  expect(JSON.parse(h.get(j.id).result!)).toMatchObject({ unchanged: true, answer });
+  expect(db.prepare("SELECT text FROM messages WHERE job_id = ? AND role = 'amphion'").pluck().get(j.id)).toBe(answer);
+  expect(db.prepare("SELECT note FROM messages WHERE job_id = ? AND role = 'person'").pluck().get(j.id)).toBe(answer);
   expect(db.prepare('SELECT draft_version_id FROM apps WHERE id = ?').pluck().get(app.id)).toBe(version.id);
   expect(JSON.parse(getVersion(db, version.id)!.spec).brief.askedFor).not.toContain('Same title');
 });

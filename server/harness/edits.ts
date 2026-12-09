@@ -59,6 +59,7 @@ export function applyEdit(original: AppSpec, edit: Edit, custom: Record<string, 
   };
   const accept = (r: Result) => { if (!r.ok) throw new SpecError([`layout: ${r.message}`]); layout = r.layout; };
   for (const op of edit.ops) {
+    if (op.op === 'set_rows') continue; // The harness applies draft data against the final collection shape.
     const key = op.op === 'set_title' ? 'title' : op.op === 'set_collection' ? `collection:${op.collection.id}`
       : op.op === 'add_logic' ? `logic:${op.logic.id}` : op.op === 'remove_logic' ? `logic:${op.id}`
         : `piece:${'piece' in op ? op.piece.id : op.id}`;
@@ -73,7 +74,8 @@ export function applyEdit(original: AppSpec, edit: Edit, custom: Record<string, 
         const renamed = !next && op.collection.fields.some(n => n.label === f.label && !old!.fields.some(prior => prior.id === n.id));
         if (renamed || (next && next.type !== f.type)) throw new SpecError([`collection "${op.collection.id}" field "${f.id}": changing an existing field id/type requires a data migration`]);
       }
-      spec.collections = [...spec.collections.filter(c => c.id !== op.collection.id), op.collection];
+      if (old) spec.collections[spec.collections.indexOf(old)] = op.collection;
+      else spec.collections.push(op.collection);
     } else if (op.op === 'add_logic') {
       if (spec.logic.some(l => l.id === op.logic.id)) throw new SpecError([`logic "${op.logic.id}": already exists; use a code edit`]);
       spec.logic.push({ ...op.logic, examples: [] });
