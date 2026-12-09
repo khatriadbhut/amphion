@@ -46,8 +46,8 @@ connection when the person clicks), detail[{ title?, fields[] }]. Full width; it
 - button: one action a person clicks to send a message to an available connection. label, send{ connection, message
   (placeholders allowed) }, enabledWhen? (logic → true/false: the button is only active then, e.g. "over 50 waiting").
   Sends happen ONLY on a click, never automatically. Small, next to what it acts on.
-- custom: anything no kit piece can show. purpose (one sentence saying exactly what it shows and does),
-  minW?, minH?. Its code is written separately. Prefer kit pieces; use custom only when they truly cannot do it.
+- custom: a requested view the kit does not provide, even if a kit piece could show the same data. purpose (one sentence saying exactly what it shows and does),
+  minW?, minH?. Its code is written separately. Prefer kit pieces for views the kit provides.
 
 ## Conditions (highlight, overdueWhen, where, tabs)
 { field, op, value? } with op: eq, neq, empty, notEmpty, lt, gt, before_today, after_today, older_than_days.
@@ -76,4 +76,7 @@ useMemo and useCallback are in scope, and the kit is K (K.Pill tone, K.Button ki
 K.Input, K.Select options, K.Field label, K.Fields groups, K.InlineBar value, K.Icon name, K.Progress
 value max label, K.Tabs). Style only with the kit's variables: var(--ink), var(--muted), var(--rule),
 var(--well), var(--accent), var(--s-done), var(--s-waiting), var(--s-blocked), var(--s-info), var(--gap),
-var(--pad), var(--r-ctl). No colour codes, no fonts, no outer border or title (the piece frame provides them).`;
+var(--pad), var(--r-ctl). No colour codes, no fonts, no outer border or title (the piece frame provides them).
+Every Recharts component is available as K.Charts.<Name> (wrap charts in K.Charts.ResponsiveContainer); for
+anything Recharts doesn't draw, use plain SVG or divs. Use the kit's status variables for statuses. Other chart series use
+var(--chart-series-1), var(--chart-series-2), var(--chart-series-3), var(--chart-series-4), var(--chart-series-5).`;

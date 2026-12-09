@@ -344,10 +344,11 @@ function SquareGrid({ layout: saved, pieces, render }: { layout: Layout; pieces:
     const el = box.current; if (!el || !u) return;
     el.setAttribute('data-measuring', '');
     const next: Record<string, number> = {};
-    el.querySelectorAll<HTMLElement>('[data-area]').forEach((a) => {
-      if (a.hidden) return;
-      const id = a.dataset.area!; const piece = a.firstElementChild as HTMLElement | null;
-      if (piece) next[id] = Math.max(1, Math.ceil((piece.getBoundingClientRect().height + gap) / u - 0.12));
+    el.querySelectorAll<HTMLElement>('[data-area]').forEach((area) => {
+      if (area.hidden || !area.firstElementChild) return;
+      // Out-of-flow descendants can extend the area's scroll bounds beyond the piece's border box.
+      const height = area.scrollHeight > area.clientHeight ? area.scrollHeight : area.getBoundingClientRect().height;
+      next[area.dataset.area!] = Math.max(1, Math.ceil((height + gap) / u));
     });
     el.removeAttribute('data-measuring');
     setNeed((n) => (Object.keys(next).length === Object.keys(n).length && Object.keys(next).every((k) => n[k] === next[k]) ? n : next));
@@ -438,7 +439,7 @@ function SquareGrid({ layout: saved, pieces, render }: { layout: Layout; pieces:
   // When viewing (not arranging), let unpinned pieces hug their natural content height instead of
   // holding dead bottom space from coarse cell defaults, and only align row-neighbour bottoms when
   // they are already close (<= 2 quarter-cells) so a short card never stretches beside a tall table.
-  const effective = useMemo(() => {
+  const { layout: effective, blockedGrowth } = useMemo(() => {
     let base = layout;
     if (!arranged) {
       let shrank = false;
@@ -492,7 +493,8 @@ function SquareGrid({ layout: saved, pieces, render }: { layout: Layout; pieces:
         });
       }
     }
-    let next = Object.keys(grown).length ? applyContentHeights(base, grown, gridUnits).layout : base;
+    const growth = Object.keys(grown).length ? applyContentHeights(base, grown, gridUnits) : undefined;
+    let next = growth?.layout ?? base;
     if (visibleSections.length) {
       const placed = Object.fromEntries(Object.entries(next.placed).map(([k, v]) => [k, { ...v }]));
       const orderedSecs = [...visibleSections].sort((a, b) => a.y - b.y);
@@ -535,8 +537,8 @@ function SquareGrid({ layout: saved, pieces, render }: { layout: Layout; pieces:
       }
       next = { ...next, placed };
     }
-    return next;
-  }, [layout, need, visibleSections, gridUnits, reflowed]);
+    return { layout: next, blockedGrowth: new Set(growth?.conflicts.map(c => c.id)) };
+  }, [layout, need, visibleSections, gridUnits, reflowed, arranged]);
 
   useEffect(() => {
     window.dispatchEvent(new CustomEvent('amphion:layout-rendered'));
@@ -600,11 +602,12 @@ function SquareGrid({ layout: saved, pieces, render }: { layout: Layout; pieces:
           if (stickyIds.has(id)) return null;
           const p = effective.placed[id]; if (!p) return null;
           const isFill = layout.fillHeight === id;
+          const blocked = blockedGrowth.has(id);
           const collapsed = hiddenByCollapse.has(id);
           const boxTop = box.current ? box.current.getBoundingClientRect().top : 140;
-          const fillPx = isFill && !arranged && !reflowed ? Math.max(p.h * u - gap, Math.max(320, window.innerHeight - (boxTop + p.y * u) - 24)) : undefined;
+          const fillPx = isFill && !blocked && !arranged && !reflowed ? Math.max(p.h * u - gap, Math.max(320, window.innerHeight - (boxTop + p.y * u) - 24)) : undefined;
           return (
-            <div key={id} data-area={id} data-fill={isFill ? 'true' : undefined} hidden={collapsed}
+            <div key={id} data-area={id} data-fill={isFill ? 'true' : undefined} data-content-conflict={blocked || undefined} hidden={collapsed}
               style={{ position: 'absolute', left: p.x * u, top: p.y * u, width: p.w * u - gap, height: fillPx ?? (p.h * u - gap), display: collapsed ? 'none' : 'flex', flexDirection: 'column', transition: 'top 340ms cubic-bezier(.16,1,.3,1), left 340ms cubic-bezier(.16,1,.3,1), width 340ms cubic-bezier(.16,1,.3,1), height 340ms cubic-bezier(.16,1,.3,1), transform 180ms cubic-bezier(.16,1,.3,1), outline-color 280ms cubic-bezier(.22,1,.36,1), box-shadow 280ms cubic-bezier(.22,1,.36,1)' }}>
               {render(id)}
             </div>

@@ -6,12 +6,13 @@ import { getVersion } from '../apps/store.js';
 import { layoutForPieces } from '../../shared/layout/for-spec.js';
 import { newId, now } from '../db/index.js';
 import { MeasuredAiError } from '../ai/measured-provider.js';
+import { MODELS } from '../ai/model-choice.js';
 import { SpecError } from '../apps/generator.js';
 import { KeeperSchema, EditSchema, CustomPieceSchema, type Keeper, type Edit } from './contract.js';
 import { keeperPrompt, editPrompt, customPiecePrompt, type Exchange } from './prompts.js';
 import { applyBrief, applyEdit } from './edits.js';
 import { type Harness, type JobContext, type Task, problemsOf } from './jobs.js';
-import { THINKING } from './settings.js';
+import { KEEPER_TIMEOUT_MS, THINKING } from './settings.js';
 
 interface Message { id: string; text: string; note: string; failed: number; keeper_skipped: number }
 /** Shape includes field metadata and counts only; saved row values never enter model context. */
@@ -33,12 +34,12 @@ export async function runChange(h: Harness, c: JobContext) {
   c.tasks.push(keeperTask);
   let keeper: Keeper;
   try {
-    // Bound the keeper separately so a hung Lite call still leaves time for Flash.
+    // Bound the keeper separately so a hung call still leaves time for the edit.
     const controller = c.controller;
     const keeperController = new AbortController();
     const forward = () => keeperController.abort();
     controller.signal.addEventListener('abort', forward, { once: true });
-    const timeout = setTimeout(() => keeperController.abort(), Math.min(1500, c.budget.remainingActiveMs()));
+    const timeout = setTimeout(() => keeperController.abort(), Math.min(KEEPER_TIMEOUT_MS[MODELS[c.choice ?? 'gemini'].provider], c.budget.remainingActiveMs()));
     c.controller = keeperController;
     try { keeper = await h.call(c, keeperTask, undefined, false); }
     finally { clearTimeout(timeout); controller.signal.removeEventListener('abort', forward); c.controller = controller; }
@@ -128,13 +129,15 @@ export async function runChange(h: Harness, c: JobContext) {
         else edit = await h.parsed(c, task, problems);
       }
       try {
-        assemble(); await writeCustom();
+        assemble();
+        if (edit.custom.length) h.extendBudget(c, 30_000);
+        await writeCustom();
         const candidate = assemble();
         if (signature(candidate) === signature(original) && JSON.stringify(persistentBrief) === JSON.stringify(original.brief)) { answerOnly(); return; }
         const checked = await h.checked(c, candidate);
         problems = checked.problems;
         if (!problems.length) { c.note = edit.note; await h.hold(c, checked); return; }
-      } catch (e) { if (e instanceof MeasuredAiError) throw e; problems = problemsOf(e); }
+      } catch (e) { problems = problemsOf(e); }
       pieceId = undefined;
     }
   };

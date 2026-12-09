@@ -1,10 +1,13 @@
 // Step 3: app format → generator → checks → compile.
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
+import * as React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { HARNESS_EXAMPLES, QUEUE_EXAMPLE } from '../shared/examples.js';
 import { generateSource, parseSpec, SpecError } from '../server/apps/generator.js';
 import { checkSpecCode } from '../server/apps/checks.js';
 import { compileApp, CompileError } from '../server/apps/compile.js';
 import { sampleRows } from '../server/apps/sample-data.js';
+import { referralRows, statusDonut } from './fixtures/referral-analysis.js';
 
 const clone = <T,>(x: T): T => JSON.parse(JSON.stringify(x));
 
@@ -76,6 +79,30 @@ describe('hard-rule checks', () => {
     const spec = parseSpec(s);
     expect(checkSpecCode(spec)).toEqual([]);
     await expect(compileApp(generateSource(spec))).resolves.toContain('Clicked');
+  });
+  it('a custom donut passes checks and compiles, while raw colours and Recharts imports are rejected', async () => {
+    expect(checkSpecCode(statusDonut)).toEqual([]);
+    await expect(compileApp(generateSource(statusDonut))).resolves.toContain('.Charts.PieChart');
+    const code = statusDonut.custom.reason_chart;
+    for (const colour of ['#d13', 'red', 'rgb(20 30 40)']) {
+      const spec = { ...statusDonut, custom: { reason_chart: code.replace('var(--s-done)', colour) } };
+      expect(checkSpecCode(spec).map(i => i.rule)).toContain('kit-colours');
+    }
+    const imported = { ...statusDonut, custom: { reason_chart: `import { Pie } from 'recharts';\n${code}` } };
+    expect(checkSpecCode(imported).map(i => i.rule)).toContain('no-imports');
+  });
+  it('renders the custom donut fixture with the kit chart container and status counts', async () => {
+    const runtimePath = '../runtime/kit/index.js';
+    const fixturePath = './fixtures/status-donut.jsx';
+    const K = await import(runtimePath);
+    const { default: Piece } = await import(fixturePath);
+    vi.stubGlobal('K', K);
+    vi.stubGlobal('React', React);
+    try {
+      const html = renderToStaticMarkup(React.createElement(Piece, { ctx: { rows: { referrals: referralRows } } }));
+      expect(html).toContain('recharts-responsive-container');
+      for (const status of ['Done', 'Waiting', 'Blocked']) expect(html).toContain(`${status}: 5`);
+    } finally { vi.unstubAllGlobals(); }
   });
   it('compile refuses anything outside the allow-list', async () => {
     await expect(compileApp("import x from 'lodash'; export default () => x")).rejects.toBeInstanceOf(CompileError);

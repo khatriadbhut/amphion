@@ -47,9 +47,9 @@ export function applyBrief(brief: AppSpec['brief'], changes: Keeper['brief']): A
 export function applyEdit(original: AppSpec, edit: Edit, custom: Record<string, string> = {}): AppSpec {
   const spec = structuredClone(original);
   let layout = layoutForPieces(spec.pieces, spec.layout);
-  // The engine pins relative placements to preserve geometry. Keep provenance so later AI edits
-  // can still move their own placements while genuine hand placements remain authoritative.
+  // Keep prior AI coordinates reserved while applying operations, as the engine does for new moves.
   const aiPlaced = new Set((spec.layout as (Layout & { aiPlaced?: string[] }) | undefined)?.aiPlaced ?? []);
+  for (const id of layout.order) if (aiPlaced.has(id)) layout.placed[id].pinned = true;
   const handPinned = (id: string) => layout.placed[id]?.pinned && !aiPlaced.has(id);
   const touched = new Set<string>();
   const need = (id: string) => {
@@ -138,9 +138,10 @@ export function applyEdit(original: AppSpec, edit: Edit, custom: Record<string, 
   }
   Object.assign(spec.custom, Object.fromEntries(Object.entries(custom).filter(([id]) => spec.pieces.some(p => p.kind === 'custom' && p.id === id))));
   layout.order = spec.pieces.map(p => p.id);
-  // The engine preserves pinned geometry and fills new pieces; explicit moves stay authoritative.
   layout.pieces = Object.fromEntries(spec.pieces.map(p => [p.id, { id: p.id, kind: engineKind(p.kind), size: p.size }]));
-  spec.layout = { ...layout, aiPlaced: [...aiPlaced].filter(id => spec.pieces.some(p => p.id === id)) };
+  const aiIds = layout.order.filter(id => aiPlaced.has(id));
+  for (const id of aiIds) layout.placed[id].pinned = false;
+  spec.layout = { ...layout, aiPlaced: aiIds };
   for (const [id, placed] of Object.entries(original.layout && typeof original.layout === 'object' && 'placed' in original.layout ? (original.layout as Layout).placed : {})) {
     if (placed.pinned && !aiPlaced.has(id) && spec.pieces.some(p => p.id === id) && JSON.stringify((spec.layout as Layout).placed[id]) !== JSON.stringify(placed)) throw new SpecError([`piece "${id}": preserve hand placement`]);
   }

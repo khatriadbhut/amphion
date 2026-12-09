@@ -42,6 +42,19 @@ describe('harness contracts', () => {
     for (const b of items.anyOf) expect(shared(b)).toBe('id,size,title');
   });
 
+  it('describes the required purpose inside both JSON-encoded piece operations', () => {
+    const ops: any[] = (geminiSchema(EditSchema) as any).properties.ops.items.anyOf;
+    const pieceOps = ops.filter(op => op.properties.piece);
+    expect(pieceOps.map(op => op.properties.op.enum[0])).toEqual(['add_piece', 'replace_piece']);
+    for (const { properties } of pieceOps) expect(properties.piece.description).toMatch(/purpose is required inside this object/);
+    const piece = { id: 'summary', kind: 'custom', size: 'medium', title: 'Summary' };
+    const edit = { ops: [{ op: 'add_piece', at: { position: 'top' }, piece: JSON.stringify(piece) }], code: [],
+      custom: [{ id: piece.id, purpose: 'Show totals' }], note: 'Added a summary' };
+    expect(EditSchema.safeParse(edit).success).toBe(false);
+    edit.ops[0].piece = JSON.stringify({ ...piece, purpose: 'Show totals' });
+    expect(EditSchema.safeParse(edit).success).toBe(true);
+  });
+
   it('the three examples, in build form, pass the strict build schema', () => {
     for (const ex of HARNESS_EXAMPLES) {
       const r = BuildSchema.safeParse(buildFor(ex));

@@ -7,10 +7,10 @@ import { FixtureAiProvider, type FixtureStep, type FixtureProviderOptions } from
 import { MeasuredAiProvider } from '../server/ai/measured-provider.js';
 import { SpendLedger } from '../server/ai/ledger.js';
 import { RequestBudget } from '../server/ai/budget.js';
-import { Harness, type HarnessOptions } from '../server/harness/jobs.js';
+import { CREATE_FAILURE, Harness, type HarnessOptions } from '../server/harness/jobs.js';
 import { BuildSchema, PlanSchema, type Edit, type Keeper } from '../server/harness/contract.js';
 import { fromBuild, checkAll } from '../server/harness/assemble.js';
-import { applyAliases } from '../server/harness/aliases.js';
+import { applyAliases, normalizeAnswer } from '../server/harness/aliases.js';
 import { applyEdit, replaceOnce } from '../server/harness/edits.js';
 import { hasPatientDetails, PATIENT_WARNING } from '../server/harness/patient.js';
 import { ModelLimiter } from '../server/harness/limiter.js';
@@ -21,6 +21,8 @@ import { AppSpecSchema, type AppSpec } from '../shared/app-spec.js';
 import { checkLogicExamples } from '../runtime/logic-checks.js';
 import { QUERIES } from '../server/company/queries.js';
 import { sampleRows } from '../server/apps/sample-data.js';
+import { applyContentHeights, validate, type Layout } from '../shared/layout/index.js';
+import { referralAnalysis } from './fixtures/referral-analysis.js';
 
 const usage = { inputTokens: 0, cachedInputTokens: 0, outputTokens: 0 };
 const ok = (content: unknown): FixtureStep => ({ kind: 'ok', content, usage });
@@ -36,7 +38,7 @@ function setup(steps: FixtureStep[], options: HarnessOptions = {}, resolver?: Fi
   const db = openBuilderDb(':memory:'); seedPeople(db);
   const fixture = new FixtureAiProvider({ steps, resolver });
   const provider = new MeasuredAiProvider({ provider: fixture, ledger: new SpendLedger(db), requireOfflineProvider: true });
-  const h = new Harness(db, { ...options, provider }); resources.push({ db, h });
+  const h = new Harness(db, { claude: provider, ...options, provider }); resources.push({ db, h });
   return { db, fixture, h };
 }
 async function until(h: Harness, id: string, state: string) {
@@ -95,6 +97,16 @@ describe('assembly and strict local checks', () => {
     expect(applyAliases({ kind: 'Table', size: 'LARGE' }).value).toEqual({ kind: 'Table', size: 'LARGE' });
     expect(applyAliases({ kind: 'table', colums: [], columns: [] }).fixes).toHaveLength(0);
   });
+  it('leaves seed data, select values, code, and display text whose template would be lost intact', () => {
+    const status = `${'in progress '.repeat(19)}{logic:total}`;
+    const body = `return ${JSON.stringify('a'.repeat(4000))};`;
+    const options = ['Processing ' + 'a'.repeat(60)];
+    const raw = { ...build(), pieces: [{ ...build().pieces[0], status }],
+      logic: [{ id: 'total', body, returns: 'string' }],
+      collections: [{ id: 'notes', label: 'Notes', fields: [{ id: 'status', label: 'State', type: 'select', options }] }],
+      sample: [{ collection: 'notes', rows: [JSON.stringify({ status: options[0], title: 'a'.repeat(2100) })] }] };
+    expect(normalizeAnswer(raw, BuildSchema, [])).toEqual({ value: raw, fixes: [] });
+  });
 });
 
 describe('patient confirmation before all AI', () => {
@@ -116,6 +128,30 @@ describe('patient confirmation before all AI', () => {
 });
 
 describe('create lifecycle', () => {
+  it('shortens an overlong chart unit at a word boundary and saves the app with the fix', async () => {
+    const p = plan(), b = build();
+    p.outline[0].kind = 'chart';
+    p.formulas = [{ id: 'history', inPlainWords: 'Count items over time', examples: [] }];
+    b.logic = [{ id: 'history', body: 'return [{ x: "Monday", y: 2 }];', returns: 'list' }];
+    b.pieces = [{ id: 'note', title: 'Daily totals', size: 'full', kind: 'chart', chart: 'line', logic: 'history', unit: 'items per day' }];
+    const { db, h, fixture } = setup([ok(p), ok(b)]);
+    const j = h.start('create', 'Chart daily totals', 'usr_maya');
+    await until(h, j.id, 'checking'); ready(h, j.id);
+    const job = h.get(j.id), version = getVersion(db, JSON.parse(job.result!).versionId)!;
+    expect(JSON.parse(version.spec).pieces[0].unit).toBe('items');
+    expect(JSON.parse(job.meta).aliasFixes).toEqual([{ where: 'pieces.0.unit', before: 'items per day', after: 'items', rule: 'display length' }]);
+    expect(fixture.calls.map(c => c.purpose)).toEqual(['plan', 'build']);
+  });
+  it.each([['Main note', 'main_note'], ['Unknown piece', undefined], ['unknown_piece', undefined]])(
+    'normalizes optional plan hero %s without a repair', async (hero, expected) => {
+      const p = plan(), b = build();
+      p.outline[0].id = b.pieces[0].id = 'main_note';
+      const { h, fixture } = setup([ok({ ...p, hero }), ok(b)]);
+      const j = h.start('create', 'A note', 'usr_maya'); await until(h, j.id, 'checking');
+      expect(h.context(j.id).plan?.hero).toBe(expected);
+      expect(JSON.parse(h.get(j.id).meta).aliasFixes).toEqual([expect.objectContaining({ where: 'hero', before: hero, after: expected ?? '' })]);
+      expect(fixture.calls.map(c => c.purpose)).toEqual(['plan', 'build']);
+    });
   it('pauses the clock for questions and uses all guesses without replanning', async () => {
     const p = plan(); p.questions = [{ id: 'who', question: 'For whom?', options: ['Harmony', 'Prospects'], guess: 1 }];
     let clock = 0; const payloads: any[] = [];
@@ -154,13 +190,36 @@ describe('create lifecycle', () => {
   });
   it('stops at two repairs and never saves an invalid result', async () => {
     const bad = build(); bad.pieces[0].id = 'wrong';
-    const { h, fixture, db } = setup([ok(plan()), ok(bad), ok(bad), ok(bad), ok(build())]);
+    const { h, fixture, db } = setup([ok(plan()), ok(bad), ok({ ...bad, title: 'First try' }), ok({ ...bad, title: 'Second try' }), ok(build())]);
     const j = h.start('create', 'A note', 'usr_maya'); await until(h, j.id, 'failed');
     expect(fixture.calls.map(c => c.purpose)).toEqual(['plan', 'build', 'repair', 'repair']);
     expect(db.prepare('SELECT COUNT(*) FROM versions').pluck().get()).toBe(0);
     // every round's check problems are kept in the job meta (design messages, for diagnosing failed runs)
     const meta = JSON.parse(db.prepare('SELECT meta FROM jobs WHERE id = ?').pluck().get(j.id) as string);
     expect(meta.problems.length).toBeGreaterThanOrEqual(3); expect(meta.problems[0].problems.join(' ')).toMatch(/outline/);
+  });
+  it.each(['schema', 'outline'])('stops after the first identical repair for a %s problem', async (failure) => {
+    const bad = build();
+    bad.pieces[0].id = failure === 'schema' ? 'Invalid ID' : 'wrong';
+    const reordered = Object.fromEntries(Object.entries(bad).reverse());
+    const { h, fixture, db } = setup([ok(plan()), ok(JSON.stringify(bad)), ok(JSON.stringify(reordered, null, 2)), ok(build())]);
+    const j = h.start('create', 'A note', 'usr_maya'); await until(h, j.id, 'failed');
+    expect(fixture.calls.map(c => c.purpose)).toEqual(['plan', 'build', 'repair']);
+    expect(db.prepare('SELECT COUNT(*) FROM versions').pluck().get()).toBe(0);
+    expect(JSON.parse(h.get(j.id).meta).problems).toEqual([
+      { stage: 'build', problems: [expect.stringContaining(failure === 'schema' ? 'pieces.0.id' : 'outline')] },
+      { stage: 'final', problems: ['The repair returned the same answer as the previous call'] },
+    ]);
+  });
+  it('records a stage TypeError in metadata and keeps the failure message friendly', async () => {
+    const { h, fixture } = setup([ok(plan()), ok(build())]);
+    const message = 'Unexpected validation failure '.repeat(10);
+    vi.spyOn(h, 'checked').mockRejectedValueOnce(new TypeError(message));
+    const j = h.start('create', 'A note', 'usr_maya'); await until(h, j.id, 'failed');
+    const job = h.get(j.id);
+    expect(JSON.parse(job.meta).problems).toEqual([{ stage: 'final', problems: [`TypeError: ${message.slice(0, 200)}`] }]);
+    expect(job.error).toBe(CREATE_FAILURE);
+    expect(fixture.calls.map(c => c.purpose)).toEqual(['plan', 'build']);
   });
   it('retries an unexplained provider error once (decision E: busy or down), then gives up', async () => {
     const down: FixtureStep = { kind: 'error_known_usage', errorCode: 'provider_error', usage };
@@ -272,6 +331,19 @@ describe('guarded build seeds', () => {
 });
 
 describe('atomic changes and keeper', () => {
+  it('fills in the missing purpose on a JSON-encoded custom piece and saves the edit', async () => {
+    const piece = { id: 'summary', kind: 'custom', title: 'Weekly summary', size: 'medium' };
+    const answer = { ...editAnswer([{ op: 'add_piece', piece, at: { position: 'top' } }]),
+      custom: [{ id: piece.id, purpose: 'Show a summary for the week' }] };
+    const { db, h, fixture } = setup([ok(keeper()), ok(answer), ok({ code: 'function Piece() { return <div>Summary</div>; }' })]);
+    const { app } = storedApp(db);
+    const j = h.start('change', 'Add a weekly summary', 'usr_maya', app.id);
+    await until(h, j.id, 'checking'); ready(h, j.id);
+    const job = h.get(j.id), version = getVersion(db, JSON.parse(job.result!).versionId)!;
+    expect(JSON.parse(version.spec).pieces[0]).toMatchObject({ ...piece, purpose: piece.title });
+    expect(JSON.parse(job.meta).aliasFixes).toEqual([{ where: 'ops.0.piece.purpose', before: '', after: piece.title, rule: 'custom purpose from title' }]);
+    expect(fixture.calls.map(c => c.purpose)).toEqual(['keeper', 'build', 'custom_piece']);
+  });
   it('requires one local match, tolerates only inter-token whitespace, and preserves examples', () => {
     expect(replaceOnce('return  1 + 2;', 'return 1+2;', 'return 4;')).toBe('return 4;');
     expect(() => replaceOnce('return 1;', 'return 2;', 'return 3;')).toThrow(/found 0/);
@@ -296,7 +368,60 @@ describe('atomic changes and keeper', () => {
     const l = s.layout as ReturnType<typeof layoutForPieces>; l.placed.note = { ...l.placed.note, x: 0, y: 100, pinned: true };
     const changed = applyEdit(s, edit([{ op: 'add_piece', piece: { id: 'new_note', kind: 'text', size: 'small', title: 'Note', markdown: 'Hi' }, at: { position: 'top' } }]));
     expect((changed.layout as typeof l).placed.note).toEqual(l.placed.note);
+    expect((changed.layout as typeof l).placed.new_note.pinned).toBe(false);
     expect(() => applyEdit(s, edit([{ op: 'move_piece', id: 'note', at: { position: 'top' } }]))).toThrow(/hand-placed/);
+  });
+  it('keeps the referral chart below the hand-placed list and lets measured growth move it', () => {
+    const original = structuredClone(referralAnalysis);
+    const saved = original.layout as Layout & { aiPlaced: string[] };
+    const chart = original.pieces.find(p => p.id === 'reason_chart' && p.kind === 'chart')!;
+    original.pieces = original.pieces.filter(p => p.id !== chart.id);
+    saved.order = saved.order.filter(id => id !== chart.id);
+    delete saved.placed[chart.id];
+    saved.aiPlaced = [];
+    const next = applyEdit(original, edit([{ op: 'add_piece', piece: { ...chart, title: chart.title! }, at: { position: 'below', of: 'by_reason' } }]));
+    const layout = next.layout as typeof saved;
+    expect(layout.aiPlaced).toEqual([chart.id]);
+    expect(layout.placed[chart.id]).toEqual({ id: chart.id, x: 24, y: 12, w: 24, h: 10, pinned: false });
+    for (const id of saved.order) expect(layout.placed[id]).toEqual(saved.placed[id]);
+
+    for (const source of [next, referralAnalysis]) {
+      const packed = layoutForPieces(source.pieces, source.layout);
+      expect(packed.placed).toEqual(layout.placed);
+      const grown = applyContentHeights(packed, { by_reason: 18 });
+      expect(grown.conflicts).toEqual([]);
+      expect(validate(grown.layout)).toEqual([]);
+      expect(grown.layout.placed.reason_chart.y).toBe(22);
+      expect(grown.layout.placed.referrals).toEqual(saved.placed.referrals);
+    }
+    const pinnedChart = { ...layout, placed: { ...layout.placed, reason_chart: { ...layout.placed.reason_chart, pinned: true } } };
+    const blocked = applyContentHeights(pinnedChart, { by_reason: 18 });
+    expect(blocked.conflicts).toMatchObject([{ id: 'by_reason', blockers: ['reason_chart'] }]);
+    expect(blocked.layout.placed).toEqual(pinnedChart.placed);
+  });
+  it.each([false, true])('arms the edit deadline from the start of the job (custom writing: %s)', async (custom) => {
+    vi.useFakeTimers();
+    const piece = { id: 'donut', kind: 'custom', size: 'medium', title: 'Referrals by status', purpose: 'A donut chart' };
+    const answer = {
+      ...editAnswer(custom ? [{ op: 'add_piece', piece, at: { position: 'below', of: 'note' } }] : []),
+      custom: custom ? [{ id: piece.id, purpose: piece.purpose }] : [],
+    };
+    const hung = { kind: 'hung', ignoreAbort: false } as const;
+    const delayedEdit: FixtureStep = { kind: 'ok', content: answer, usage, delayMs: 12_000 };
+    const { db, h, fixture } = setup([ok(keeper()), ...(custom ? [delayedEdit] : []), hung], { budget: { clockMs: Date.now } });
+    const { app } = storedApp(db);
+    const j = h.start('change', 'Update the note', 'usr_maya', app.id);
+    await vi.advanceTimersByTimeAsync(14_999);
+    const limit = custom ? 30_000 : 15_000;
+    const call = fixture.calls.at(-1);
+    expect(call?.purpose).toBe(custom ? 'custom_piece' : 'build');
+    expect(JSON.parse(h.get(j.id).budget).activeLimitMs).toBe(limit);
+    await vi.advanceTimersByTimeAsync(limit - 15_000);
+    expect(call?.aborted).toBe(false);
+    expect(h.get(j.id).state).toBe(custom ? 'writing_custom' : 'building');
+    await vi.advanceTimersByTimeAsync(1);
+    expect(h.get(j.id).state).toBe('failed');
+    expect(call?.aborted).toBe(true);
   });
   it('keeper failure has no retry, uses a safe default, and catches up on the next message', async () => {
     const payloads: any[] = [];
@@ -314,11 +439,15 @@ describe('atomic changes and keeper', () => {
     expect(fixture.calls).toHaveLength(3);
     expect(db.prepare('SELECT keeper_skipped FROM messages WHERE job_id = ? AND role = ?').pluck().get(j.id, 'person')).toBe(0);
   });
-  it('a hung keeper is skipped within its own deadline, leaving the edit time', async () => {
+  it.each([['gemini', 1500], ['claude-haiku', 2500], ['claude-sonnet', 2500]])('%s skips a hung keeper at %i ms, leaving time for the edit', async (choice, ms) => {
     vi.useFakeTimers();
     const { db, h, fixture } = setup([{ kind: 'hung', ignoreAbort: true }, ok(edit([{ op: 'set_title', title: 'Changed note' }]))]);
+    db.prepare('UPDATE users SET ai_model = ? WHERE id = ?').run(choice, 'usr_maya');
     const { app } = storedApp(db); const j = h.start('change', 'Update', 'usr_maya', app.id);
-    await vi.advanceTimersByTimeAsync(1505);
+    await vi.advanceTimersByTimeAsync(ms - 1);
+    expect(fixture.calls).toHaveLength(1);
+    expect(fixture.calls[0].aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
     expect(fixture.calls[0].aborted).toBe(true);
     expect(fixture.calls[1].purpose).toBe('build');
   });
