@@ -89,7 +89,7 @@ export function repairPrompt(i: { stage: 'plan' | 'build' | 'custom' | 'edit'; o
   return {
     ...i.original,
     request: [i.original.request, '', 'Your previous answer had these problems. Answer again IN FULL with them fixed, changing nothing else:',
-      ...i.problems.slice(0, 12).map((p) => `- ${p.slice(0, 300)}`)].join('\n'),
+      ...i.problems.slice(0, 12).map((p) => `- ${p.slice(0, 400)}`)].join('\n'),
     untrusted: { ...(i.original.untrusted ?? {}), previous_answer: i.previous },
   };
 }

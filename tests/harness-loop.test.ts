@@ -55,6 +55,26 @@ afterEach(() => {
 });
 
 describe('assembly and strict local checks', () => {
+  it('shortens 450-character replies at a sentence boundary or ends them with an ellipsis', () => {
+    const first = `${'Review the draft rows '.repeat(7).trimEnd()}.`;
+    const second = `${'Filter by payer and status '.repeat(5).trimEnd()}!`;
+    const start = `${first} ${second}`;
+    const three = `${start} ${'Paste your own rows to replace these examples '.repeat(5)}`.slice(0, 449) + '?';
+    const single = 'You can search by payer and filter the results '.repeat(10).slice(0, 449) + '.';
+    expect(three).toHaveLength(450);
+    expect(single).toHaveLength(450);
+    for (const [schema, answer, field] of [
+      [PlanSchema, plan(), 'understood'], [BuildSchema, build(), 'note'], [EditSchema, edit(), 'note'],
+    ] as const) {
+      const read = (text: string) => {
+        const reply = schema.parse(normalizeAnswer({ ...answer, [field]: text }, schema, []).value);
+        return 'understood' in reply ? reply.understood : reply.note;
+      };
+      expect(read(three)).toBe(start);
+      expect(read(single)).toBe(`${single.slice(0, single.lastIndexOf(' ', 399))}…`);
+      expect(read(single)).toMatch(/^.{1,399}…$/u);
+    }
+  });
   it('keeps samples outside AppSpec and validates field names in typed company columns', async () => {
     const b = build(), p = plan();
     const query = QUERIES.find(q => q.name === 'customer_health')!;
@@ -286,6 +306,57 @@ describe('create lifecycle', () => {
     expect(v.health).toBe('ok'); expect(v.kind).toBe('generate'); expect(JSON.parse(v.meta).budget.repairsUsed).toBe(1);
     expect(JSON.parse(v.spec).title).toBe('Fixed note'); expect(fixture.calls.at(-1)?.purpose).toBe('repair');
   });
+  it.each(['invented', 'invented with an identical repair', 'supplied rows', 'expected number in request'])(
+    'handles a repeated fixed-example mismatch from %s', async source => {
+      const p = plan(), b = build();
+      const row = { amount: 4 };
+      const supplied = source === 'supplied rows';
+      const fixed = source === 'expected number in request' || supplied;
+      const context = { inputs: { n: 4 }, rows: supplied ? { invoices: [row] } : {} };
+      p.formulas = [{ id: 'total', inPlainWords: 'Double the input.', examples: [
+        { ctx: JSON.stringify(context), expect: '12' },
+        { ctx: '{"inputs":{"n":5}}', expect: '10' },
+      ] }];
+      b.logic = [{ id: 'total', body: 'return (ctx.inputs.n ?? 0) * 2;', returns: 'number' }];
+      if (supplied) {
+        b.collections = [{ id: 'invoices', label: 'Invoices', sampleRows: 0, fields: [{ id: 'amount', label: 'Amount', type: 'number' }] }];
+        b.sample = [{ collection: 'invoices', provided: true, rows: [JSON.stringify(row)] }];
+      }
+      const repair = source === 'invented' ? { ...b, note: "The plan's first example gave the wrong total." } : b;
+      const payloads: PromptParts[] = [];
+      const { db, h, fixture } = setup([], {}, (i, call) => { payloads.push(call.payload as PromptParts); return ok([p, b, repair][i]); });
+      const request = source === 'expected number in request' ? 'Double the input. The example should return $12.00.' : 'Double the input. Handle amounts up to 120.';
+      const j = h.start('create', request, 'usr_maya');
+      const preview = async () => {
+        await until(h, j.id, 'checking');
+        const pending = h.context(j.id).pending!;
+        const problems = checkLogicExamples(pending.spec.logic, { total: ctx => (ctx.inputs.n ?? 0) * 2 },
+          { inputs: { n: 0 }, rows: pending.rows, today: '2026-12-04' });
+        h.preview(j.id, pending.id, !problems.length, problems.join('\n') || undefined);
+        return pending;
+      };
+      const first = await preview();
+      const second = await preview();
+      expect(second.id).not.toBe(first.id);
+      expect(payloads[2].request).toContain(`Example inputs: ${JSON.stringify(context)}. Plan expected: 12. Formula returned: 8.`);
+      expect(payloads[2].request).toContain("If the plan's expected value is wrong for these inputs, keep the formula and say so in the note; otherwise fix the formula.");
+      if (fixed) {
+        await until(h, j.id, 'failed');
+        expect(db.prepare('SELECT COUNT(*) FROM versions').pluck().get()).toBe(0);
+        expect(JSON.parse(h.get(j.id).meta).aliasFixes).toEqual([]);
+      } else {
+        const third = await preview();
+        expect(third.id).not.toBe(second.id);
+        await until(h, j.id, 'done');
+        const job = h.get(j.id);
+        const version = getVersion(db, JSON.parse(job.result!).versionId)!;
+        expect(JSON.parse(version.spec).logic).toEqual([{ ...b.logic[0], examples: [{ ctx: { inputs: { n: 5 } }, expect: 10 }] }]);
+        expect(JSON.parse(job.meta).aliasFixes).toEqual([expect.objectContaining({ where: 'logic.total.examples.0', rule: 'plan example disagreed' })]);
+      }
+      expect(fixture.calls.map(call => call.purpose)).toEqual(['plan', 'build', 'repair']);
+      expect(h.get(j.id).meta).not.toContain('Formula returned');
+    },
+  );
   it('stops at two repairs and never saves an invalid result', async () => {
     const bad = build(); bad.pieces[0].id = 'wrong';
     const { h, fixture, db } = setup([ok(plan()), ok(bad), ok({ ...bad, title: 'First try' }), ok({ ...bad, title: 'Second try' }), ok(build())]);
@@ -586,6 +657,23 @@ describe('guarded build seeds', () => {
     const saved = db.prepare('SELECT row, is_sample FROM app_data ORDER BY created_at, id').all() as { row: string; is_sample: number }[];
     expect(saved.map(r => JSON.parse(r.row))).toEqual(rows);
     expect(saved.map(r => r.is_sample)).toEqual([1, 1, 1]);
+    expect(fixture.calls.map(call => call.purpose)).toEqual(['plan', 'build']);
+  });
+
+  it.each([false, true])('merges starting batches in order (supplied rows: %s)', async provided => {
+    const b = seededBuild();
+    const batch = (tasks: string[], supplied = false) => ({ collection: 'tasks', rows: tasks.map(task => JSON.stringify({ task })), provided: supplied });
+    b.sample = provided ? [
+      { collection: 'tasks', rows: ['{"wrong_field":"Discard this invented row"}'] },
+      batch(['Invoice B', 'Invoice A'], true), batch(['Another invented row']), batch(['Invoice B'], true),
+    ] : [batch(['Invoice B']), batch(['Invoice A']), batch(['Invoice C'])];
+    const { h, db, fixture } = setup([ok(plan()), ok(b)]);
+    const j = h.start('create', 'Build an invoice tracker', 'usr_maya');
+    await until(h, j.id, 'checking'); ready(h, j.id);
+    const saved = db.prepare('SELECT row, provided FROM app_data ORDER BY created_at, id').all() as { row: string; provided: number }[];
+    expect(saved.map(({ row }) => JSON.parse(row).task)).toEqual(['Invoice B', 'Invoice A', provided ? 'Invoice B' : 'Invoice C']);
+    expect(saved.map(row => row.provided)).toEqual(Array(3).fill(Number(provided)));
+    expect(JSON.parse(h.get(j.id).meta).aliasFixes).toEqual([expect.objectContaining({ rule: 'merged sample batches' })]);
     expect(fixture.calls.map(call => call.purpose)).toEqual(['plan', 'build']);
   });
 
@@ -918,6 +1006,9 @@ describe('logic validation inside the frame', () => {
     const ctx = { inputs: { n: 2 }, rows: { notes: [] }, today: '2026-12-04' };
     expect(checkLogicExamples(definitions, { total: c => c.inputs.n * 2 }, ctx)).toEqual([]);
     expect(checkLogicExamples(definitions, { total: c => c.inputs.n * 3 }, ctx).join(' ')).toContain('fixed expected');
+    const boundary = checkLogicExamples(definitions, { total: c => c.inputs.n === 0 ? Infinity : c.inputs.n * 3 }, ctx);
+    expect(boundary[0]).toContain('zero inputs: return a finite number');
+    expect(boundary[1]).toContain('fixed expected');
     expect(checkLogicExamples(definitions, { total: () => Infinity }, ctx).join(' ')).toContain('finite number');
     expect(checkLogicExamples([{ id: 'x', returns: 'object' }], { x: () => ({ x: NaN }) }, ctx).join(' ')).toContain('finite object');
     expect(checkLogicExamples([{ id: 'x', returns: 'number' }], { x: () => -1 }, ctx)).toEqual([]);

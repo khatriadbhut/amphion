@@ -63,8 +63,8 @@ export function runtimeBundle(): string {
 
 const themeOf = (q: unknown): 'light' | 'dark' => (q === 'dark' ? 'dark' : 'light');
 
-const shell = (token: string, theme: 'light' | 'dark', prospect = false) => `<!doctype html>
-<html lang="en" data-theme="${theme}" data-builder-origin="${prospect ? appsOrigin() : builderOrigin()}">
+const shell = (token: string, theme: 'light' | 'dark', prospect = false, pending = false) => `<!doctype html>
+<html lang="en" data-theme="${theme}" data-builder-origin="${prospect ? appsOrigin() : builderOrigin()}"${pending ? ' data-pending-preview="true"' : ''}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -128,7 +128,7 @@ export function mountAppsHost(app: Express, db: DB) {
     sealed(res);
     const frame = frameByToken(db, req.params.token);
     if (!frame && !jobPreviewByToken(db, req.params.token)) return res.status(404).type('html').send('<!doctype html><p>This app view has expired. Reload the builder.</p>');
-    res.type('html').send(shell(req.params.token, themeOf(req.query.theme)));
+    res.type('html').send(shell(req.params.token, themeOf(req.query.theme), false, !frame));
   });
 
   app.get('/bundle/:file', (req, res) => {

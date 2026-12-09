@@ -152,11 +152,11 @@ export async function runChange(h: Harness, c: JobContext) {
       custom[piece.id] = (await h.parsed(c, customTask)).code;
     }));
   };
-  const validate = async (initial: string[] = [], pieceId?: string) => {
+  const validate = async (initial: string[] = [], pieceId?: string | null) => {
     let problems = initial;
     for (;;) {
       if (problems.length) {
-        const id = pieceId && customTasks.has(pieceId) ? pieceId : [...customTasks.keys()].find(id => problems.every(p => p.includes(`custom.${id}`) || p.includes(`custom "${id}"`) || p.includes(`custom piece "${id}"`)));
+        const id = pieceId === null ? undefined : pieceId && customTasks.has(pieceId) ? pieceId : [...customTasks.keys()].find(id => problems.every(p => p.includes(`custom.${id}`) || p.includes(`custom "${id}"`) || p.includes(`custom piece "${id}"`)));
         if (id) custom[id] = (await h.parsed(c, customTasks.get(id)!, problems)).code;
         else edit = await h.parsed(c, task, problems);
       }

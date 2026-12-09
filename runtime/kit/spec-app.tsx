@@ -1,4 +1,4 @@
-import { checkLogicExamples } from '../logic-checks.js';
+import { checkLogicExamples, fixedExampleProblem } from '../logic-checks.js';
 // SpecApp: renders an app from its app format (shared/app-spec.ts). The generated file passes the spec,
 // the logic functions (as real code) and custom pieces; this component loads data through the bridge,
 // keeps calculator inputs, runs logic safely and draws every piece with the kit.
@@ -203,11 +203,15 @@ export function SpecApp({ spec, logic, custom = {} }: { spec: Spec; logic: Recor
   useEffect(() => {
     if (!settled || checked.current) return;
     checked.current = true;
+    const pending = document.documentElement.dataset.pendingPreview === 'true';
     const problems = [
       ...Object.entries(data).filter(([, d]) => d.error).map(([id, d]) => `data "${id}": ${d.error}`),
-      ...checkLogicExamples(spec.logic ?? [], logic, ctx),
+      ...checkLogicExamples(spec.logic ?? [], logic, ctx, pending),
     ];
-    if (problems.length) problems.forEach(p => app.reportError(p));
+    if (pending && problems.length && problems.every(fixedExampleProblem)) {
+      // Send complete diagnostics within the bridge's 2,000-character limit.
+      app.reportError(problems.slice(0, 5).join('\n'));
+    } else if (problems.length) problems.forEach(p => app.reportError(p));
     else requestAnimationFrame(() => requestAnimationFrame(() => app.ready()));
   }, [settled]);
   const L = (name: string) => runLogic(logic, name, ctx);
