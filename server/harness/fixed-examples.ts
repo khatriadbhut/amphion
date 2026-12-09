@@ -1,0 +1,34 @@
+import { isDeepStrictEqual } from 'node:util';
+import type { AppSpec } from '../../shared/app-spec.js';
+
+type Example = AppSpec['logic'][number]['examples'][number];
+type SuppliedRows = { collection: AppSpec['collections'][number]; rows: Record<string, unknown>[] };
+
+function numbers(value: unknown): number[] {
+  if (typeof value === 'number') return [value];
+  if (typeof value === 'string' && value.trim() && Number.isFinite(Number(value))) return [Number(value)];
+  if (value && typeof value === 'object') return Object.values(value).flatMap(numbers);
+  return [];
+}
+
+function matchesRow(input: unknown, { collection, rows }: SuppliedRows): boolean {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return false;
+  const fields = new Set(collection.fields.filter(f => !f.patientDetail && f.type !== 'person').map(f => f.id));
+  const entries = Object.entries(input).filter(([key]) => fields.has(key));
+  return entries.length > 0 && rows.some(row => entries.every(([key, value]) => isDeepStrictEqual(row[key], value)));
+}
+
+export function exampleUsesSuppliedValues(example: Example, requests: string[], supplied: SuppliedRows[]): boolean {
+  const numericTokens = /(?<![\p{L}\p{N}_])[-+]?(?:(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?|\.\d+)(?:e[-+]?\d+)?(?![\p{L}\p{N}_])/giu;
+  const requestNumbers = new Set(requests.flatMap(request => [...request.replaceAll('−', '-').matchAll(numericTokens)]
+    .map(([token]) => Number(token.replaceAll(',', '')))));
+  if (numbers(example.expect).some(value => requestNumbers.has(value))) return true;
+  const { rows, inputs } = example.ctx;
+  return supplied.some(batch => {
+    if (!batch.rows.length) return false;
+    if (!Object.hasOwn(example.ctx, 'rows')) return true; // The preview's supplied rows are inherited by this example.
+    if (matchesRow(inputs, batch)) return true;
+    const examples = rows && typeof rows === 'object' ? (rows as Record<string, unknown>)[batch.collection.id] : undefined;
+    return Array.isArray(examples) && examples.length > 0 && examples.every(row => matchesRow(row, batch));
+  });
+}

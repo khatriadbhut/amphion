@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
 import { version as compilerVersion } from 'esbuild';
+import { fixedExampleProblem } from '../../runtime/logic-checks.js';
 import type { DB } from '../db/index.js';
 import { newId, now } from '../db/index.js';
 import { RequestBudget, type RequestBudgetOptions } from '../ai/budget.js';
@@ -20,6 +21,7 @@ import { geminiSchema, type Plan, type Keeper, type Build } from './contract.js'
 import { repairPrompt, type PromptParts, type Answer } from './prompts.js';
 import { runCreate } from './create.js';
 import { dataShape, maySeeAppData, runChange } from './change.js';
+import { exampleUsesSuppliedValues } from './fixed-examples.js';
 
 export const CREATE_FAILURE = "Couldn't build this. Your request is kept. [Try again] [Adjust]";
 export const CHANGE_FAILURE = "We couldn't apply this change. Your previous version is unchanged. [Try again] [Adjust request]";
@@ -27,6 +29,8 @@ export const BUSY = 'The AI is busy. Try again in a minute';
 export const TERMINAL = new Set(['done', 'failed', 'cancelled']);
 export class JobError extends Error { constructor(public status: number, message: string) { super(message); } }
 class RepeatedRepairError extends SpecError {}
+const loggedProblem = (problem: string) => fixedExampleProblem(problem)?.label ?? problem.slice(0, 300);
+type ExampleRepair = 'attempted' | 'protected' | 'dropped';
 export interface JobRow {
   id: string; app_id: string | null; kind: 'create' | 'change'; state: string; request: string;
   answers: string | null; pending_revision: string | null; error: string | null; budget: string;
@@ -55,8 +59,9 @@ export interface JobContext {
   problemLog?: { stage: string; problems: string[] }[];
   choice?: ModelChoice; // the creator's model choice, fixed when the job starts // check problems per round (design messages only, never row content)
   deadline?: ReturnType<typeof setTimeout>; previewTimer?: ReturnType<typeof setTimeout>;
-  resume?: () => Promise<void>; repairPreview?: (problems: string[], pieceId?: string) => Promise<void>;
+  resume?: () => Promise<void>; repairPreview?: (problems: string[], pieceId?: string | null) => Promise<void>;
   original?: AppSpec; keeper?: Keeper; messageId?: string; note?: string; disposed?: boolean; seedReport?: SeedReport[];
+  exampleRepairs?: Map<string, ExampleRepair>;
 }
 export interface HarnessOptions {
   provider?: MeasuredAiProvider; limiter?: ModelLimiter;
@@ -140,7 +145,7 @@ export class Harness {
   async guard(c: JobContext, work: () => Promise<void>) {
     try { await work(); } catch (e) {
       if (e instanceof SpecError) {
-        const problems = e.problems.map(p => p.slice(0, 300)).slice(0, 12);
+        const problems = e.problems.map(loggedProblem).slice(0, 12);
         if (!c.problemLog?.some(x => isDeepStrictEqual(x.problems, problems))) (c.problemLog ??= []).push({ stage: 'final', problems });
       } else {
         const name = e instanceof Error ? e.name : 'Error';
@@ -223,7 +228,7 @@ export class Harness {
     return this.alive(c) && c.budget.hasAttemptCapacity('repair') && c.budget.remainingActiveMs() > Math.max(1, task.duration);
   }
   async call(c: JobContext, task: Task, repair?: string[], retryBusy = true): Promise<any> {
-    if (repair) (c.problemLog ??= []).push({ stage: task.stage, problems: repair.map(p => p.slice(0, 300)).slice(0, 12) });
+    if (repair) (c.problemLog ??= []).push({ stage: task.stage, problems: repair.map(loggedProblem).slice(0, 12) });
     if (repair && !this.canRepair(c, task)) throw new SpecError(['No repair budget or time remains']);
     const purpose = repair ? 'repair' : task.purpose;
     let retriedMalformed = false;
@@ -258,7 +263,7 @@ export class Harness {
           task.previous = { content: result.content, parsed: false };
           throw new SpecError(['Answer must be valid JSON']);
         }
-        if (repair && task.previous?.parsed && isDeepStrictEqual(decoded, task.previous.content)) {
+        if (repair && !repair.every(fixedExampleProblem) && task.previous?.parsed && isDeepStrictEqual(decoded, task.previous.content)) {
           this.note(c, 'The repair returned the same answer as the previous call');
           throw new RepeatedRepairError(repair);
         }
@@ -369,9 +374,9 @@ export class Harness {
   }
   preview(id: string, revisionId: string, ok: boolean, error?: string, pieceId?: string) {
     const c = this.context(id);
-    pieceId ??= error?.match(/piece \"([a-z][a-z0-9_]{0,47})\"/)?.[1];
-    if (!c.pending || c.pending.id !== revisionId || c.row.state !== 'checking') throw new JobError(409, 'This preview is no longer current.');
-    if (!this.alive(c) || Date.now() >= c.pending.expiresAt) { this.note(c, `time ran out before the preview reported (${ok ? 'it opened' : 'it crashed'})`); this.fail(c); return; }
+    const pending = c.pending;
+    if (!pending || pending.id !== revisionId || c.row.state !== 'checking') throw new JobError(409, 'This preview is no longer current.');
+    if (!this.alive(c) || Date.now() >= pending.expiresAt) { this.note(c, `time ran out before the preview reported (${ok ? 'it opened' : 'it crashed'})`); this.fail(c); return; }
     clearTimeout(c.previewTimer);
     if (ok) {
       try { this.save(c); } catch (e) { this.note(c, `saving failed: ${String((e as Error).message).slice(0, 200)}`); this.fail(c, e instanceof JobError ? e.message : undefined); throw e; }
@@ -381,7 +386,68 @@ export class Harness {
     this.db.prepare('UPDATE jobs SET pending_revision = NULL WHERE id = ?').run(id);
     this.db.prepare('DELETE FROM job_frames WHERE job_id = ?').run(id);
     this.event(c, 'checking', 'Checking it opens…');
-    void this.guard(c, () => c.repairPreview!([`preview${pieceId ? ` piece "${pieceId}"` : ''}: ${(error ?? 'crashed').slice(0, 2000)}`], pieceId));
+    const message = (error ?? 'crashed').slice(0, 2000);
+    const problems = message.split('\n');
+    if (!pieceId && problems.every(fixedExampleProblem)) {
+      void this.guard(c, () => this.repairExamples(c, pending, problems));
+    } else {
+      pieceId ??= message.match(/piece "([a-z][a-z0-9_]{0,47})"/)?.[1];
+      void this.guard(c, () => c.repairPreview!([`preview${pieceId ? ` piece "${pieceId}"` : ''}: ${message}`], pieceId));
+    }
+  }
+  private async repairExamples(c: JobContext, pending: Pending, problems: string[]) {
+    const repairs = c.exampleRepairs ??= new Map<string, ExampleRepair>();
+    const { spec, rows, provided = [], replacements = {}, fills = {} } = pending;
+    const requests = [c.row.request, ...(c.answers ?? []).flatMap(({ answer }) => {
+      const own = /^(?:In their own words|Correction): (.+)$/s.exec(answer);
+      return own ? [own[1]] : [];
+    })];
+    if (c.row.app_id) {
+      const first = this.db.prepare('SELECT prompt FROM versions WHERE app_id = ? ORDER BY n LIMIT 1').pluck().get(c.row.app_id);
+      if (typeof first === 'string') requests.push(first);
+    }
+    const supplied = spec.collections.map(collection => ({ collection,
+      rows: provided.includes(collection.id) ? rows[collection.id] : c.row.app_id
+        ? this.storedDraftRows(c.row.app_id, collection.id).filter(row => row.provided).map(row => JSON.parse(row.row)) : [],
+    })).filter(batch => batch.rows.length);
+    const drops = new Map<string, Set<number>>();
+    const droppedKeys = new Set<string>();
+    const newRepairs = new Map<string, ExampleRepair>();
+    for (const problem of problems) {
+      const { id, index, label } = fixedExampleProblem(problem)!;
+      const example = spec.logic.find(logic => logic.id === id)?.examples[index];
+      if (!example) throw new SpecError([label]);
+      let originalIndex = index;
+      for (let i = 0; i <= originalIndex; i++) if (repairs.get(`${id}.${i}`) === 'dropped') originalIndex++;
+      const key = `${id}.${originalIndex}`;
+      const previous = repairs.get(key);
+      const protectedExample = exampleUsesSuppliedValues(example, requests, supplied);
+      // Only a second mismatch after repair can drop a plan example. The preview has already run all type and
+      // boundary checks. Examples tied to the person's values stay fixed, even if a repair changes the sample rows.
+      if (!previous) newRepairs.set(key, protectedExample ? 'protected' : 'attempted');
+      else {
+        if (previous === 'protected' || protectedExample) throw new SpecError([label]);
+        const indices = drops.get(id) ?? new Set();
+        indices.add(index);
+        drops.set(id, indices);
+        droppedKeys.add(key);
+      }
+    }
+    if (!drops.size) {
+      for (const [key, state] of newRepairs) repairs.set(key, state);
+      await c.repairPreview!(problems, null); // Route to the formula writer even if a diagnostic mentions custom code.
+      return;
+    }
+    for (const key of droppedKeys) {
+      repairs.set(key, 'dropped');
+      const [id, index] = key.split('.');
+      c.fixes.push({ where: `logic.${id}.examples.${index}`, before: 'fixed expected value', after: '', rule: 'plan example disagreed' });
+    }
+    const candidate = { ...spec, logic: spec.logic.map(logic => ({ ...logic,
+      examples: logic.examples.filter((_, index) => !drops.get(logic.id)?.has(index)),
+    })) };
+    const checked = await this.checkCandidate(c, candidate);
+    await this.hold(c, checked, { rows, provided, replacements, fills, report: c.seedReport ?? [] });
   }
   save(c: JobContext) {
     if (!this.alive(c)) { this.fail(c); return; }
@@ -445,6 +511,12 @@ export class Harness {
     })();
   }
   async checked(c: JobContext, spec: AppSpec) {
+    if (c.exampleRepairs?.size) spec = { ...spec, logic: spec.logic.map(logic => ({ ...logic,
+      examples: logic.examples.filter((_, index) => c.exampleRepairs!.get(`${logic.id}.${index}`) !== 'dropped'),
+    })) };
+    return this.checkCandidate(c, spec);
+  }
+  private async checkCandidate(c: JobContext, spec: AppSpec) {
     this.event(c, 'checking', 'Checking it opens…');
     return checkAll(spec, { connections: new Set(this.db.prepare('SELECT id FROM send_connections WHERE approved = 1').pluck().all() as string[]) });
   }

@@ -38,18 +38,22 @@ export function applyAliases(input: unknown): { value: unknown; fixes: AliasFix[
 // connection messages, code, data and identifiers are outside this list.
 const displayFields = {
   plan: ['guesses.*', 'questions.*.header', 'questions.*.question', 'questions.*.options.*.label',
-    'questions.*.options.*.description', 'outline.*.does',
-    'decline.reason', 'decline.alternative'],
+    'questions.*.options.*.description', 'outline.*.does'],
   planCustom: ['*.purpose'],
-  build: ['title', 'subtitle', 'note'],
+  build: ['title', 'subtitle'],
   collection: ['label', 'fields.*.hint'],
   piece: ['title', 'scope', 'status', 'columns.*.label', 'tabs.*.label', 'actions.*.label',
     'detail.*.title', 'groups.*.title', 'items.*.label', 'items.*.unit', 'items.*.note',
     'label', 'unit', 'caption', 'target.label', 'legend.*', 'submitLabel', 'fields.*.label',
     'fields.*.hint', 'sentence', 'assumptions.*', 'markdown', 'purpose'],
-  edit: ['note', 'custom.*.purpose', 'decline.reason', 'decline.alternative'],
+  edit: ['custom.*.purpose'],
   editOp: ['title', 'subtitle'],
   keeper: ['ask'],
+} as const;
+const replyFields = {
+  plan: ['understood', 'decline.reason', 'decline.alternative'],
+  build: ['note'],
+  edit: ['note', 'decline.reason', 'decline.alternative'],
 } as const;
 
 // Only layout dimensions belong here. Numeric settings such as digits and chart targets are meaningful as written.
@@ -67,15 +71,28 @@ function shorten(text: string, max: number): string {
   return wholeWords || prefix; // A single word wider than the field still needs to fit.
 }
 
-function clipFields(value: unknown, schema: z.core.$ZodType, paths: readonly string[], prefix: string, fixes: AliasFix[]) {
+const sentences = new Intl.Segmenter('en', { granularity: 'sentence' });
+function shortenReply(text: string, max: number): string {
+  const trimmed = text.trim();
+  if (trimmed.length <= max) return trimmed;
+  let end = 0;
+  for (const { segment, index } of sentences.segment(trimmed)) {
+    const sentence = segment.trimEnd();
+    if (index + sentence.length > max) break;
+    if (/[.!?]["'”’)\]]*$/u.test(sentence)) end = index + sentence.length;
+  }
+  return end ? trimmed.slice(0, end) : `${shorten(trimmed, max - 1)}…`;
+}
+
+function clipFields(value: unknown, schema: z.core.$ZodType, paths: readonly string[], prefix: string, fixes: AliasFix[], mode: 'display' | 'reply' = 'display') {
   const clip = (value: unknown, schema: z.core.$ZodType, [key, ...rest]: string[], where: string): unknown => {
     while (schema instanceof z.ZodOptional || schema instanceof z.ZodDefault) schema = schema.unwrap();
     if (key === undefined) {
       if (typeof value !== 'string' || !(schema instanceof z.ZodString) || schema.maxLength === null || value.length <= schema.maxLength) return value;
-      const after = shorten(value, schema.maxLength);
+      const after = mode === 'reply' ? shortenReply(value, schema.maxLength) : shorten(value, schema.maxLength);
       // Keep whole template references so shortening cannot hide a missing logic or input id.
       const references = /\{(?:logic:|inputs\.)[^{}]+\}/g;
-      if (value.match(references)?.length !== after.match(references)?.length) return value;
+      if (mode === 'display' && value.match(references)?.length !== after.match(references)?.length) return value;
       fixes.push({ where, before: value, after, rule: 'display length' });
       return after;
     }
@@ -88,6 +105,33 @@ function clipFields(value: unknown, schema: z.core.$ZodType, paths: readonly str
     return value;
   };
   for (const path of paths) clip(value, schema, path.split('.'), prefix);
+}
+
+function mergeSampleBatches(answer: Record<string, unknown>, fixes: AliasFix[]) {
+  if (!Array.isArray(answer.sample)) return;
+  const batches = new Map<string, { index: number; count: number; batch: { collection: string; rows: unknown[]; provided?: boolean } }>();
+  answer.sample = answer.sample.flatMap((batch, index) => {
+    if (!record(batch) || typeof batch.collection !== 'string' || !Array.isArray(batch.rows)
+      || (batch.provided !== undefined && typeof batch.provided !== 'boolean')
+      || Object.keys(batch).some(key => !['collection', 'rows', 'provided'].includes(key))) return [batch];
+    const provided = batch.provided === true;
+    const first = batches.get(batch.collection);
+    if (!first) {
+      const copy = { ...batch, collection: batch.collection, rows: [...batch.rows],
+        ...(typeof batch.provided === 'boolean' ? { provided: batch.provided } : {}) };
+      batches.set(batch.collection, { index, count: 1, batch: copy });
+      return [copy];
+    }
+    first.count++;
+    if (provided && !first.batch.provided) first.batch.rows.length = 0;
+    if (provided || !first.batch.provided) first.batch.rows = first.batch.rows.concat(batch.rows);
+    first.batch.provided ||= provided;
+    return [];
+  });
+  for (const [collection, batch] of batches) {
+    if (batch.count === 1) continue;
+    fixes.push({ where: `sample.${batch.index}`, before: `${batch.count} batches for ${collection}`, after: collection, rule: 'merged sample batches' });
+  }
 }
 
 const pieceId = PlanSchema.shape.hero.unwrap();
@@ -174,17 +218,21 @@ export function normalizeAnswer(input: unknown, schema: z.ZodType, existingPiece
   if (schema === PlanSchema) {
     normalizeDecline(value, value.outline, fixes);
     clipFields(value, PlanSchema, displayFields.plan, '', fixes);
+    clipFields(value, PlanSchema, replyFields.plan, '', fixes, 'reply');
     normalizePlanCustom(value, fixes);
     clipFields(value.custom, PlanSchema.shape.custom, displayFields.planCustom, 'custom', fixes);
     const ids = new Set(Array.isArray(value.outline) ? value.outline.filter(record).map(piece => piece.id) : []);
     optionalPieceReference(value, 'hero', ids, 'hero', fixes);
   } else if (schema === BuildSchema) {
     clipFields(value, BuildSchema, displayFields.build, '', fixes);
+    clipFields(value, BuildSchema, replyFields.build, '', fixes, 'reply');
+    mergeSampleBatches(value, fixes);
     if (Array.isArray(value.pieces)) value.pieces.forEach((piece, i) => normalizePiece(piece, `pieces.${i}`));
     if (Array.isArray(value.collections)) value.collections.forEach((collection, i) => clipFields(collection, CollectionSchema, displayFields.collection, `collections.${i}`, fixes));
   } else if (schema === EditSchema) {
     normalizeDecline(value, value.ops, fixes);
     clipFields(value, EditSchema, displayFields.edit, '', fixes);
+    clipFields(value, EditSchema, replyFields.edit, '', fixes, 'reply');
     const ids = new Set(existingPieceIds);
     if (Array.isArray(value.ops)) value.ops.forEach((op, i) => {
       if (!record(op)) return;

@@ -9,8 +9,9 @@ import { CollectionSchema, FieldSchema, LogicSchema, PieceSchema, AppSpecSchema 
 
 const id = z.string().regex(/^[a-z][a-z0-9_]{0,47}$/);
 const line = (max = 200) => z.string().min(1).max(max);
+const replyLimit = 400;
 const json = z.string().max(4000); // a JSON value encoded as a string; parsed and checked by our code
-const decline = z.object({ reason: line(240), alternative: z.string().max(240).optional() }).strict().optional()
+const decline = z.object({ reason: line(replyLimit), alternative: z.string().max(replyLimit).optional() }).strict().optional()
   .describe('Leave decline out entirely unless you refuse; never fill it to say you are not declining. If refusing, give a reason and a safe alternative when available.');
 
 // ---------------------------------------------------------------- plan (Flash, first pass)
@@ -18,7 +19,7 @@ const decline = z.object({ reason: line(240), alternative: z.string().max(240).o
 // the reading order, which data it uses, and 2–3 worked examples per formula (decision I-2).
 export const PlanSchema = z.object({
   /** "I'll build: …" — one plain sentence shown to the person. */
-  understood: line(240),
+  understood: line(replyLimit),
   /** The things every app needs (start questions principle). The SERVER copies these into the brief. */
   brief: z.object({
     purpose: line(240),
@@ -75,7 +76,7 @@ export type Plan = z.infer<typeof PlanSchema>;
 
 // ---------------------------------------------------------------- build (Flash)
 // The app minus what the server owns: capabilities (derived, never self-granted), layout (engine),
-// brief (server), custom code (separate calls) and logic examples (copied from the plan, fixed).
+// brief (server), custom code (separate calls) and logic examples (owned by the plan and preview checks).
 // Titles are REQUIRED here, on EVERY kind (tuning run 1 left every piece untitled). Every branch must require the
 // same shared fields: Gemini writes fields in schema order and commits to a branch as it goes, so when only stats
 // had an optional title, a skipped title forced a table into an empty stats piece (run 3). Moving `kind` first
@@ -87,7 +88,7 @@ const seedRows = z.array(z.string().max(2000)).max(2000)
 export const BuildSchema = AppSpecSchema.omit({ custom: true, layout: true, brief: true, capabilities: true, logic: true, pieces: true }).extend({
   pieces: z.array(BuildPieceSchema).min(1).max(24),
   logic: z.array(LogicSchema.omit({ examples: true })).max(40),
-  note: line(200).optional().describe('A short reply for the person. If you used sample rows in place of their unavailable data, say the rows are made up and invite them to paste theirs.'),
+  note: line(replyLimit).optional().describe('A short reply for the person. If you used sample rows in place of their unavailable data, say the rows are made up and invite them to paste theirs.'),
   /** Coherent example rows per collection (item 6 AMENDED): each row a JSON object string. Used only through
    *  guardSeedRows(): patient and person fields are overwritten by our generator, text is scanned. */
   sample: z.array(z.object({ collection: id, rows: seedRows,
@@ -141,7 +142,7 @@ export const EditSchema = z.object({
   custom: z.array(z.object({ id, purpose: line(240) }).strict()).max(3)
     .describe('Separate writer instructions for new custom pieces. Include the same id and purpose in the JSON-encoded piece.'),
   /** What changed, in plain words: becomes the version note. */
-  note: line(200),
+  note: line(replyLimit),
   /** Set when the request conflicts with the brief; the context keeper fixes the brief next time. */
   briefMismatch: z.string().max(240).optional(),
   decline,

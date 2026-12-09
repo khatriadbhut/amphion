@@ -82,11 +82,11 @@ async function buildCreate(h: Harness, c: JobContext) {
     spec.brief = intentOnly(h.db, spec.brief, c.row.request);
     return spec;
   };
-  const validate = async (initial: string[] = [], pieceId?: string) => {
+  const validate = async (initial: string[] = [], pieceId?: string | null) => {
     let problems = initial;
     for (;;) {
       if (problems.length) {
-        const matchingCustom = pieceId && customTasks.has(pieceId) ? pieceId : [...customTasks.keys()].find(id => problems.every(p => p.includes(`custom.${id}`) || p.includes(`custom "${id}"`) || p.includes(`custom piece "${id}"`)));
+        const matchingCustom = pieceId === null ? undefined : pieceId && customTasks.has(pieceId) ? pieceId : [...customTasks.keys()].find(id => problems.every(p => p.includes(`custom.${id}`) || p.includes(`custom "${id}"`) || p.includes(`custom piece "${id}"`)));
         const task = matchingCustom ? customTasks.get(matchingCustom)! : buildTask;
         if (matchingCustom) {
           const piece = plan.custom.find(p => p.id === matchingCustom)!;
