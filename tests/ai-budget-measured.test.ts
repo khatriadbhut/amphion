@@ -40,7 +40,7 @@ describe('RequestBudget', () => {
   it('pauses active clock during user questions while tracking wall, userWait, and queue time separately', () => {
     let now = 1000;
     const budget = new RequestBudget({ kind: 'create', clockMs: () => now });
-    expect(budget.activeLimitMs).toBe(30_000);
+    expect(budget.activeLimitMs).toBe(45_000);
     expect(budget.maxAttempts).toBe(10);
     expect(budget.maxRepairs).toBe(2);
 
@@ -50,13 +50,13 @@ describe('RequestBudget', () => {
     endQueue();
     now += 3500;
     expect(budget.activeMs()).toBe(4000);
-    expect(budget.remainingActiveMs()).toBe(26_000);
+    expect(budget.remainingActiveMs()).toBe(41_000);
 
     // Pause 60s while user answers start questions -> active clock MUST NOT advance!
     budget.pauseForUser();
     now += 60_000;
     expect(budget.activeMs()).toBe(4000);
-    expect(budget.remainingActiveMs()).toBe(26_000);
+    expect(budget.remainingActiveMs()).toBe(41_000);
     expect(budget.consumeAttempt('build', 'gemini').ok).toBe(false);
 
     const waited = budget.resumeAfterUser();
@@ -70,7 +70,7 @@ describe('RequestBudget', () => {
     expect(snap.activeMs).toBe(14_000);
     expect(snap.queueMs).toBe(500);
     expect(snap.executionMs).toBe(13_500);
-    expect(snap.remainingActiveMs).toBe(16_000);
+    expect(snap.remainingActiveMs).toBe(31_000);
   });
 
   it('enforces shared 10/8 attempts across purposes/fallback providers and strict 2-repair cap', () => {

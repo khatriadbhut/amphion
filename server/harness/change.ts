@@ -13,6 +13,7 @@ import { keeperPrompt, editPrompt, customPiecePrompt, type Exchange } from './pr
 import { applyBrief, applyEdit } from './edits.js';
 import { type Harness, type JobContext, type Task, problemsOf } from './jobs.js';
 import { KEEPER_TIMEOUT_MS, THINKING } from './settings.js';
+import { CUSTOM_WORK_LIMIT_MS } from '../ai/budget.js';
 
 interface Message { id: string; text: string; note: string; failed: number; keeper_skipped: number }
 /** Shape includes field metadata and counts only; saved row values never enter model context. */
@@ -130,7 +131,7 @@ export async function runChange(h: Harness, c: JobContext) {
       }
       try {
         assemble();
-        if (edit.custom.length) h.extendBudget(c, 30_000);
+        if (edit.custom.length) h.extendBudget(c, CUSTOM_WORK_LIMIT_MS);
         await writeCustom();
         const candidate = assemble();
         if (signature(candidate) === signature(original) && JSON.stringify(persistentBrief) === JSON.stringify(original.brief)) { answerOnly(); return; }

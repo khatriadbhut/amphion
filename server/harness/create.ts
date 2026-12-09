@@ -44,35 +44,42 @@ export async function runCreate(h: Harness, c: JobContext) {
 async function buildCreate(h: Harness, c: JobContext) {
   const plan = c.plan!;
   h.event(c, 'building', `Building ${plan.outline[0].does}…`);
-  const buildTask: Task = { stage: 'build', purpose: 'build', thinking: THINKING.build, prompt: buildPrompt({ available: availableForAi(h.db), request: c.row.request, plan, answers: c.answers }), schema: BuildSchema, duration: 0 };
+  const request = { available: availableForAi(h.db), request: c.row.request, answers: c.answers };
+  const buildTask: Task = { stage: 'build', purpose: 'build', thinking: THINKING.build, prompt: buildPrompt({ ...request, plan }), schema: BuildSchema, duration: 0 };
   c.tasks.push(buildTask);
-  let build: Build = await h.parsed(c, buildTask);
   const custom: Record<string, string> = {};
   const customTasks = new Map<string, Task>();
+  const buildAndCheck = async () => {
+    let build: Build = await h.parsed(c, buildTask);
+    // Check the build against the plan before accepting it, independently of custom code.
+    for (;;) {
+      try { fromBuild(build, plan, {}); return build; }
+      catch (e) { build = await h.parsed(c, buildTask, problemsOf(e)); }
+    }
+  };
+  const writeCustom = async (piece: Plan['custom'][number]) => {
+    const task: Task = { stage: 'custom', purpose: 'custom_piece', thinking: THINKING.custom, prompt: customPiecePrompt({ ...request, piece, plan }), schema: CustomPieceSchema, duration: 0 };
+    customTasks.set(piece.id, task); c.tasks.push(task);
+    h.event(c, 'writing_custom', `Writing ${piece.purpose}…`);
+    custom[piece.id] = (await h.parsed(c, task)).code;
+  };
+  let [build] = await Promise.all([buildAndCheck(), Promise.all(plan.custom.map(writeCustom))]);
   const assemble = () => {
     const spec = fromBuild(build, plan, custom);
     spec.brief = intentOnly(h.db, spec.brief, c.row.request);
     return spec;
   };
-  // Plan/build consistency must pass before sending the app to a custom-piece writer.
-  for (;;) {
-    try { assemble(); break; }
-    catch (e) { build = await h.parsed(c, buildTask, problemsOf(e)); }
-  }
-  await Promise.all(plan.custom.map(async piece => {
-    h.event(c, 'writing_custom', `Writing ${piece.purpose}…`);
-    const task: Task = { stage: 'custom', purpose: 'custom_piece', thinking: THINKING.custom, prompt: customPiecePrompt({ piece, app: assemble() }), schema: CustomPieceSchema, duration: 0 };
-    customTasks.set(piece.id, task); c.tasks.push(task);
-    custom[piece.id] = (await h.parsed(c, task)).code;
-  }));
   const validate = async (initial: string[] = [], pieceId?: string) => {
     let problems = initial;
     for (;;) {
       if (problems.length) {
         const matchingCustom = pieceId && customTasks.has(pieceId) ? pieceId : [...customTasks.keys()].find(id => problems.every(p => p.includes(`custom.${id}`) || p.includes(`custom "${id}"`) || p.includes(`custom piece "${id}"`)));
         const task = matchingCustom ? customTasks.get(matchingCustom)! : buildTask;
-        if (matchingCustom) custom[matchingCustom] = (await h.parsed(c, task, problems)).code;
-        else build = await h.parsed(c, task, problems);
+        if (matchingCustom) {
+          const piece = plan.custom.find(p => p.id === matchingCustom)!;
+          task.prompt = customPiecePrompt({ ...request, piece, app: assemble() });
+          custom[matchingCustom] = (await h.parsed(c, task, problems)).code;
+        } else build = await h.parsed(c, task, problems);
       }
       try {
         const checked = await h.checked(c, assemble());

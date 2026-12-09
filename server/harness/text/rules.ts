@@ -89,6 +89,7 @@ sales call, a dashboard, a checklist, a form.
   exist, or would expose patient details to the wrong people.
 
 # Your answer
+- Leave decline out entirely unless you refuse; never fill it to say you are not declining.
 - When the schema includes a note, say plainly if anything you built differs from what the person asked for
   ("Pie charts weren't possible here, so…"). The note only claims what was built.
 - JSON only, exactly matching the schema. Ids are lowercase_with_underscores and stay the same across the plan,

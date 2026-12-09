@@ -8,7 +8,7 @@ import { MeasuredAiProvider } from '../server/ai/measured-provider.js';
 import { SpendLedger } from '../server/ai/ledger.js';
 import { RequestBudget } from '../server/ai/budget.js';
 import { CREATE_FAILURE, Harness, type HarnessOptions } from '../server/harness/jobs.js';
-import { BuildSchema, PlanSchema, type Edit, type Keeper } from '../server/harness/contract.js';
+import { BuildSchema, EditSchema, PlanSchema, type Edit, type Keeper } from '../server/harness/contract.js';
 import { fromBuild, checkAll } from '../server/harness/assemble.js';
 import { applyAliases, normalizeAnswer } from '../server/harness/aliases.js';
 import { applyEdit, replaceOnce } from '../server/harness/edits.js';
@@ -77,6 +77,12 @@ describe('assembly and strict local checks', () => {
     expect(() => fromBuild(b, p, {})).toThrow(/unknown company query/);
     expect(BuildSchema.safeParse({ ...build(), capabilities: { actions: ['send'] } }).success).toBe(false);
   });
+  it('requires builds to preserve collection fields and input IDs shared with custom writers', () => {
+    const p = plan(), b = build();
+    p.dataShape = { collections: [{ id: 'notes', fields: [{ id: 'status', type: 'select', options: ['Open', 'Done'] }] }], inputs: ['target'] };
+    b.collections = [{ id: 'notes', label: 'Notes', sampleRows: 0, fields: [{ id: 'status', label: 'Status', type: 'text' }] }];
+    expect(() => fromBuild(b, p, {})).toThrow(/collection "notes" field "status"[\s\S]*inputs: restore planned input "target"/);
+  });
   it('takes examples only from the plan, including after a code repair', async () => {
     const b = build(), p = plan();
     b.logic = [{ id: 'total', body: 'return 3;', returns: 'number' }];
@@ -106,6 +112,19 @@ describe('assembly and strict local checks', () => {
       collections: [{ id: 'notes', label: 'Notes', fields: [{ id: 'status', label: 'State', type: 'select', options }] }],
       sample: [{ collection: 'notes', rows: [JSON.stringify({ status: options[0], title: 'a'.repeat(2100) })] }] };
     expect(normalizeAnswer(raw, BuildSchema, [])).toEqual({ value: raw, fixes: [] });
+  });
+  it('clamps layout hints to each schema bound in builds and encoded edits', () => {
+    const piece = { id: 'summary', kind: 'custom', size: 'medium', title: 'Summary', purpose: 'Show totals', minH: 80, minW: -2 };
+    const number = { id: 'total', kind: 'number', size: 'small', title: 'Total', label: 'Total', logic: 'total', digits: 9 };
+    const normalized = normalizeAnswer({ ...build(), pieces: [piece, number] }, BuildSchema, []);
+    expect(normalized.value).toMatchObject({ pieces: [{ ...piece, minH: 64, minW: 1 }, number] });
+    expect(normalized.fixes).toEqual([
+      { where: 'pieces.0.minW', before: '-2', after: '1', rule: 'layout hint clamp' },
+      { where: 'pieces.0.minH', before: '80', after: '64', rule: 'layout hint clamp' },
+    ]);
+    const edit = normalizeAnswer(editAnswer([{ op: 'replace_piece', piece }]), EditSchema, []);
+    expect(EditSchema.parse(edit.value).ops[0]).toEqual({ op: 'replace_piece', piece: { ...piece, minH: 64, minW: 1 } });
+    expect(edit.fixes.map(fix => fix.where)).toEqual(['ops.0.piece.minW', 'ops.0.piece.minH']);
   });
 });
 
@@ -158,12 +177,28 @@ describe('create lifecycle', () => {
     const { h, fixture } = setup([], { budget: { clockMs: () => clock } }, (i, req) => { payloads.push(req.payload); return ok(i === 0 ? p : build()); });
     const j = h.start('create', 'A note', 'usr_maya'); await until(h, j.id, 'waiting_for_answers');
     clock += 120_000;
-    expect(h.context(j.id).budget.remainingActiveMs()).toBe(30000);
+    expect(h.context(j.id).budget.remainingActiveMs()).toBe(45000);
     h.answer(j.id, { justBuildIt: true }); await until(h, j.id, 'checking');
     expect(fixture.calls.map(c => c.purpose)).toEqual(['plan', 'build']);
     expect(fixture.calls[0].thinking).toBe('low');
     expect(payloads[1].request).toContain('For whom? → Prospects');
     expect(h.context(j.id).budget.snapshot().userWaitMs).toBe(120000);
+  });
+  it('builds and saves a plan with an outline and a decline', async () => {
+    const { h, fixture } = setup([ok({ ...plan(), decline: { reason: 'Not declined.' } }), ok(build())]);
+    const j = h.start('create', 'A note', 'usr_maya'); await until(h, j.id, 'checking'); ready(h, j.id);
+    const job = h.get(j.id);
+    expect(JSON.parse(job.result!)).toMatchObject({ appId: expect.any(String), pieceIds: ['note'] });
+    expect(JSON.parse(job.meta).aliasFixes).toEqual([{ where: 'decline', before: 'Not declined.', after: '', rule: 'decline with work' }]);
+    expect(fixture.calls.map(c => c.purpose)).toEqual(['plan', 'build']);
+  });
+  it.each(['', ' \t '])('drops a blank decline reason %j and repairs an empty outline', async reason => {
+    const { h, fixture } = setup([ok({ ...plan(), outline: [], decline: { reason } }), ok(plan()), ok(build())]);
+    const j = h.start('create', 'A note', 'usr_maya'); await until(h, j.id, 'checking'); ready(h, j.id);
+    const meta = JSON.parse(h.get(j.id).meta);
+    expect(meta.aliasFixes).toEqual([{ where: 'decline', before: reason, after: '', rule: 'decline with work' }]);
+    expect(meta.problems[0].problems).toEqual([expect.stringContaining('outline: list at least one piece')]);
+    expect(fixture.calls.map(c => c.purpose)).toEqual(['plan', 'repair', 'build']);
   });
   it('finishes a decline without building or saving', async () => {
     const p = plan(); p.outline = []; p.decline = { reason: 'Cannot send messages', alternative: 'Build a checklist' };
@@ -255,6 +290,37 @@ describe('create lifecycle', () => {
     expect(fixture.calls.slice(2).every(c => c.purpose === 'custom_piece' && c.thinking === 'medium')).toBe(true);
     await until(h, j.id, 'checking'); expect(Object.keys(h.context(j.id).pending!.spec.custom)).toHaveLength(3);
   });
+  it.each([[13_300, 13_700], [13_700, 13_300]])('overlaps a %i ms build and a %i ms custom writer', async (buildMs, customMs) => {
+    vi.useFakeTimers();
+    const p = plan(), b = build();
+    const piece = { id: 'summary', purpose: 'Count the notes' };
+    p.outline = [{ id: piece.id, kind: 'custom', size: 'full', does: piece.purpose }]; p.custom = [piece];
+    p.dataShape = { collections: [{ id: 'notes', fields: [{ id: 'text', type: 'text' }] }], inputs: [] };
+    b.pieces = [{ ...piece, kind: 'custom', size: 'full', title: 'Note count' }];
+    b.collections = [{ id: 'notes', label: 'Notes', fields: [{ id: 'text', label: 'Text', type: 'text' }], sampleRows: 0 }];
+    const start = Date.now(), starts: [string, number][] = [];
+    const steps = [
+      { ...ok(p), delayMs: 3_000 }, { ...ok(b), delayMs: buildMs },
+      { ...ok({ code: 'function Piece({ ctx }) { return <div>{ctx.rows.notes.length}</div>; }' }), delayMs: customMs },
+    ];
+    const { h } = setup([], { budget: { clockMs: Date.now } }, (i, request) => {
+      starts.push([request.purpose, Date.now() - start]);
+      if (request.purpose === 'custom_piece') expect(request.payload).toMatchObject({ untrusted: { source: 'your_plan', plan: { dataShape: p.dataShape } } });
+      return steps[i];
+    });
+    const j = h.start('create', piece.purpose, 'usr_maya');
+    const elapsed = 3_000 + Math.max(buildMs, customMs);
+    await vi.advanceTimersByTimeAsync(elapsed - 1);
+    expect(starts).toEqual([['plan', 0], ['build', 3_000], ['custom_piece', 3_000]]);
+    expect(h.get(j.id).state).toBe('writing_custom');
+    await vi.advanceTimersByTimeAsync(1);
+    const job = h.get(j.id);
+    expect(job.state).toBe('checking');
+    expect(JSON.parse(job.budget).activeMs).toBe(elapsed);
+    expect(JSON.parse(job.meta).timings).toEqual([{ stage: 'plan', ms: 3_000 }, { stage: 'build', ms: buildMs }, { stage: 'custom', ms: customMs }]);
+    await until(h, j.id, 'checking'); ready(h, j.id);
+    expect(h.get(j.id).state).toBe('done');
+  });
   it('cancellation aborts work and a clean explicit retry gets a new budget', async () => {
     const { h, fixture } = setup([{ kind: 'hung', ignoreAbort: false }, ok(plan()), ok(build())]);
     const j = h.start('create', 'A note', 'usr_maya');
@@ -331,6 +397,16 @@ describe('guarded build seeds', () => {
 });
 
 describe('atomic changes and keeper', () => {
+  it('applies edit operations even when the answer includes a decline', async () => {
+    const answer = { ...edit([{ op: 'set_title', title: 'Updated note' }]), decline: { reason: 'The title can be changed.' } };
+    const { h, db } = setup([ok(keeper()), ok(answer)]);
+    const { app } = storedApp(db);
+    const j = h.start('change', 'Rename the note', 'usr_maya', app.id);
+    await until(h, j.id, 'checking'); ready(h, j.id);
+    const job = h.get(j.id), version = getVersion(db, JSON.parse(job.result!).versionId)!;
+    expect(JSON.parse(version.spec).title).toBe('Updated note');
+    expect(JSON.parse(job.meta).aliasFixes).toEqual([{ where: 'decline', before: answer.decline.reason, after: '', rule: 'decline with work' }]);
+  });
   it('fills in the missing purpose on a JSON-encoded custom piece and saves the edit', async () => {
     const piece = { id: 'summary', kind: 'custom', title: 'Weekly summary', size: 'medium' };
     const answer = { ...editAnswer([{ op: 'add_piece', piece, at: { position: 'top' } }]),
@@ -412,7 +488,7 @@ describe('atomic changes and keeper', () => {
     const { app } = storedApp(db);
     const j = h.start('change', 'Update the note', 'usr_maya', app.id);
     await vi.advanceTimersByTimeAsync(14_999);
-    const limit = custom ? 30_000 : 15_000;
+    const limit = custom ? 45_000 : 15_000;
     const call = fixture.calls.at(-1);
     expect(call?.purpose).toBe(custom ? 'custom_piece' : 'build');
     expect(JSON.parse(h.get(j.id).budget).activeLimitMs).toBe(limit);
@@ -562,9 +638,13 @@ it('repairs the custom writer responsible for a hard-rule error, keeping the bui
   const p = plan(), b = build();
   p.outline = [{ id: 'counter', kind: 'custom', size: 'medium', does: 'the counter' }]; p.custom = [{ id: 'counter', purpose: 'A counter' }];
   b.pieces = [{ id: 'counter', kind: 'custom', size: 'medium', title: 'Counter', purpose: 'A counter' }];
-  const { h, fixture } = setup([ok(p), ok(b), ok({ code: 'function Piece() { fetch("bad"); return <div/>; }' }), ok({ code: 'function Piece() { return <div>Fixed</div>; }' })]);
+  const invalid = { code: 'function Piece() { fetch("bad"); return <div/>; }' };
+  const steps = [ok(p), ok(b), ok(invalid), ok({ code: 'function Piece() { return <div>Fixed</div>; }' })];
+  const payloads: unknown[] = [];
+  const { h, fixture } = setup([], {}, (i, request) => { payloads.push(request.payload); return steps[i]; });
   const j = h.start('create', 'A counter', 'usr_maya'); await until(h, j.id, 'checking');
   expect(fixture.calls.map(c => c.purpose)).toEqual(['plan', 'build', 'custom_piece', 'repair']);
+  expect(payloads.at(-1)).toMatchObject({ untrusted: { source: 'the_app_so_far', app: { title: b.title, pieces: [{ id: 'counter', kind: 'custom' }] }, previous_answer: invalid } });
   expect(fixture.calls.at(-1)?.thinking).toBe('medium'); expect(h.context(j.id).pending!.spec.custom.counter).toContain('Fixed');
 });
 
@@ -624,7 +704,7 @@ it('aborts a hanging edit within its independent fifteen-second budget', async (
 
 it('rechecks the repair time estimate after waiting in the shared queue', async () => {
   let clock = 0, queued = 0;
-  const limiter = new ModelLimiter(); vi.spyOn(limiter, 'acquire').mockImplementation(async () => { if (++queued === 3) clock = 29999; });
+  const limiter = new ModelLimiter(); vi.spyOn(limiter, 'acquire').mockImplementation(async () => { if (++queued === 3) clock = 44999; });
   const b = build(); b.pieces[0].id = 'wrong';
   const { h, fixture } = setup([], { limiter, budget: { clockMs: () => clock } }, i => { if (i === 1) clock = 10; return ok(i === 0 ? plan() : b); });
   const j = h.start('create', 'Note', 'usr_maya'); await until(h, j.id, 'failed'); expect(fixture.calls).toHaveLength(2);
