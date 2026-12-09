@@ -93,7 +93,7 @@ export function createBuilderApp(db: DB, harnessOptions?: HarnessOptions, connec
   app.use(express.json({ limit: '8mb' }));
   app.use(sessionMiddleware(db));
 
-  const ledger = new SpendLedger(db); // one ledger: both providers count against the same cap
+  const ledger = new SpendLedger(db, config.ai.budgetUsd); // one ledger (cap from AI_BUDGET_USD): both providers count against the same cap
   const provider = harnessOptions ? harnessOptions.provider : config.ai.geminiKey
     ? new MeasuredAiProvider({ provider: new GeminiProvider(new GoogleGenAI({ apiKey: config.ai.geminiKey })), ledger })
     : undefined;

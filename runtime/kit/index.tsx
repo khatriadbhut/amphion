@@ -5,6 +5,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState, type ReactNod
 import { ResponsiveContainer, ComposedChart, Area, Line, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ReferenceLine, ReferenceDot } from 'recharts';
 import { icons } from './icons.js';
 
+export * as Charts from 'recharts';
+
 const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ');
 const fmt = (n: unknown, digits?: number) =>
   typeof n === 'number' && Number.isFinite(n) ? n.toLocaleString('en-US', digits === undefined ? undefined : { minimumFractionDigits: digits, maximumFractionDigits: digits }) : String(n ?? '');
@@ -452,7 +454,9 @@ export function ChartPiece<R extends Record<string, any>>({ data, x, y, compare,
           )}
         </ResponsiveContainer>
       </div>
-      <table className="vh"><caption>{piece.title}</caption><tbody>{data.map((d, i) => <tr key={i}><th>{String(d[x])}</th><td>{fmt(d[y])}{unit}</td></tr>)}</tbody></table>
+      <div className="vh">
+        <table><caption>{piece.title}</caption><tbody>{data.map((d, i) => <tr key={i}><th>{String(d[x])}</th><td>{fmt(d[y])}{unit}</td></tr>)}</tbody></table>
+      </div>
     </Piece>
   );
 }

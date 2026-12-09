@@ -19,6 +19,9 @@ sales call, a dashboard, a checklist, a form.
 
 # How an app is made
 - An app is pieces from the kit (below), listed in reading order: what matters most first.
+- Prefer kit pieces when they provide the requested view. When the person asks for a specific kind of view the
+  kit lacks (any chart type, board, diagram, map or visual the pieces below don't draw), build a custom piece for
+  that view. Never silently substitute a different view.
 - Pieces sit on a 12-column grid by size class; the layout is placed for you. Pick sizes by how much the
   piece holds: small 4 columns, medium 6, large 8, full 12. Two pieces that belong side by side add up to 12.
 - At most ONE piece is the hero (hero: true): the thing the person came to act on or read. Often there is none.
@@ -86,5 +89,7 @@ sales call, a dashboard, a checklist, a form.
   exist, or would expose patient details to the wrong people.
 
 # Your answer
+- When the schema includes a note, say plainly if anything you built differs from what the person asked for
+  ("Pie charts weren't possible here, so…"). The note only claims what was built.
 - JSON only, exactly matching the schema. Ids are lowercase_with_underscores and stay the same across the plan,
   the app and every later change.`;

@@ -33,6 +33,11 @@
   --chart-grid: var(--rule);
   --chart-bar: var(--ink);
   --chart-compare: var(--muted);
+  --chart-series-1: #405d9f;
+  --chart-series-2: #78529d;
+  --chart-series-3: #28748a;
+  --chart-series-4: #946050;
+  --chart-series-5: #655c76;
   --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%2362666d' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
 
   /* status dots: Harmony-bright (default, picked at the kit checkpoint); words stay ink, so contrast holds */
@@ -78,6 +83,11 @@ html[data-theme='dark'] {
   --chart-grid: #1a1a1e;
   --chart-bar: #ececee;
   --chart-compare: #76767e;
+  --chart-series-1: #91aceb;
+  --chart-series-2: #bf9de1;
+  --chart-series-3: #75c6db;
+  --chart-series-4: #e2a18d;
+  --chart-series-5: #b8a9ca;
   --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%2376767e' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
   --s-done: #7fd39a; --s-waiting: #e7b85a; --s-blocked: #ff6b57; --s-info: #9aa4b5; --s-neutral: #76767e;
 }
@@ -400,7 +410,7 @@ select.k-input { appearance: none; background-image: var(--select-chevron); back
 .k-legend i { display: inline-block; width: 14px; height: 2px; background: var(--chart-line); vertical-align: middle; margin-right: 6px; }
 .k-legend i.dash { background: repeating-linear-gradient(90deg, var(--chart-compare) 0 4px, transparent 4px 7px); }
 
-.vh { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.vh { position: absolute !important; inset-block-start: 0; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 /* ---------- stats strip (Harmony's 60% / 4 min / 3 weeks block): numbers without boxes, split by hairlines ---------- */
 .k-stats { background: var(--well); border-radius: var(--r-piece); display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); container-type: inline-size; }
@@ -431,6 +441,10 @@ select.k-input { appearance: none; background-image: var(--select-chevron); back
 
 /* pieces fill their grid area (the area is the minimum; taller content grows it) */
 [data-area] > .k-piece, [data-area] > .k-stats { flex: 1 1 auto; }
+.k-grid-squares:not([data-measuring]) > [data-content-conflict] { overflow: auto; }
+.k-grid-squares:not([data-measuring]) > [data-content-conflict] > .k-piece,
+.k-grid-squares:not([data-measuring]) > [data-content-conflict] > .k-table-host > .k-piece { min-height: 0; }
+.k-grid-squares:not([data-measuring]) > [data-content-conflict] :is(.k-piece > .k-body, .k-table-host, .k-stats) { overflow: auto; }
 /* while measuring, pieces take their natural height (no fill, no transition) */
 [data-measuring] [data-area] { height: auto !important; transition: none !important; }
 [data-measuring] [data-area] > * { flex: none !important; }

@@ -128,7 +128,9 @@ export async function runChange(h: Harness, c: JobContext) {
         else edit = await h.parsed(c, task, problems);
       }
       try {
-        assemble(); await writeCustom();
+        assemble();
+        if (edit.custom.length) h.extendBudget(c, 30_000);
+        await writeCustom();
         const candidate = assemble();
         if (signature(candidate) === signature(original) && JSON.stringify(persistentBrief) === JSON.stringify(original.brief)) { answerOnly(); return; }
         const checked = await h.checked(c, candidate);

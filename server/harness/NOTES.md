@@ -5,6 +5,7 @@ Prompts, contracts, prompt material and `server/ai/*` were left unchanged.
 
 ## Decisions reconciled
 
+- Build named views the kit lacks as custom pieces, and disclose any differences from the request in the note.
 - The historical item-5 envelope includes model-generated sample rows and brief notes. The current
   contracts and the owner's newer amendment supersede it: use the strict current schemas, guard the
   build's sample rows, and own capabilities/brief on the server. Added edit collections use the generator.

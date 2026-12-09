@@ -106,6 +106,9 @@ export class Harness {
     c.deadline = setTimeout(() => { this.note(c, `the ${c.budget.activeLimitMs / 1000} s budget ran out during ${c.row.state}`); this.fail(c); }, c.budget.remainingActiveMs());
     c.deadline.unref();
   }
+  extendBudget(c: JobContext, ms: number) {
+    if (this.alive(c) && c.budget.extendTo(ms)) this.arm(c);
+  }
   alive(c: JobContext) { return !c.disposed && !TERMINAL.has(c.row.state) && !c.controller.signal.aborted && c.budget.hasRemainingActiveMs(); }
   metadata(c: JobContext) {
     return { generator: GENERATOR_VERSION, compiler: compilerVersion, budget: c.budget.snapshot(),

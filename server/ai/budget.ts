@@ -4,7 +4,7 @@
  *
  * Locked defaults:
  * - New request (`create`): 30,000 ms active time, 10 provider attempts, <= 2 AI repairs.
- * - Edit request (`edit`):  15,000 ms active time,  8 provider attempts, <= 2 AI repairs.
+ * - Edit request (`edit`):  15,000 ms active time (30,000 with custom writing), 8 provider attempts, <= 2 AI repairs.
  *
  * Active clock pauses while waiting for user answers (`pauseForUser` / `resumeAfterUser`);
  * elapsed wall time, user-wait time, and queue time are all tracked separately.
@@ -93,10 +93,10 @@ function assertNonNegInt(value: number, label: string): number {
 
 export class RequestBudget {
   readonly kind: RequestKind;
-  readonly activeLimitMs: number;
   readonly maxAttempts: number;
   readonly maxRepairs: number;
 
+  private limitMs: number;
   private readonly clockMs: () => number;
   private readonly startedAtMs: number;
   private pausedSinceMs: number | null = null;
@@ -123,7 +123,7 @@ export class RequestBudget {
   constructor(options: RequestBudgetOptions) {
     const defaults = REQUEST_BUDGET_DEFAULTS[options.kind];
     this.kind = options.kind;
-    this.activeLimitMs = assertPositiveOrZeroFinite(
+    this.limitMs = assertPositiveOrZeroFinite(
       options.activeLimitMs ?? defaults.activeLimitMs,
       'activeLimitMs',
     );
@@ -137,6 +137,16 @@ export class RequestBudget {
     );
     this.clockMs = options.clockMs ?? (() => performance.now());
     this.startedAtMs = this.clockMs();
+  }
+
+  get activeLimitMs(): number {
+    return this.limitMs;
+  }
+
+  extendTo(ms: number): boolean {
+    if (assertPositiveOrZeroFinite(ms, 'activeLimitMs') <= this.limitMs) return false;
+    this.limitMs = ms;
+    return true;
   }
 
   nowMs(): number {

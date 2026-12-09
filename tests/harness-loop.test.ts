@@ -21,6 +21,8 @@ import { AppSpecSchema, type AppSpec } from '../shared/app-spec.js';
 import { checkLogicExamples } from '../runtime/logic-checks.js';
 import { QUERIES } from '../server/company/queries.js';
 import { sampleRows } from '../server/apps/sample-data.js';
+import { applyContentHeights, validate, type Layout } from '../shared/layout/index.js';
+import { referralAnalysis } from './fixtures/referral-analysis.js';
 
 const usage = { inputTokens: 0, cachedInputTokens: 0, outputTokens: 0 };
 const ok = (content: unknown): FixtureStep => ({ kind: 'ok', content, usage });
@@ -296,7 +298,60 @@ describe('atomic changes and keeper', () => {
     const l = s.layout as ReturnType<typeof layoutForPieces>; l.placed.note = { ...l.placed.note, x: 0, y: 100, pinned: true };
     const changed = applyEdit(s, edit([{ op: 'add_piece', piece: { id: 'new_note', kind: 'text', size: 'small', title: 'Note', markdown: 'Hi' }, at: { position: 'top' } }]));
     expect((changed.layout as typeof l).placed.note).toEqual(l.placed.note);
+    expect((changed.layout as typeof l).placed.new_note.pinned).toBe(false);
     expect(() => applyEdit(s, edit([{ op: 'move_piece', id: 'note', at: { position: 'top' } }]))).toThrow(/hand-placed/);
+  });
+  it('keeps the referral chart below the hand-placed list and lets measured growth move it', () => {
+    const original = structuredClone(referralAnalysis);
+    const saved = original.layout as Layout & { aiPlaced: string[] };
+    const chart = original.pieces.find(p => p.id === 'reason_chart' && p.kind === 'chart')!;
+    original.pieces = original.pieces.filter(p => p.id !== chart.id);
+    saved.order = saved.order.filter(id => id !== chart.id);
+    delete saved.placed[chart.id];
+    saved.aiPlaced = [];
+    const next = applyEdit(original, edit([{ op: 'add_piece', piece: { ...chart, title: chart.title! }, at: { position: 'below', of: 'by_reason' } }]));
+    const layout = next.layout as typeof saved;
+    expect(layout.aiPlaced).toEqual([chart.id]);
+    expect(layout.placed[chart.id]).toEqual({ id: chart.id, x: 24, y: 12, w: 24, h: 10, pinned: false });
+    for (const id of saved.order) expect(layout.placed[id]).toEqual(saved.placed[id]);
+
+    for (const source of [next, referralAnalysis]) {
+      const packed = layoutForPieces(source.pieces, source.layout);
+      expect(packed.placed).toEqual(layout.placed);
+      const grown = applyContentHeights(packed, { by_reason: 18 });
+      expect(grown.conflicts).toEqual([]);
+      expect(validate(grown.layout)).toEqual([]);
+      expect(grown.layout.placed.reason_chart.y).toBe(22);
+      expect(grown.layout.placed.referrals).toEqual(saved.placed.referrals);
+    }
+    const pinnedChart = { ...layout, placed: { ...layout.placed, reason_chart: { ...layout.placed.reason_chart, pinned: true } } };
+    const blocked = applyContentHeights(pinnedChart, { by_reason: 18 });
+    expect(blocked.conflicts).toMatchObject([{ id: 'by_reason', blockers: ['reason_chart'] }]);
+    expect(blocked.layout.placed).toEqual(pinnedChart.placed);
+  });
+  it.each([false, true])('arms the edit deadline from the start of the job (custom writing: %s)', async (custom) => {
+    vi.useFakeTimers();
+    const piece = { id: 'donut', kind: 'custom', size: 'medium', title: 'Referrals by status', purpose: 'A donut chart' };
+    const answer = {
+      ...editAnswer(custom ? [{ op: 'add_piece', piece, at: { position: 'below', of: 'note' } }] : []),
+      custom: custom ? [{ id: piece.id, purpose: piece.purpose }] : [],
+    };
+    const hung = { kind: 'hung', ignoreAbort: false } as const;
+    const delayedEdit: FixtureStep = { kind: 'ok', content: answer, usage, delayMs: 12_000 };
+    const { db, h, fixture } = setup([ok(keeper()), ...(custom ? [delayedEdit] : []), hung], { budget: { clockMs: Date.now } });
+    const { app } = storedApp(db);
+    const j = h.start('change', 'Update the note', 'usr_maya', app.id);
+    await vi.advanceTimersByTimeAsync(14_999);
+    const limit = custom ? 30_000 : 15_000;
+    const call = fixture.calls.at(-1);
+    expect(call?.purpose).toBe(custom ? 'custom_piece' : 'build');
+    expect(JSON.parse(h.get(j.id).budget).activeLimitMs).toBe(limit);
+    await vi.advanceTimersByTimeAsync(limit - 15_000);
+    expect(call?.aborted).toBe(false);
+    expect(h.get(j.id).state).toBe(custom ? 'writing_custom' : 'building');
+    await vi.advanceTimersByTimeAsync(1);
+    expect(h.get(j.id).state).toBe('failed');
+    expect(call?.aborted).toBe(true);
   });
   it('keeper failure has no retry, uses a safe default, and catches up on the next message', async () => {
     const payloads: any[] = [];

@@ -12,6 +12,8 @@ const NETWORK = new Set(['fetch', 'XMLHttpRequest', 'WebSocket', 'EventSource'])
 const STORAGE = new Set(['localStorage', 'sessionStorage', 'indexedDB']);
 const ESCAPE = new Set(['parent', 'top', 'opener', 'frames']);
 const GLOBALS = new Set(['window', 'document', 'globalThis', 'self']);
+const PAINT = /^(?:background|fill|stroke|color|[a-z][a-z-]*-?color)$/i;
+const KIT_PAINT = /^(?:var\(--[\w-]+\)|none|transparent|currentcolor|inherit|url\(#[\w-]+\))$/i;
 
 function checkCode(code: string, where: string, kind: 'logic' | 'custom'): CheckIssue[] {
   const issues: CheckIssue[] = [];
@@ -56,9 +58,16 @@ function checkCode(code: string, where: string, kind: 'logic' | 'custom'): Check
         if (obj === 'navigator' && prop === 'sendBeacon') add('no-direct-network', 'navigator.sendBeacon is used.', 'Use app.send.');
         break;
       }
-      case 'Property':
+      case 'Property': {
         if (!node.computed && node.key.type === 'Identifier' && node.key.name === 'dangerouslySetInnerHTML') add('no-raw-html', 'dangerouslySetInnerHTML is used.', 'Render text with the kit.');
+        const name = node.key.name ?? node.key.value;
+        const value = node.value.type === 'TemplateLiteral' && !node.value.expressions.length
+          ? node.value.quasis[0].value.cooked : node.value.value;
+        if (kind === 'custom' && PAINT.test(name) && typeof value === 'string' && !KIT_PAINT.test(value.trim())) {
+          add('kit-colours', `"${name}" uses a literal colour.`, 'Use a kit colour variable such as var(--s-done) or var(--chart-series-1).');
+        }
         break;
+      }
     }
   });
   if (kind === 'logic' && !/\breturn\b/.test(code)) add('logic-returns', 'The logic never returns a value.', 'End the function with `return …`.');
