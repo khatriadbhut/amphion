@@ -103,6 +103,33 @@ describe('assembly and strict local checks', () => {
     expect(applyAliases({ kind: 'Table', size: 'LARGE' }).value).toEqual({ kind: 'Table', size: 'LARGE' });
     expect(applyAliases({ kind: 'table', colums: [], columns: [] }).fixes).toHaveLength(0);
   });
+  const boardPurpose = 'Show open cards by status.';
+  it.each([boardPurpose, `${boardPurpose} ${'x'.repeat(160)}`])('fills a missing plan custom purpose from outline text %j', does => {
+    const p = plan();
+    p.outline.push({ id: 'board', kind: 'custom', size: 'full', does });
+    const { value, fixes } = normalizeAnswer(p, PlanSchema, []);
+    const entry = { id: 'board', purpose: boardPurpose };
+    expect(PlanSchema.parse(value).custom).toEqual([entry]);
+    expect(fixes.filter(fix => fix.rule === 'plan custom from outline')).toEqual([
+      { where: 'custom', before: '', after: JSON.stringify(entry), rule: 'plan custom from outline' },
+    ]);
+  });
+  it('drops plan custom entries outside the custom outline', () => {
+    const p = plan();
+    p.custom = [{ id: 'board', purpose: boardPurpose }, { id: 'note', purpose: 'Show a note.' }];
+    const { value, fixes } = normalizeAnswer(p, PlanSchema, []);
+    expect(PlanSchema.parse(value).custom).toEqual([]);
+    expect(fixes).toEqual(p.custom.map(piece => ({
+      where: 'custom', before: JSON.stringify(piece), after: '', rule: 'plan custom from outline',
+    })));
+  });
+  it('preserves consistent plan custom entries and their model purposes', () => {
+    const p = plan();
+    p.outline.push({ id: 'board', kind: 'custom', size: 'full', does: 'Show tasks.' },
+      { id: 'waterfall', kind: 'custom', size: 'full', does: 'Show changes.' });
+    p.custom = [{ id: 'waterfall', purpose: 'Explain changes in cash flow.' }, { id: 'board', purpose: boardPurpose }];
+    expect(normalizeAnswer(p, PlanSchema, [])).toEqual({ value: p, fixes: [] });
+  });
   it('leaves seed data, select values, code, and display text whose template would be lost intact', () => {
     const status = `${'in progress '.repeat(19)}{logic:total}`;
     const body = `return ${JSON.stringify('a'.repeat(4000))};`;
