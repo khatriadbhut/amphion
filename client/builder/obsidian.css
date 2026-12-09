@@ -20,7 +20,7 @@ body[data-phase=working] .bar::before{content:"";position:absolute;left:0;right:
 .send{position:relative;overflow:hidden}
 .send.timing{background:#d6d6da} /* busy: the face dims a touch; the amber edge counts down */
 .toast{background:#ececee;color:#09090a}
-.opt.on,.primary{background:#ececee;color:#09090a;border-color:#ececee}
+.primary{background:#ececee;color:#09090a;border-color:#ececee}
 .chip[aria-pressed=true]{background:#f2a24b;color:#140c03;border-color:#f2a24b}
 #preview,.building{background:#121314}
 .tog[aria-checked=true]{background:#f2a24b}

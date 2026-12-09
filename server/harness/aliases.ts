@@ -37,7 +37,8 @@ export function applyAliases(input: unknown): { value: unknown; fixes: AliasFix[
 // Intent-filter inputs, collection field labels used by the sample generator, select values,
 // connection messages, code, data and identifiers are outside this list.
 const displayFields = {
-  plan: ['guesses.*', 'questions.*.question', 'questions.*.options.*', 'outline.*.does',
+  plan: ['guesses.*', 'questions.*.header', 'questions.*.question', 'questions.*.options.*.label',
+    'questions.*.options.*.description', 'outline.*.does',
     'decline.reason', 'decline.alternative'],
   planCustom: ['*.purpose'],
   build: ['title', 'subtitle', 'note'],

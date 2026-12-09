@@ -182,7 +182,7 @@ export class Harness {
     const c = this.context(id); if (c.row.state !== 'needs_confirmation') throw new JobError(409, 'No confirmation is pending.');
     c.budget.resumeAfterUser(); this.launch(c);
   }
-  answer(id: string, body: { justBuildIt?: boolean; answers?: Record<string, number | string>; dismiss?: boolean }) {
+  answer(id: string, body: { justBuildIt?: boolean; answers?: Record<string, number | string>; assumptions?: Record<string, string>; dismiss?: boolean }) {
     const c = this.context(id);
     if (c.row.state !== 'waiting_for_answers' || !c.resume) throw new JobError(409, 'No answers are pending.');
     if (body.dismiss && c.row.kind === 'change') {
@@ -196,12 +196,22 @@ export class Harness {
       c.budget.resumeAfterUser(); this.finish(c, { answered: true });
       return this.start('change', message, c.row.created_by, c.row.app_id!);
     }
+    // An answer is an option index, an option label, or the person's own words ("Something else"). Unanswered
+    // questions take the best guess, like the preselected option in the panel.
     c.answers = c.plan!.questions.map(q => {
-      const supplied = body.justBuildIt ? q.guess : body.answers?.[q.id];
-      const answer = typeof supplied === 'number' ? q.options[supplied] : q.options.find(o => o === supplied);
-      if (!answer) throw new JobError(400, `Choose an answer for ${q.id}.`);
-      return { question: q.question, answer };
+      const supplied = body.justBuildIt ? q.guess : body.answers?.[q.id] ?? q.guess;
+      const option = typeof supplied === 'number' ? q.options[supplied] : q.options.find(o => o.label === supplied);
+      if (option) return { question: q.question, answer: option.label };
+      const own = typeof supplied === 'string' ? supplied.trim() : '';
+      if (!own || own.length > 300) throw new JobError(400, `Choose an answer for ${q.id}, or write one under 300 characters.`);
+      return { question: q.question, answer: `In their own words: ${own}` };
     });
+    // Corrected assumptions ("I'll also assume…"), keyed by the guess's index.
+    for (const [key, text] of Object.entries(body.assumptions ?? {})) {
+      const before = c.plan!.guesses[Number(key)], after = text.trim();
+      if (before === undefined || !after || after.length > 300) throw new JobError(400, 'Correct an assumption with up to 300 characters.');
+      if (after !== before) c.answers.push({ question: `You assumed: ${before}`, answer: `Correction: ${after}` });
+    }
     this.db.prepare('UPDATE jobs SET answers = ? WHERE id = ?').run(JSON.stringify(c.answers), id);
     c.budget.resumeAfterUser(); this.arm(c);
     const resume = c.resume; c.resume = undefined;

@@ -24,7 +24,7 @@ const action = (fn: () => Promise<unknown>) => { void fn().catch(e => toast(e.me
 interface Version { id: string; n: number; summary: string; prompt: string; who: string; when: string; kind: string; health: string; based_on: number | null; tags: string[] }
 interface Message { id?: string; job_id?: string; role: string; text: string; version_id?: string; versionN?: number; failed?: number }
 interface App { id: string; title: string; draftVersionId: string; publishedVersionId: string | null; revision: number; canEdit: boolean; recovery?: { id: string; n: number }; brief: Record<'purpose' | 'askedFor' | 'saidNoTo', string[]>; dataShape: { id: string; label: string; count: number; fields: { id: string; label: string; type: string; patientDetail?: boolean }[] }[]; queries: string[]; pieces: { id: string; title: string }[]; layout?: Layout }
-interface Job { jobId: string; appId?: string; kind: string; state: string; request: string; error?: string; warning?: string; questions?: { id: string; question: string; options: string[]; guess: number }[] | string; result?: { appId?: string; versionId?: string; understood?: string; pieceIds?: string[]; answer?: string; unchanged?: boolean; decline?: { reason: string }; dismissed?: boolean; answered?: boolean }; events: { stage: string; text: string }[]; preview?: PendingPreview; budget: { activeLimitMs: number; remainingActiveMs: number; pausedForUser: boolean } }
+interface Job { jobId: string; appId?: string; kind: string; state: string; request: string; error?: string; warning?: string; questions?: { id: string; header?: string; question: string; options: string[]; descriptions?: string[]; guess: number }[] | string; result?: { appId?: string; versionId?: string; understood?: string; guesses?: string[]; pieceIds?: string[]; answer?: string; unchanged?: boolean; decline?: { reason: string }; dismissed?: boolean; answered?: boolean }; events: { stage: string; text: string }[]; preview?: PendingPreview; budget: { activeLimitMs: number; remainingActiveMs: number; pausedForUser: boolean } }
 interface ArrangeState {
   selected: string[];
   sectionId?: string;
@@ -708,15 +708,96 @@ function showQuestions(job: Job) {
     $<HTMLFormElement>('clarification').onsubmit = e => { e.preventDefault(); action(async () => { const reply = await api(`/api/jobs/${job.jobId}/answers`, 'POST', { answers: { message: box.querySelector('input')!.value } }); box.hidden = true; fullscreenReveal.recheck('bar'); if (reply.jobId !== job.jobId) await followJob(reply.jobId); }); };
     buttons(box, '[data-dismiss]', b => { b.onclick = () => action(async () => { await api(`/api/jobs/${job.jobId}/answers`, 'POST', { dismiss: true }); box.hidden = true; fullscreenReveal.recheck('bar'); }); });
   } else {
-    const qs = job.questions ?? [], answers = Object.fromEntries(qs.map(q => [q.id, q.guess]));
-    box.innerHTML = `<button class="x" data-cancel aria-label="Cancel build">×</button><p class="will">${esc(job.result?.understood)}</p>${qs.map(q => `<div class="q"><span>${esc(q.question)}</span><div class="opts" role="group" aria-label="${esc(q.question)}">${q.options.map((o,i) => `<button type="button" class="opt ${i === q.guess ? 'on' : ''}" data-q="${q.id}" data-i="${i}" aria-pressed="${i === q.guess}">${esc(o)}</button>`).join('')}</div></div>`).join('')}<div class="ask-actions"><button type="button" class="ghost" data-just>Just build it</button><button type="button" class="primary" data-build>Build</button></div>`;
-    buttons(box, '[data-q]', b => { b.onclick = () => { answers[b.dataset.q!] = Number(b.dataset.i); buttons(box, '[data-q]', x => { if (x.dataset.q === b.dataset.q) { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', String(x === b)); } }); }; });
-    const send = async (justBuildIt: boolean) => { buttons(box, 'button', b => b.disabled = true); await api(`/api/jobs/${job.jobId}/answers`, 'POST', { justBuildIt, answers }); box.hidden = true; fullscreenReveal.recheck('bar'); };
-    buttons(box, '[data-just]', b => { b.onclick = () => action(() => send(true)); }); buttons(box, '[data-build]', b => { b.onclick = () => action(() => send(false)); });
-    buttons(box, '[data-cancel]', b => { b.onclick = () => action(async () => { await api(`/api/jobs/${job.jobId}/cancel`, 'POST', {}); }); });
+    showChoices(job, box);
   }
   placeFloating();
   refreshScrollFade(box);
+}
+
+/** Start questions, asked the way Claude Code asks (the user, 10 Dec): one question at a time under topic tabs,
+ *  numbered answers with a one-line meaning, "Something else" to type your own, the assumptions it will make
+ *  (each editable), then Change request or Build. Keys: 1–n pick, ←/→ switch question, Enter builds. */
+function showChoices(job: Job, box: HTMLElement) {
+  const qs = job.questions as Extract<Job['questions'], unknown[]> ?? [];
+  const guesses = job.result?.guesses ?? [];
+  const answers: Record<string, number | string> = Object.fromEntries(qs.map(q => [q.id, q.guess]));
+  const touched = new Set<string>(), typing = new Set<string>(), fixes: Record<string, string> = {};
+  let at = 0, editing = -1, sending = false;
+  const lead = qs.length === 1 ? 'One thing before I build this.' : 'A few things before I build this.';
+  const optionRows = (q: typeof qs[number]) => {
+    const own = typeof answers[q.id] === 'string';
+    const rows = q.options.map((label, i) => {
+      const on = answers[q.id] === i;
+      return `<li><button type="button" role="radio" class="ask-opt${on ? ' on' : ''}" aria-checked="${on}" data-pick="${i}"><kbd>${i + 1}</kbd><span class="l">${esc(label)}</span>${q.descriptions?.[i] ? `<span class="d">${esc(q.descriptions[i])}</span>` : ''}</button></li>`;
+    });
+    const n = q.options.length + 1;
+    rows.push(typing.has(q.id) || own
+      ? `<li><label class="ask-opt own on"><kbd>${n}</kbd><input data-own maxlength="300" placeholder="Type your answer" aria-label="Your own answer" value="${own ? esc(answers[q.id]) : ''}"></label></li>`
+      : `<li><button type="button" role="radio" class="ask-opt other" aria-checked="false" data-own-open><kbd>${n}</kbd><span class="l">Something else…</span></button></li>`);
+    return rows.join('');
+  };
+  const render = () => {
+    const q = qs[at];
+    box.innerHTML = `<button class="x" data-cancel aria-label="Cancel build">×</button>
+      <p class="ask-lead">${lead}</p>
+      ${qs.length > 1 ? `<div class="ask-tabs" role="tablist">${qs.map((x, i) => `<button type="button" role="tab" class="ask-tab${i === at ? ' on' : ''}${touched.has(x.id) ? ' done' : ''}" aria-selected="${i === at}" data-tab="${i}"><i aria-hidden="true"></i>${esc(x.header ?? `Question ${i + 1}`)}</button>`).join('')}</div>` : ''}
+      <section class="ask-q" role="tabpanel"><p class="ask-question" id="askQ">${esc(q.question)}</p>
+        <ol class="ask-opts" role="radiogroup" aria-labelledby="askQ">${optionRows(q)}</ol></section>
+      ${guesses.length ? `<div class="ask-assume"><p>I'll also assume</p><ul>${guesses.map((g, i) => editing === i
+        ? `<li class="editing"><input data-fix="${i}" maxlength="300" aria-label="Correct this assumption" value="${esc(fixes[i] ?? g)}"><button type="button" class="link" data-fix-done>Done</button></li>`
+        : `<li><span${fixes[i] !== undefined && fixes[i] !== g ? ' class="changed"' : ''}>${esc(fixes[i] ?? g)}</span><button type="button" class="link" data-fix-open="${i}">Edit</button></li>`).join('')}</ul></div>` : ''}
+      <div class="ask-actions"><button type="button" class="ghost" data-change>Change request</button><button type="button" class="primary" data-build>Build</button></div>`;
+    wire();
+    placeFloating(); refreshScrollFade(box);
+  };
+  const pick = (value: number | string) => {
+    const q = qs[at]; answers[q.id] = value; touched.add(q.id); typing.delete(q.id);
+    const next = qs.findIndex((x, i) => i > at && !touched.has(x.id));
+    render();
+    if (typeof value === 'number' && next >= 0) setTimeout(() => { if (!sending) { at = next; render(); } }, 160); // move on, like the terminal
+  };
+  const openOwn = () => {
+    const q = qs[at]; typing.add(q.id); if (typeof answers[q.id] !== 'string') answers[q.id] = '';
+    render(); box.querySelector<HTMLInputElement>('[data-own]')?.focus();
+  };
+  const send = () => action(async () => {
+    if (sending) return; sending = true;
+    for (const q of qs) if (typeof answers[q.id] === 'string' && !String(answers[q.id]).trim()) answers[q.id] = q.guess;
+    buttons(box, 'button', b => b.disabled = true);
+    const assumptions = Object.fromEntries(Object.entries(fixes).filter(([i, t]) => t.trim() && t !== guesses[Number(i)]));
+    await api(`/api/jobs/${job.jobId}/answers`, 'POST', { answers, ...(Object.keys(assumptions).length ? { assumptions } : {}) });
+    document.removeEventListener('keydown', keys); box.hidden = true; fullscreenReveal.recheck('bar');
+  });
+  const keys = (e: KeyboardEvent) => {
+    if (box.hidden || sending) { document.removeEventListener('keydown', keys); return; }
+    const inField = (e.target as HTMLElement)?.tagName === 'INPUT';
+    if (e.key === 'Enter' && !e.shiftKey) { if (inField && (e.target as HTMLInputElement).dataset.fix !== undefined) { editing = -1; render(); } else send(); e.preventDefault(); return; }
+    if (inField) return;
+    const n = Number(e.key);
+    if (n >= 1 && n <= qs[at].options.length) { pick(n - 1); e.preventDefault(); }
+    else if (n === qs[at].options.length + 1) { openOwn(); e.preventDefault(); }
+    else if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && qs.length > 1) { at = (at + (e.key === 'ArrowRight' ? 1 : qs.length - 1)) % qs.length; render(); e.preventDefault(); }
+  };
+  const wire = () => {
+    buttons(box, '[data-pick]', b => { b.onclick = () => pick(Number(b.dataset.pick)); });
+    buttons(box, '[data-tab]', b => { b.onclick = () => { at = Number(b.dataset.tab); render(); }; });
+    buttons(box, '[data-own-open]', b => { b.onclick = () => openOwn(); });
+    const own = box.querySelector<HTMLInputElement>('[data-own]');
+    if (own) own.oninput = () => { answers[qs[at].id] = own.value; touched.add(qs[at].id); box.querySelector(`[data-tab="${at}"]`)?.classList.toggle('done', !!own.value.trim()); };
+    buttons(box, '[data-fix-open]', b => { b.onclick = () => { editing = Number(b.dataset.fixOpen); render(); box.querySelector<HTMLInputElement>('[data-fix]')?.focus(); }; });
+    const fix = box.querySelector<HTMLInputElement>('[data-fix]');
+    if (fix) fix.oninput = () => { fixes[fix.dataset.fix!] = fix.value; };
+    buttons(box, '[data-fix-done]', b => { b.onclick = () => { editing = -1; render(); }; });
+    buttons(box, '[data-build]', b => { b.onclick = send; });
+    buttons(box, '[data-change]', b => { b.onclick = () => action(async () => {
+      document.removeEventListener('keydown', keys); S.job = undefined; await api(`/api/jobs/${job.jobId}/cancel`, 'POST', {});
+      sessionStorage.removeItem('builderJob'); S.busy = false; budget(); box.hidden = true; setStatus('');
+      input.value = job.request; input.focus(); $('send').removeAttribute('disabled'); fullscreenReveal.recheck('bar');
+    }); });
+    buttons(box, '[data-cancel]', b => { b.onclick = () => action(async () => { document.removeEventListener('keydown', keys); await api(`/api/jobs/${job.jobId}/cancel`, 'POST', {}); }); });
+  };
+  document.addEventListener('keydown', keys);
+  render();
 }
 
 const titles: Record<string,string> = { apps: 'My apps', about: 'About this app', data: 'Data', code: 'Code', share: 'Share', connect: 'Connections', settings: 'Settings' };

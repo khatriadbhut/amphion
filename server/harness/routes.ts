@@ -45,7 +45,11 @@ export function mountHarness(app: Express, h: Harness) {
       events: h.db.prepare('SELECT seq, stage, text, at FROM job_events WHERE job_id = ? ORDER BY seq').all(row.id),
       budget: c?.budget.snapshot() ?? JSON.parse(row.budget), result,
       meta: c ? h.metadata(c) : JSON.parse(row.meta),
-      questions: row.state === 'waiting_for_answers' ? result?.questions ?? result?.question : undefined,
+      // Option labels stay a plain list (scripts and older clients read them); descriptions and headers ride beside.
+      questions: row.state !== 'waiting_for_answers' ? undefined : Array.isArray(result?.questions)
+        ? result.questions.map((q: any) => typeof q.options?.[0] === 'string' ? q : { id: q.id, header: q.header, question: q.question,
+            options: q.options.map((o: any) => o.label), descriptions: q.options.map((o: any) => o.description), guess: q.guess })
+        : result?.question,
       warning: row.state === 'needs_confirmation' ? PATIENT_WARNING : undefined,
       preview: openJobPreview(h.db, row, req.person!.id, req.sessionId!) });
   }));
@@ -72,7 +76,7 @@ export function mountHarness(app: Express, h: Harness) {
   }));
   app.post('/api/jobs/:id/answers', requirePerson, wrap((req, res) => {
     const row = authorized(req);
-    const body = z.object({ justBuildIt: z.boolean().optional(), answers: z.record(z.string(), z.union([z.number().int(), z.string()])).optional(), dismiss: z.boolean().optional(), confirmPatientDetails: z.boolean().optional() }).strict().parse(req.body);
+    const body = z.object({ justBuildIt: z.boolean().optional(), answers: z.record(z.string(), z.union([z.number().int(), z.string()])).optional(), assumptions: z.record(z.string(), z.string().max(300)).optional(), dismiss: z.boolean().optional(), confirmPatientDetails: z.boolean().optional() }).strict().parse(req.body);
     if (row.state === 'needs_confirmation') {
       if (!body.confirmPatientDetails) throw new JobError(400, 'Confirm patient details or submit an adjusted request.');
       h.confirm(row.id);

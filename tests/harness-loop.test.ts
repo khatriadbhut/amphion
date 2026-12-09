@@ -200,7 +200,7 @@ describe('create lifecycle', () => {
       expect(fixture.calls.map(c => c.purpose)).toEqual(['plan', 'build']);
     });
   it('pauses the clock for questions and uses all guesses without replanning', async () => {
-    const p = plan(); p.questions = [{ id: 'who', question: 'For whom?', options: ['Harmony', 'Prospects'], guess: 1 }];
+    const p = plan(); p.questions = [{ id: 'who', header: 'Audience', question: 'For whom?', options: [{ label: 'Harmony', description: 'Only Harmony staff open it.' }, { label: 'Prospects', description: 'Shared with people outside Harmony.' }], guess: 1 }];
     let clock = 0; const payloads: any[] = [];
     const { h, fixture } = setup([], { budget: { clockMs: () => clock } }, (i, req) => { payloads.push(req.payload); return ok(i === 0 ? p : build()); });
     const j = h.start('create', 'A note', 'usr_maya'); await until(h, j.id, 'waiting_for_answers');
@@ -237,7 +237,7 @@ describe('create lifecycle', () => {
   });
 
   it('plans again once with the answers when the first plan only asks questions', async () => {
-    const first = { ...plan(), outline: [], questions: [{ id: 'audience', question: 'Who will see this?', options: ['Harmony', 'Prospects'], guess: 0 }] };
+    const first = { ...plan(), outline: [], questions: [{ id: 'audience', header: 'Audience', question: 'Who will see this?', options: [{ label: 'Harmony', description: 'Only Harmony staff open it.' }, { label: 'Prospects', description: 'Shared with people outside Harmony.' }], guess: 0 }] };
     const payloads: any[] = [];
     const answers = [first, plan(), build()];
     const { h, fixture } = setup([], {}, (i, req) => { payloads.push(req.payload); return ok(answers[i]); });
