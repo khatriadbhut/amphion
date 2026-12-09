@@ -58,18 +58,29 @@ export function buildPrompt(i: { request: string; plan: Plan; answers?: Answer[]
     system: RULES,
     stablePrefix: stablePrefix(),
     request: [STAGE.build, `Today is ${DATA_CLOCK} (write sample rows around this date).`, i.available ?? 'Available outside sites and connections: none.', '', 'What the person asked for:', i.request,
-      ...(i.answers?.length ? ['', 'Their answers:', ...i.answers.map((a) => `- ${a.question} → ${a.answer}`)] : [])].join('\n'),
+      ...(i.answers?.length ? ['', 'Their answers:', ...i.answers.map((a) => `- ${a.question} → ${a.answer}`)] : []),
+      ...(i.plan.dataShape ? ['', 'Custom pieces read the planned dataShape. Preserve its collection IDs, field IDs, types, select options, and calculator input IDs.'] : [])].join('\n'),
     // the plan is OUR earlier output, but it was shaped by the person's words: pass it as labelled data
     untrusted: { source: 'your_plan', plan: i.plan },
   };
 }
 
-export function customPiecePrompt(i: { piece: { id: string; purpose: string }; app: AppSpec }): PromptParts {
+export function customPiecePrompt(i: {
+  piece: { id: string; purpose: string }; request?: string; answers?: Answer[]; available?: string;
+} & ({ app: AppSpec } | { plan: Plan })): PromptParts {
+  const planned = 'plan' in i;
   return {
     system: RULES,
     stablePrefix: stablePrefix(),
-    request: [STAGE.custom, '', `Write piece "${i.piece.id}": ${i.piece.purpose}`].join('\n'),
-    untrusted: { source: 'the_app_so_far', app: summarizeApp(i.app) },
+    request: [STAGE.custom, '', `Write piece "${i.piece.id}": ${i.piece.purpose}`,
+      ...(planned ? ['The app is being built from the plan. Use its collection field IDs and calculator input IDs from dataShape and the listed query columns.'] : []),
+      ...(i.available ? [i.available] : []),
+      ...(i.request ? ['', 'What the person asked for:', i.request] : []),
+      ...(i.answers?.length ? ['', 'Their answers:', ...i.answers.map(a => `- ${a.question} → ${a.answer}`)] : [])].join('\n'),
+    untrusted: planned ? { source: 'your_plan', plan: {
+      understood: i.plan.understood, outline: i.plan.outline, queries: i.plan.queries, dataShape: i.plan.dataShape,
+      formulas: i.plan.formulas.map(({ id, inPlainWords }) => ({ id, inPlainWords })),
+    } } : { source: 'the_app_so_far', app: summarizeApp(i.app) },
   };
 }
 
@@ -108,11 +119,13 @@ export function keeperPrompt(i: { brief: AppSpec['brief']; exchanges: Exchange[]
   };
 }
 
-/** What a custom piece needs to know about the app: collections, piece ids, logic names. Never rows. */
+/** What a custom piece needs to know about the app: data sources, input and piece ids, logic names. Never rows. */
 export function summarizeApp(app: AppSpec) {
   return {
     title: app.title,
     collections: app.collections.map((c) => ({ id: c.id, fields: c.fields.map((f) => ({ id: f.id, type: f.type, options: f.options })) })),
+    inputs: app.pieces.flatMap(p => p.kind === 'inputs' ? p.fields.map(({ id, type, options }) => ({ id, type, options })) : []),
+    queries: app.capabilities.queries,
     pieces: app.pieces.map((p) => ({ id: p.id, kind: p.kind })),
     logic: app.logic.map((l) => ({ id: l.id, returns: l.returns })),
   };

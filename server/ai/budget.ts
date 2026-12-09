@@ -3,8 +3,10 @@
  * custom pieces, repairs, retries, fallback providers, and context keeper).
  *
  * Locked defaults:
- * - New request (`create`): 30,000 ms active time, 10 provider attempts, <= 2 AI repairs.
- * - Edit request (`edit`):  15,000 ms active time (30,000 with custom writing), 8 provider attempts, <= 2 AI repairs.
+ * - New request (`create`): 45,000 ms active time, 10 provider attempts, <= 2 AI repairs.
+ * - Edit request (`edit`):  15,000 ms active time (45,000 with custom writing), 8 provider attempts, <= 2 AI repairs.
+ * The product target stays 30 s (the brief: nobody waits more than 30 s; the test sets report it); the extra 15 s is
+ * slack so one slow model call finishes late instead of failing (the user, 10 Dec).
  *
  * Active clock pauses while waiting for user answers (`pauseForUser` / `resumeAfterUser`);
  * elapsed wall time, user-wait time, and queue time are all tracked separately.
@@ -20,10 +22,13 @@ export interface RequestBudgetLimits {
   readonly maxRepairs: number;
 }
 
+/** Hard cut-off for work that writes custom pieces (and every creation). Target is still 30 s. */
+export const CUSTOM_WORK_LIMIT_MS = 45_000;
+
 export const REQUEST_BUDGET_DEFAULTS: Readonly<Record<RequestKind, RequestBudgetLimits>> =
   Object.freeze({
     create: Object.freeze({
-      activeLimitMs: 30_000,
+      activeLimitMs: CUSTOM_WORK_LIMIT_MS,
       maxAttempts: 10,
       maxRepairs: 2,
     }),

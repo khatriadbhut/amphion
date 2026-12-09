@@ -50,6 +50,9 @@ const displayFields = {
   keeper: ['ask'],
 } as const;
 
+// Only layout dimensions belong here. Numeric settings such as digits and chart targets are meaningful as written.
+const layoutHints = ['minW', 'minH'] as const;
+
 function record(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value);
 }
@@ -99,6 +102,16 @@ function optionalPieceReference(object: Record<string, unknown>, key: string, id
     rule: after ? 'optional reference slug' : 'dropped invalid optional reference' });
 }
 
+function normalizeDecline(answer: Record<string, unknown>, work: unknown, fixes: AliasFix[]) {
+  if (!Object.hasOwn(answer, 'decline')) return;
+  const decline = answer.decline;
+  const reason = record(decline) ? decline.reason : undefined;
+  if (!(Array.isArray(work) && work.length) && !(typeof reason === 'string' && !reason.trim())) return;
+  delete answer.decline;
+  fixes.push({ where: 'decline', before: typeof reason === 'string' ? reason : JSON.stringify(decline) ?? String(decline),
+    after: '', rule: 'decline with work' });
+}
+
 export function normalizeAnswer(input: unknown, schema: z.ZodType, existingPieceIds: readonly string[]) {
   const { value, fixes } = applyAliases(input);
   if (!record(value)) return { value, fixes };
@@ -107,6 +120,17 @@ export function normalizeAnswer(input: unknown, schema: z.ZodType, existingPiece
     const branch = BuildPieceSchema.options.find(option => option.shape.kind.value === piece.kind);
     if (!branch) return;
     clipFields(piece, branch, displayFields.piece, where, fixes);
+    const shape: z.ZodRawShape = branch.shape;
+    for (const key of layoutHints) {
+      const before = piece[key];
+      let hint = shape[key];
+      if (hint instanceof z.ZodOptional) hint = hint.unwrap();
+      if (typeof before !== 'number' || !Number.isFinite(before) || !(hint instanceof z.ZodNumber)) continue;
+      const after = Math.max(hint.minValue ?? -Infinity, Math.min(hint.maxValue ?? Infinity, before));
+      if (before === after) continue;
+      piece[key] = after;
+      fixes.push({ where: `${where}.${key}`, before: String(before), after: String(after), rule: 'layout hint clamp' });
+    }
     if (inEdit && piece.kind === 'custom' && !Object.hasOwn(piece, 'purpose') && branch.shape.title.safeParse(piece.title).success) {
       const title = piece.title as string;
       piece.purpose = title;
@@ -114,6 +138,7 @@ export function normalizeAnswer(input: unknown, schema: z.ZodType, existingPiece
     }
   };
   if (schema === PlanSchema) {
+    normalizeDecline(value, value.outline, fixes);
     clipFields(value, PlanSchema, displayFields.plan, '', fixes);
     const ids = new Set(Array.isArray(value.outline) ? value.outline.filter(record).map(piece => piece.id) : []);
     optionalPieceReference(value, 'hero', ids, 'hero', fixes);
@@ -122,6 +147,7 @@ export function normalizeAnswer(input: unknown, schema: z.ZodType, existingPiece
     if (Array.isArray(value.pieces)) value.pieces.forEach((piece, i) => normalizePiece(piece, `pieces.${i}`));
     if (Array.isArray(value.collections)) value.collections.forEach((collection, i) => clipFields(collection, CollectionSchema, displayFields.collection, `collections.${i}`, fixes));
   } else if (schema === EditSchema) {
+    normalizeDecline(value, value.ops, fixes);
     clipFields(value, EditSchema, displayFields.edit, '', fixes);
     const ids = new Set(existingPieceIds);
     if (Array.isArray(value.ops)) value.ops.forEach((op, i) => {

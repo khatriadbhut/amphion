@@ -29,6 +29,20 @@ export function fromBuild(build: Build, plan: Plan, customCode: Record<string, s
   if (build.pieces.length !== plan.outline.length || build.pieces.some((p, i) => p.id !== plan.outline[i]?.id || p.kind !== plan.outline[i]?.kind)) {
     problems.push('pieces: follow the plan outline exactly, with the same ids, kinds and reading order; remove extras and restore missing pieces');
   }
+  if (plan.dataShape) {
+    for (const planned of plan.dataShape.collections) {
+      const collection = build.collections.find(c => c.id === planned.id);
+      if (!collection) { problems.push(`collections: restore planned collection "${planned.id}" for custom pieces`); continue; }
+      for (const field of planned.fields) {
+        const actual = collection.fields.find(f => f.id === field.id);
+        if (actual?.type !== field.type || (field.options && JSON.stringify(actual.options) !== JSON.stringify(field.options))) {
+          problems.push(`collection "${planned.id}" field "${field.id}": restore the field ID, type and select options in the plan's dataShape`);
+        }
+      }
+    }
+    const inputs = new Set(build.pieces.flatMap(p => p.kind === 'inputs' ? p.fields.map(f => f.id) : []));
+    for (const input of plan.dataShape.inputs) if (!inputs.has(input)) problems.push(`inputs: restore planned input "${input}" for custom pieces`);
+  }
   const logic = build.logic.map(l => {
     const formula = plan.formulas.find(f => f.id === l.id);
     if (!formula) problems.push(`logic "${l.id}": remove unplanned logic; implement only formulas already present in the plan`);

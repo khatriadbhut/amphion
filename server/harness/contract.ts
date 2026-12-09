@@ -5,11 +5,13 @@
 // Free-form values (worked examples, query params) travel as JSON strings so the light schema stays closed.
 
 import { z } from 'zod';
-import { CollectionSchema, LogicSchema, PieceSchema, AppSpecSchema } from '../../shared/app-spec.js';
+import { CollectionSchema, FieldSchema, LogicSchema, PieceSchema, AppSpecSchema } from '../../shared/app-spec.js';
 
 const id = z.string().regex(/^[a-z][a-z0-9_]{0,47}$/);
 const line = (max = 200) => z.string().min(1).max(max);
 const json = z.string().max(4000); // a JSON value encoded as a string; parsed and checked by our code
+const decline = z.object({ reason: line(240), alternative: z.string().max(240).optional() }).strict().optional()
+  .describe('Leave decline out entirely unless you refuse; never fill it to say you are not declining. If refusing, give a reason and a safe alternative when available.');
 
 // ---------------------------------------------------------------- plan (Flash, first pass)
 // Settles everything the build must not invent: what the app is, the questions worth asking,
@@ -53,10 +55,15 @@ export const PlanSchema = z.object({
     inPlainWords: line(240),
     examples: z.array(z.object({ ctx: json, expect: json, tolerance: z.number().min(0).optional() }).strict()).max(3),
   }).strict()).max(20),
-  /** Custom pieces (no kit piece fits), each written later by its own small call. */
+  /** Custom pieces (no kit piece fits), each written in its own small call. */
   custom: z.array(z.object({ id, purpose: line(240) }).strict()).max(3),
-  /** Set instead of building when the request can't or shouldn't be built (a safe alternative if any). */
-  decline: z.object({ reason: line(240), alternative: z.string().max(240).optional() }).strict().optional(),
+  dataShape: z.object({
+    collections: z.array(z.object({
+      id, fields: z.array(FieldSchema.pick({ id: true, type: true, options: true })).min(1).max(80),
+    }).strict()).max(10),
+    inputs: z.array(id).max(24 * 12),
+  }).strict().optional().describe('Data shared by the build and custom writers. Include the collection and field IDs, types, and select options the custom pieces read, plus any calculator input IDs they use. Include empty arrays for unused sources. Omit when no custom piece needs either source.'),
+  decline,
 }).strict().refine((p) => p.decline || p.outline.length > 0, { message: 'outline: list at least one piece (or set decline)', path: ['outline'] });
 export type Plan = z.infer<typeof PlanSchema>;
 
@@ -122,7 +129,7 @@ export const EditSchema = z.object({
   note: line(200),
   /** Set when the request conflicts with the brief; the context keeper fixes the brief next time. */
   briefMismatch: z.string().max(240).optional(),
-  decline: z.object({ reason: line(240), alternative: z.string().max(240).optional() }).strict().optional(),
+  decline,
 }).strict();
 export type Edit = z.infer<typeof EditSchema>;
 
