@@ -29,13 +29,18 @@ export const PlanSchema = z.object({
   }).strict(),
   /** Short guesses the person can see (and correct) instead of being asked. */
   guesses: z.array(line(240)).max(5), // shown to the person; the rules ask for under 15 words
-  /** Only what is uncertain AND hard to change later. The UI adds "Just build it". */
+  /** Everything uncertain AND hard to change later, asked in ONE round (the user, 10 Dec: ask it all at once,
+   *  the way Claude Code asks). Each option has a short label and a one-line meaning; the UI adds "Something else". */
   questions: z.array(z.object({
     id,
-    question: line(160),
-    options: z.array(line(80)).min(2).max(4),
+    header: line(16).describe('One or two words naming the topic, sentence case, e.g. "Audience" or "History".'),
+    question: line(160).describe('Asked the way a colleague asks in chat: short, direct, second person. No restating the request.'),
+    options: z.array(z.object({
+      label: line(40).describe('The answer in 1 to 4 words.'),
+      description: line(100).describe('One plain line: what choosing this means for the app.'),
+    }).strict()).min(2).max(4),
     guess: z.number().int().min(0).max(3),
-  }).strict()).max(3),
+  }).strict()).max(4),
   /** Pieces in reading order. The build fills in settings; it may not add pieces the plan lacks.
    *  May be empty when asking for answers before planning, or when declining. */
   outline: z.array(z.object({

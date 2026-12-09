@@ -60,7 +60,6 @@
 :root:not([data-theme="light"]) .send.timing{background:#dcdad3}
 :root:not([data-theme="light"]) .send .budget rect{rx:16.75px}
 :root:not([data-theme="light"]) .primary,
-:root:not([data-theme="light"]) .opt.on{background:#f3f1ec;color:#141414;border-color:#f3f1ec}
 :root:not([data-theme="light"]) .dock button em{background:#f3f1ec;color:#141414}
 :root:not([data-theme="light"]) .tabs button.on{background:#ffffff1a}
 :root:not([data-theme="light"]) #arrangeBtn[aria-pressed=true]{background:#f3f1ec;color:#141414;border-color:#f3f1ec}
@@ -127,8 +126,7 @@ body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;opa
 :root[data-theme="light"] .dock .island-ind{border-radius:5px}
 :root[data-theme="light"] .dock button em{background:#13202b;color:#fbfcfc;border-radius:4px}
 :root[data-theme="light"] .primary,
-:root[data-theme="light"] .opt.on{background:#2550c8;color:#ffffff;border-color:#2550c8}
-:root[data-theme="light"] .opt{border-radius:4px}
+:root[data-theme="light"] .ask-opt,:root[data-theme="light"] .ask-tab{border-radius:4px}
 :root[data-theme="light"] .tabs,
 :root[data-theme="light"] .tabs button,
 :root[data-theme="light"] .theme-seg,
@@ -191,7 +189,8 @@ html.theme-morphing .dock .island-ind,
 html.theme-morphing .primary,
 html.theme-morphing .ghost,
 html.theme-morphing .wide,
-html.theme-morphing .opt,
+html.theme-morphing .ask-opt,
+html.theme-morphing .ask-tab,
 html.theme-morphing .tabs,
 html.theme-morphing .tabs button,
 html.theme-morphing #arrangeBtn,

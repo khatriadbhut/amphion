@@ -15,7 +15,7 @@ import { inject } from './helpers/http.js';
 vi.mock('../client/bridge/host.js', () => ({ mountSealedFrame: vi.fn(() => ({})) }));
 const usage = { inputTokens: 0, cachedInputTokens: 0, outputTokens: 0 };
 const ok = (content: unknown): FixtureStep => ({ kind: 'ok', content, usage });
-const plan = { understood: "I'll build a note.", brief: { purpose: 'A note', keepsData: true, source: 'own_records', whoSees: 'harmony', outcome: 'Read it' }, guesses: [], questions: [{ id: 'who', question: 'Who sees it?', options: ['Harmony', 'Prospects'], guess: 1 }], outline: [{ id: 'note', kind: 'text', size: 'full', does: 'the note' }], queries: [], formulas: [], custom: [] };
+const plan = { understood: "I'll build a note.", brief: { purpose: 'A note', keepsData: true, source: 'own_records', whoSees: 'harmony', outcome: 'Read it' }, guesses: [], questions: [{ id: 'who', header: 'Audience', question: 'Who sees it?', options: [{ label: 'Harmony', description: 'Only Harmony staff open it.' }, { label: 'Prospects', description: 'Shared with people outside Harmony.' }], guess: 1 }], outline: [{ id: 'note', kind: 'text', size: 'full', does: 'the note' }], queries: [], formulas: [], custom: [] };
 const build = { schema: 1, title: 'Note', pieces: [{ id: 'note', kind: 'text', title: 'Note', size: 'full', markdown: 'Hello' }], collections: [{ id: 'notes', label: 'Notes', sampleRows: 4, fields: [{ id: 'text', type: 'text', label: 'Text' }] }], logic: [], sample: [{ collection: 'notes', rows: ['{"text":"First"}', '{"text":"Second"}', '{"text":"Third"}', 'invalid JSON'] }] };
 const keeper = { type: 'new', repeats: [], attempts: 0, brief: [], show: [], note: '' };
 const edit = { ops: [{ op: 'set_title', title: 'Updated' }], code: [], custom: [], note: 'Changed title' };

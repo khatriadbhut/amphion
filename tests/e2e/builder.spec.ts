@@ -94,14 +94,48 @@ test('crashed draft is blocked until the force-publish confirmation, and force i
   const check=db(); expect(check.prepare("SELECT COUNT(*) FROM audit_log WHERE app_id = ? AND action = 'app.force_publish'").pluck().get(id)).toBe(1);check.close();
 });
 
-test('questions preselect the best guess and Just build it creates one version', async ({ page }) => {
+test('questions are asked one at a time with the best guess preselected, and Build creates one version', async ({ page }) => {
   await signIn(page); await page.locator('#prompt').fill('Build a note with questions'); await page.locator('#send').click();
   await expect(page.locator('#ask')).toBeVisible();
-  await expect(page.getByRole('button',{name:'Harmony',exact:true})).toHaveAttribute('aria-pressed','true');
+  await expect(page.locator('#ask .ask-lead')).toHaveText('A few things before I build this.');
+  await expect(page.locator('#ask .ask-tab')).toHaveText(['Audience', 'History']);
+  await expect(page.locator('#ask .ask-opt.on .l')).toHaveText('Harmony');
+  await expect(page.locator('#ask .ask-opt.on .d')).toHaveText('Only Harmony staff open it.');
   expect(new URL(page.url()).searchParams.has('app')).toBe(false);
-  await page.getByRole('button',{name:'Just build it',exact:true}).click();
+  await page.keyboard.press('1');                                        // pick with a number key, then it moves on
+  await expect(page.locator('#ask .ask-question')).toHaveText('Should it keep a history?');
+  await expect(page.locator('#ask .ask-tab').first()).toHaveClass(/done/);
+  await page.getByRole('button', { name: 'Build', exact: true }).click();
   await expect(page.locator('#knobNum')).toHaveText('v1');
   expect(await versions(page,new URL(page.url()).searchParams.get('app')!)).toHaveLength(1);
+});
+
+test('own words and a corrected assumption reach the build; Change request puts the request back', async ({ page }) => {
+  await signIn(page); await page.locator('#prompt').fill('Build a note with questions'); await page.locator('#send').click();
+  await expect(page.locator('#ask')).toBeVisible();
+  await page.getByRole('radio', { name: /Something else/ }).click();
+  await page.locator('#ask [data-own]').fill('Only the night shift');
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  await page.locator('#ask [data-fix]').fill('Ops and CS can open it');
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
+  await expect(page.locator('#ask .ask-assume .changed')).toHaveText('Ops and CS can open it');
+  const sent = page.waitForRequest(r => r.url().endsWith('/answers'));
+  await page.getByRole('button', { name: 'Build', exact: true }).click();
+  const body = (await sent).postDataJSON();
+  expect(body.answers.audience).toBe('Only the night shift');
+  expect(body.assumptions).toEqual({ 0: 'Ops and CS can open it' });
+  await expect(page.locator('#knobNum')).toHaveText('v1');
+  const d = db(); const stored = d.prepare("SELECT answers FROM jobs WHERE request = 'Build a note with questions' ORDER BY created_at DESC LIMIT 1").pluck().get() as string; d.close();
+  expect(stored).toContain('In their own words: Only the night shift');
+  expect(stored).toContain('Correction: Ops and CS can open it');
+});
+
+test('Change request cancels the questions and puts the request back to edit', async ({ page }) => {
+  await signIn(page); await page.locator('#prompt').fill('Build a note with questions again'); await page.locator('#send').click();
+  await expect(page.locator('#ask')).toBeVisible();
+  await page.getByRole('button', { name: 'Change request', exact: true }).click();
+  await expect(page.locator('#ask')).toBeHidden();
+  await expect(page.locator('#prompt')).toHaveValue('Build a note with questions again');
 });
 
 test('patient warning stops before any AI call and Edit preserves the request', async ({ page }) => {

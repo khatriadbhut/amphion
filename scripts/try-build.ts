@@ -58,7 +58,7 @@ try {
   log.questions = plan.questions.map((q) => `${q.question} [${q.options.join(' | ')}] guess=${q.options[q.guess]}`);
   log.guesses = plan.guesses;
   if (plan.decline) { log.decline = plan.decline; throw new Error('declined'); }
-  const answers = plan.questions.map((q) => ({ question: q.question, answer: q.options[q.guess] ?? q.options[0] })); // "Just build it"
+  const answers = plan.questions.map((q) => ({ question: q.question, answer: (q.options[q.guess] ?? q.options[0]).label })); // "Just build it"
 
   const buildRaw = await call('build', buildPrompt({ request, plan, answers }), geminiSchema(BuildSchema), 'low', 12000);
   save('build', buildRaw);

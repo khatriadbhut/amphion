@@ -68,7 +68,7 @@ it('provides an authenticated sealed pending frame, accepts ready once, replays 
 });
 
 it('validates request bodies, resumes patient confirmation and answers, cancels, and retries as a new job', async () => {
-  const questionPlan = { ...plan, questions: [{ id: 'who', question: 'Who sees it?', options: ['Harmony', 'Prospects'], guess: 0 }] };
+  const questionPlan = { ...plan, questions: [{ id: 'who', header: 'Audience', question: 'Who sees it?', options: [{ label: 'Harmony', description: 'Only Harmony staff open it.' }, { label: 'Prospects', description: 'Shared with people outside Harmony.' }], guess: 0 }] };
   const { h, fixture, call, login } = setup([ok(questionPlan), ok(build), ok(plan), ok(build)]);
   const cookie = await login();
   expect((await call('/api/build', 'POST', { request: '' }, cookie)).status).toBe(400);
