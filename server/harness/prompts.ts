@@ -84,10 +84,16 @@ export function repairPrompt(i: { stage: 'plan' | 'build' | 'custom' | 'edit'; o
 }
 
 export function editPrompt(i: { app: AppSpec; dataShape: unknown; exchanges: Exchange[]; keeperNote?: string; request: string; available?: string }): PromptParts {
+  const piece = { id: 'weekly_view', kind: 'custom', size: 'full', title: 'Weekly view', purpose: 'Show the weekly totals as a diagram.' };
+  const encodingExample = { ops: [{ op: 'add_piece', piece: JSON.stringify(piece), at: { position: 'top' } }],
+    code: [], custom: [{ id: piece.id, purpose: piece.purpose }], note: 'Added the weekly view.' };
   return {
     system: RULES,
     stablePrefix: stablePrefix(),
-    request: [STAGE.edit, i.available ?? 'Available outside sites and connections: none.', '', 'What the person asked for now:', i.request].join('\n'),
+    request: [STAGE.edit, i.available ?? 'Available outside sites and connections: none.',
+      'In add_piece and replace_piece, piece is a JSON string. Inside that string, every custom piece must have a non-empty purpose. For each new custom piece, also put its id and purpose in the top-level custom writer list.',
+      `Example of the encoding for a new custom piece: ${JSON.stringify(encodingExample)}`,
+      '', 'What the person asked for now:', i.request].join('\n'),
     // decision: whole app (brief + structure), data shape, recent exchanges, then the request last (it is in `request`)
     untrusted: { source: 'the_current_app', app: i.app, data_shape: i.dataShape, recent_exchanges: i.exchanges, memory_note: i.keeperNote ?? '' },
   };

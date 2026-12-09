@@ -7,3 +7,5 @@ export const THINKING = {
   custom: 'medium',
   keeper: 'minimal',
 } as const satisfies Record<string, ThinkingLevel>;
+
+export const KEEPER_TIMEOUT_MS = { gemini: 1_500, anthropic: 2_500 } as const;

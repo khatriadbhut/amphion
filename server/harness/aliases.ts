@@ -1,4 +1,8 @@
-/** Reviewed exact-entry aliases. Never rewrite code, ids, queries, or building-block kinds. */
+import { z } from 'zod';
+import { CollectionSchema } from '../../shared/app-spec.js';
+import { BuildPieceSchema, BuildSchema, EditOpSchema, EditSchema, KeeperSchema, PlanSchema } from './contract.js';
+
+/** Reviewed exact-entry aliases for settings. */
 export interface AliasFix { where: string; before: string; after: string; rule: string }
 const settingNames: Record<string, string> = { colums: 'columns' };
 const enums: Record<string, Record<string, string>> = {
@@ -27,4 +31,125 @@ export function applyAliases(input: unknown): { value: unknown; fixes: AliasFix[
     return out;
   };
   return { value: walk(input, []), fixes };
+}
+
+// Allowlist of display-only string paths with a schema .max(). The matched schema supplies each limit.
+// Intent-filter inputs, collection field labels used by the sample generator, select values,
+// connection messages, code, data and identifiers are outside this list.
+const displayFields = {
+  plan: ['guesses.*', 'questions.*.question', 'questions.*.options.*', 'outline.*.does',
+    'custom.*.purpose', 'decline.reason', 'decline.alternative'],
+  build: ['title', 'subtitle'],
+  collection: ['label', 'fields.*.hint'],
+  piece: ['title', 'scope', 'status', 'columns.*.label', 'tabs.*.label', 'actions.*.label',
+    'detail.*.title', 'groups.*.title', 'items.*.label', 'items.*.unit', 'items.*.note',
+    'label', 'unit', 'caption', 'target.label', 'legend.*', 'submitLabel', 'fields.*.label',
+    'fields.*.hint', 'sentence', 'assumptions.*', 'markdown', 'purpose'],
+  edit: ['note', 'custom.*.purpose', 'decline.reason', 'decline.alternative'],
+  editOp: ['title', 'subtitle'],
+  keeper: ['ask'],
+} as const;
+
+function record(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === 'object' && !Array.isArray(value);
+}
+
+function shorten(text: string, max: number): string {
+  const trimmed = text.trimStart();
+  const prefix = trimmed.slice(0, max).replace(/[\uD800-\uDBFF]$/u, '');
+  if (trimmed.length <= max || /\s/u.test(trimmed[prefix.length] ?? '')) return prefix.trimEnd();
+  const wholeWords = prefix.replace(/\s+\S*$/u, '');
+  return wholeWords || prefix; // A single word wider than the field still needs to fit.
+}
+
+function clipFields(value: unknown, schema: z.core.$ZodType, paths: readonly string[], prefix: string, fixes: AliasFix[]) {
+  const clip = (value: unknown, schema: z.core.$ZodType, [key, ...rest]: string[], where: string): unknown => {
+    while (schema instanceof z.ZodOptional || schema instanceof z.ZodDefault) schema = schema.unwrap();
+    if (key === undefined) {
+      if (typeof value !== 'string' || !(schema instanceof z.ZodString) || schema.maxLength === null || value.length <= schema.maxLength) return value;
+      const after = shorten(value, schema.maxLength);
+      // Keep whole template references so shortening cannot hide a missing logic or input id.
+      const references = /\{(?:logic:|inputs\.)[^{}]+\}/g;
+      if (value.match(references)?.length !== after.match(references)?.length) return value;
+      fixes.push({ where, before: value, after, rule: 'display length' });
+      return after;
+    }
+    if (key === '*' && Array.isArray(value) && schema instanceof z.ZodArray) {
+      return value.map((item, i) => clip(item, schema.element, rest, `${where}.${i}`));
+    }
+    if (record(value) && Object.hasOwn(value, key) && schema instanceof z.ZodObject && schema.shape[key]) {
+      value[key] = clip(value[key], schema.shape[key], rest, where ? `${where}.${key}` : key);
+    }
+    return value;
+  };
+  for (const path of paths) clip(value, schema, path.split('.'), prefix);
+}
+
+const pieceId = PlanSchema.shape.hero.unwrap();
+function optionalPieceReference(object: Record<string, unknown>, key: string, ids: ReadonlySet<unknown>, where: string, fixes: AliasFix[]) {
+  if (!Object.hasOwn(object, key)) return;
+  const before = object[key];
+  if (pieceId.safeParse(before).success && ids.has(before)) return;
+  // Match the app id convention (lowercase_with_underscores) without changing any declared id.
+  const slug = typeof before === 'string' ? before.trim().toLowerCase().replace(/[^a-z0-9_]+/g, '_') : '';
+  const after = pieceId.safeParse(slug).success && ids.has(slug) ? slug : '';
+  if (after) object[key] = after;
+  else delete object[key];
+  fixes.push({ where, before: typeof before === 'string' ? before : JSON.stringify(before) ?? String(before), after,
+    rule: after ? 'optional reference slug' : 'dropped invalid optional reference' });
+}
+
+export function normalizeAnswer(input: unknown, schema: z.ZodType, existingPieceIds: readonly string[]) {
+  const { value, fixes } = applyAliases(input);
+  if (!record(value)) return { value, fixes };
+  const normalizePiece = (piece: unknown, where: string, inEdit = false) => {
+    if (!record(piece)) return;
+    const branch = BuildPieceSchema.options.find(option => option.shape.kind.value === piece.kind);
+    if (!branch) return;
+    clipFields(piece, branch, displayFields.piece, where, fixes);
+    if (inEdit && piece.kind === 'custom' && !Object.hasOwn(piece, 'purpose') && branch.shape.title.safeParse(piece.title).success) {
+      const title = piece.title as string;
+      piece.purpose = title;
+      fixes.push({ where: `${where}.purpose`, before: '', after: title, rule: 'custom purpose from title' });
+    }
+  };
+  if (schema === PlanSchema) {
+    clipFields(value, PlanSchema, displayFields.plan, '', fixes);
+    const ids = new Set(Array.isArray(value.outline) ? value.outline.filter(record).map(piece => piece.id) : []);
+    optionalPieceReference(value, 'hero', ids, 'hero', fixes);
+  } else if (schema === BuildSchema) {
+    clipFields(value, BuildSchema, displayFields.build, '', fixes);
+    if (Array.isArray(value.pieces)) value.pieces.forEach((piece, i) => normalizePiece(piece, `pieces.${i}`));
+    if (Array.isArray(value.collections)) value.collections.forEach((collection, i) => clipFields(collection, CollectionSchema, displayFields.collection, `collections.${i}`, fixes));
+  } else if (schema === EditSchema) {
+    clipFields(value, EditSchema, displayFields.edit, '', fixes);
+    const ids = new Set(existingPieceIds);
+    if (Array.isArray(value.ops)) value.ops.forEach((op, i) => {
+      if (!record(op)) return;
+      const where = `ops.${i}`;
+      const branch = EditOpSchema.options.find(option => option.shape.op.value === op.op);
+      if (!branch) return;
+      clipFields(op, branch, displayFields.editOp, where, fixes);
+      const normalizeJson = (key: string, normalize: (value: unknown, where: string) => void) => {
+        if (typeof op[key] !== 'string') return;
+        let decoded: unknown;
+        try { decoded = JSON.parse(op[key]); } catch { return; } // The edit schema reports malformed JSON.
+        const before = fixes.length;
+        normalize(decoded, `${where}.${key}`);
+        if (fixes.length !== before) op[key] = JSON.stringify(decoded);
+        return decoded;
+      };
+      if (op.op === 'add_piece' || op.op === 'replace_piece') {
+        const piece = normalizeJson('piece', (piece, path) => normalizePiece(piece, path, true));
+        if (op.op === 'add_piece' && record(piece) && typeof piece.id === 'string') ids.add(piece.id);
+      }
+      if (op.op === 'set_collection') normalizeJson('collection', (collection, path) => clipFields(collection, CollectionSchema, displayFields.collection, path, fixes));
+      if (op.op === 'remove_piece' && typeof op.id === 'string') ids.delete(op.id);
+      // For a relative placement, of is required by applyEdit even though the wire schema makes it optional.
+      if ((op.op === 'add_piece' || op.op === 'move_piece') && record(op.at) && op.at.position === 'top') {
+        optionalPieceReference(op.at, 'of', ids, `${where}.at.of`, fixes);
+      }
+    });
+  } else if (schema === KeeperSchema) clipFields(value, KeeperSchema, displayFields.keeper, '', fixes);
+  return { value, fixes };
 }

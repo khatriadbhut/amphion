@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
 import { version as compilerVersion } from 'esbuild';
 import type { DB } from '../db/index.js';
@@ -11,7 +12,7 @@ import { guardSeedRows, sampleRows, type SeedReport } from '../apps/sample-data.
 import { GENERATOR_VERSION, SpecError } from '../apps/generator.js';
 import { choiceOf, MODELS, type ModelChoice } from '../ai/model-choice.js';
 import { modelNotes } from './text/model-notes.js';
-import { applyAliases, type AliasFix } from './aliases.js';
+import { normalizeAnswer, type AliasFix } from './aliases.js';
 import { checkAll, type Checked } from './assemble.js';
 import { ModelLimiter, delay } from './limiter.js';
 import { hasPatientDetails, PATIENT_WARNING } from './patient.js';
@@ -25,6 +26,7 @@ export const CHANGE_FAILURE = "We couldn't apply this change. Your previous vers
 export const BUSY = 'The AI is busy. Try again in a minute';
 export const TERMINAL = new Set(['done', 'failed', 'cancelled']);
 export class JobError extends Error { constructor(public status: number, message: string) { super(message); } }
+class RepeatedRepairError extends SpecError {}
 export interface JobRow {
   id: string; app_id: string | null; kind: 'create' | 'change'; state: string; request: string;
   answers: string | null; pending_revision: string | null; error: string | null; budget: string;
@@ -34,7 +36,7 @@ export interface JobRow {
 export interface Pending { id: string; spec: AppSpec; source: string; bundle: string; rows: ReturnType<typeof sampleRows>; expiresAt: number }
 export interface Task {
   stage: 'plan' | 'build' | 'custom' | 'edit'; purpose: AiPurpose; thinking: ThinkingLevel;
-  prompt: PromptParts; schema: z.ZodType; previous?: unknown; duration: number; totalMs?: number;
+  prompt: PromptParts; schema: z.ZodType; previous?: { content: unknown; parsed: boolean }; duration: number; totalMs?: number;
 }
 export interface JobContext {
   row: JobRow; budget: RequestBudget; controller: AbortController; fixes: AliasFix[];
@@ -126,8 +128,20 @@ export class Harness {
   }
   async guard(c: JobContext, work: () => Promise<void>) {
     try { await work(); } catch (e) {
-      if (e instanceof SpecError && !(c.problemLog ?? []).some(x => x.problems.join() === e.problems.map(p => p.slice(0, 300)).slice(0, 12).join())) (c.problemLog ??= []).push({ stage: 'final', problems: e.problems.map(p => p.slice(0, 300)).slice(0, 12) });
-      if (!TERMINAL.has(c.row.state)) this.fail(c, e instanceof JobError ? e.message : e instanceof MeasuredAiError && ['rate_limited', 'provider_unavailable'].includes(e.errorCode) ? BUSY : undefined); }
+      if (e instanceof SpecError) {
+        const problems = e.problems.map(p => p.slice(0, 300)).slice(0, 12);
+        if (!c.problemLog?.some(x => isDeepStrictEqual(x.problems, problems))) (c.problemLog ??= []).push({ stage: 'final', problems });
+      } else {
+        const name = e instanceof Error ? e.name : 'Error';
+        const message = e instanceof Error ? e.message : String(e);
+        this.note(c, `${name}: ${message.slice(0, 200)}`);
+      }
+      if (!TERMINAL.has(c.row.state)) {
+        this.fail(c, e instanceof JobError ? e.message : e instanceof MeasuredAiError && ['rate_limited', 'provider_unavailable'].includes(e.errorCode) ? BUSY : undefined);
+      } else if (this.db.open) {
+        this.db.prepare('UPDATE jobs SET meta = ? WHERE id = ?').run(JSON.stringify(this.metadata(c)), c.row.id);
+      }
+    }
   }
   finish(c: JobContext, result: unknown) {
     if (!this.alive(c)) return this.fail(c);
@@ -191,7 +205,7 @@ export class Harness {
     if (repair) (c.problemLog ??= []).push({ stage: task.stage, problems: repair.map(p => p.slice(0, 300)).slice(0, 12) });
     if (repair && !this.canRepair(c, task)) throw new SpecError(['No repair budget or time remains']);
     const original = task.prompt;
-    const prompt = repair ? repairPrompt({ stage: task.stage, original, previous: task.previous, problems: repair }) : original;
+    const prompt = repair ? repairPrompt({ stage: task.stage, original, previous: task.previous?.content, problems: repair }) : original;
     for (let attempt = 0; ; attempt++) {
       if (!this.alive(c)) throw new Error('expired');
       const chosen = MODELS[c.choice ?? 'gemini'];
@@ -206,10 +220,20 @@ export class Harness {
         task.duration = result.durationMs;
         task.totalMs = (task.totalMs ?? 0) + result.durationMs;
         if (!this.alive(c)) throw new Error('expired');
-        task.previous = result.content;
-        const aliased = applyAliases(typeof result.content === 'string' ? JSON.parse(result.content) : result.content);
-        c.fixes.push(...aliased.fixes); task.previous = aliased.value;
-        return task.schema.parse(aliased.value);
+        let decoded: unknown;
+        try { decoded = typeof result.content === 'string' ? JSON.parse(result.content) : result.content; }
+        catch {
+          task.previous = { content: result.content, parsed: false };
+          throw new SpecError(['Answer must be valid JSON']);
+        }
+        if (repair && task.previous?.parsed && isDeepStrictEqual(decoded, task.previous.content)) {
+          this.note(c, 'The repair returned the same answer as the previous call');
+          throw new RepeatedRepairError(repair);
+        }
+        task.previous = { content: decoded, parsed: true };
+        const { value, fixes } = normalizeAnswer(decoded, task.schema, c.original?.pieces.map(p => p.id) ?? []);
+        c.fixes.push(...fixes);
+        return task.schema.parse(value);
       } catch (e) {
         if (e instanceof MeasuredAiError) {
           task.duration = e.durationMs ?? task.duration;
@@ -227,7 +251,7 @@ export class Harness {
   async parsed(c: JobContext, task: Task, repair?: string[]): Promise<any> {
     try { return await this.call(c, task, repair, task.purpose !== 'keeper'); }
     catch (e) {
-      if (task.purpose === 'keeper' || e instanceof MeasuredAiError || !this.canRepair(c, task)) throw e;
+      if (task.purpose === 'keeper' || !this.canRepair(c, task)) throw e;
       return this.parsed(c, task, problemsOf(e));
     }
   }
@@ -310,7 +334,8 @@ export class Harness {
   }
 }
 export function problemsOf(e: unknown): string[] {
+  if (e instanceof RepeatedRepairError) throw e;
   if (e instanceof SpecError) return e.problems;
   if (e instanceof z.ZodError) return e.issues.map(i => `${i.path.join('.')}: ${i.message}`);
-  return [e instanceof Error ? e.message : 'Invalid answer'];
+  throw e;
 }

@@ -74,7 +74,8 @@ it('parses create/edit/existing-app arguments and rejects ambiguous flags', () =
 });
 
 it('drives the real offline harness through guessed answers, a preview repair, save and edit', async () => {
-  const { io, fixture, db, requests, previews } = setup([ok(plan), ok(build), ok(build), ok(keeper), ok(edit)], true);
+  const repaired = { ...build, pieces: [{ ...build.pieces[0], markdown: 'Hello from the repaired note' }] };
+  const { io, fixture, db, requests, previews } = setup([ok(plan), ok(build), ok(repaired), ok(keeper), ok(edit)], true);
   const summary = await runBuildDriver({ request: 'A note', edit: 'Change its title' }, io);
   expect(summary.state).toBe('done'); expect(summary.error).toBeNull();
   expect(summary.jobs).toHaveLength(2); expect(summary.aiCalls).toHaveLength(5); expect(summary.repairs).toBe(1);

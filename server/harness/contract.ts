@@ -68,7 +68,7 @@ export type Plan = z.infer<typeof PlanSchema>;
 // had an optional title, a skipped title forced a table into an empty stats piece (run 3). Moving `kind` first
 // instead was measured "too many states". A stats strip's title is simply not shown.
 const titledPieces = PieceSchema.options.map((o) => o.extend({ title: line(80) }));
-const BuildPieceSchema = z.discriminatedUnion('kind', titledPieces as unknown as [typeof titledPieces[number], ...typeof titledPieces]);
+export const BuildPieceSchema = z.discriminatedUnion('kind', titledPieces as unknown as [typeof titledPieces[number], ...typeof titledPieces]);
 export const BuildSchema = AppSpecSchema.omit({ custom: true, layout: true, brief: true, capabilities: true, logic: true, pieces: true }).extend({
   pieces: z.array(BuildPieceSchema).min(1).max(24),
   logic: z.array(LogicSchema.omit({ examples: true })).max(40),
@@ -90,8 +90,8 @@ export const CustomPieceSchema = z.object({
 const where = z.object({ position: z.enum(['before', 'after', 'beside', 'above', 'below', 'top']), of: id.optional() }).strict();
 // A whole piece or collection travels as a JSON STRING inside an edit: nesting the full piece union in every op was
 // measured "too many states" for Gemini (2026-12-07). The strict layer parses the string and validates it fully.
-function jsonOf<T extends z.ZodType>(schema: T, what: string) {
-  return z.string().min(2).max(20_000).transform((text, ctx): z.infer<T> => {
+function jsonOf<T extends z.ZodType>(schema: T, what: string, description: string) {
+  return z.string().min(2).max(20_000).describe(description).transform((text, ctx): z.infer<T> => {
     let value: unknown;
     try { value = JSON.parse(text); } catch { ctx.addIssue({ code: 'custom', message: `${what} is not valid JSON` }); return z.NEVER; }
     const r = schema.safeParse(value);
@@ -99,13 +99,15 @@ function jsonOf<T extends z.ZodType>(schema: T, what: string) {
     return r.data;
   });
 }
+const editPiece = jsonOf(BuildPieceSchema, 'piece',
+  'A JSON-encoded piece object. Include id, kind, size, title, and every required setting for the kind. For kind custom, purpose is required inside this object, even when it also appears in the custom writer list.');
 export const EditOpSchema = z.discriminatedUnion('op', [
-  z.object({ op: z.literal('add_piece'), piece: jsonOf(BuildPieceSchema, 'piece'), at: where }).strict(),
-  z.object({ op: z.literal('replace_piece'), piece: jsonOf(BuildPieceSchema, 'piece') }).strict(),   // same id, new settings
+  z.object({ op: z.literal('add_piece'), piece: editPiece, at: where }).strict(),
+  z.object({ op: z.literal('replace_piece'), piece: editPiece }).strict(),   // same id, new settings
   z.object({ op: z.literal('remove_piece'), id }).strict(),
   z.object({ op: z.literal('move_piece'), id, at: where }).strict(),
   z.object({ op: z.literal('resize_piece'), id, size: z.enum(['small', 'medium', 'large', 'full']) }).strict(),
-  z.object({ op: z.literal('set_collection'), collection: jsonOf(CollectionSchema, 'collection') }).strict(), // add or replace by id; field ids are permanent
+  z.object({ op: z.literal('set_collection'), collection: jsonOf(CollectionSchema, 'collection', 'A JSON-encoded collection object with permanent field ids.') }).strict(),
   z.object({ op: z.literal('add_logic'), logic: LogicSchema.omit({ examples: true }) }).strict(),
   z.object({ op: z.literal('remove_logic'), id }).strict(),
   z.object({ op: z.literal('set_title'), title: line(80), subtitle: z.string().max(200).optional() }).strict(),
@@ -114,7 +116,8 @@ export const EditSchema = z.object({
   ops: z.array(EditOpSchema).max(20),
   code: z.array(z.object({ in: z.enum(['logic', 'custom']), id, find: z.string().min(1).max(4000), replace: z.string().max(4000) }).strict()).max(12),
   /** New custom pieces this change needs (written by their own calls). */
-  custom: z.array(z.object({ id, purpose: line(240) }).strict()).max(3),
+  custom: z.array(z.object({ id, purpose: line(240) }).strict()).max(3)
+    .describe('Separate writer instructions for new custom pieces. Include the same id and purpose in the JSON-encoded piece.'),
   /** What changed, in plain words: becomes the version note. */
   note: line(200),
   /** Set when the request conflicts with the brief; the context keeper fixes the brief next time. */
