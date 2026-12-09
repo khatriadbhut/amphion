@@ -2,9 +2,10 @@ import { availableForAi } from '../connections/service.js';
 import { intentOnly } from './memory.js';
 import type { AppSpec } from '../../shared/app-spec.js';
 import { AppSpecSchema } from '../../shared/app-spec.js';
-import { getVersion } from '../apps/store.js';
+import { getApp, getVersion } from '../apps/store.js';
 import { layoutForPieces } from '../../shared/layout/for-spec.js';
-import { newId, now } from '../db/index.js';
+import { json, newId, now } from '../db/index.js';
+import { getPerson } from '../auth/sessions.js';
 import { MeasuredAiError } from '../ai/measured-provider.js';
 import { MODELS } from '../ai/model-choice.js';
 import { SpecError } from '../apps/generator.js';
@@ -17,10 +18,40 @@ import { CUSTOM_WORK_LIMIT_MS } from '../ai/budget.js';
 
 interface Message { id: string; text: string; note: string; failed: number; keeper_skipped: number }
 const NOTHING_CHANGED = 'Nothing changed. Try saying what to change in a different way.';
-/** Shape includes field metadata and counts only; saved row values never enter model context. */
-export function dataShape(h: Harness, c: JobContext, spec: AppSpec) {
-  return spec.collections.map(col => ({ id: col.id, fields: col.fields.map(f => ({ id: f.id, type: f.type, options: f.options })),
-    count: h.db.prepare('SELECT COUNT(*) FROM app_data WHERE app_id = ? AND collection = ? AND is_sample = 0').pluck().get(c.row.app_id, col.id) as number }));
+export function maySeeAppData(h: Harness, c: JobContext) {
+  // Admin policy in settings: directory group ID -> explicit opt-in, e.g. {"intake-ops":true}.
+  const stored = h.db.prepare("SELECT value FROM settings WHERE key = 'ai_may_see_app_data'").pluck().get() as string | undefined;
+  const policy = json<Record<string, unknown> | null>(stored, null);
+  return !!policy && getPerson(h.db, c.row.created_by)?.groups.some(group => Object.hasOwn(policy, group) && policy[group] === true) === true;
+}
+
+export function dataShape(h: Harness, c: JobContext, spec: AppSpec, maySeeReal: boolean) {
+  const app = maySeeReal && c.row.app_id ? getApp(h.db, c.row.app_id) : undefined;
+  const published = app?.published_version_id && app.published_version_id !== c.row.base_version_id
+    ? getVersion(h.db, app.published_version_id) : undefined;
+  const liveCollections = published ? AppSpecSchema.parse(JSON.parse(published.spec)).collections : [];
+  const count = h.db.prepare('SELECT COUNT(*) FROM app_data WHERE app_id = ? AND collection = ? AND is_sample = ?').pluck();
+  const examples = h.db.prepare(`SELECT row FROM app_data WHERE app_id = ? AND collection = ? AND is_sample = ?
+    AND (is_sample = 0 OR provided = 0) ORDER BY created_at, id LIMIT 5`).pluck();
+  return spec.collections.map(({ id, fields }) => {
+    const sensitive = ({ patientDetail, type }: typeof fields[number]) => patientDetail || type === 'person' || type === 'email' || type === 'phone';
+    const liveSensitive = new Set(liveCollections.find(col => col.id === id)?.fields.filter(sensitive).map(f => f.id));
+    const preview = (sample: boolean) => (examples.all(c.row.app_id, id, Number(sample)) as string[]).map(raw => {
+      const row = json<Record<string, unknown> | null>(raw, null);
+      return Object.fromEntries(fields.flatMap((f): [string, unknown][] => {
+        const value = row?.[f.id];
+        if (value == null) return [];
+        if (sensitive(f) || (!sample && liveSensitive.has(f.id))) {
+          return [[f.id, sample ? '[sample person]' : '[redacted]']];
+        }
+        if (typeof value === 'string') return [[f.id, value.slice(0, 120)]];
+        return typeof value === 'number' || typeof value === 'boolean' ? [[f.id, value]] : [];
+      }));
+    });
+    return { id, fields: fields.map(({ id, type, options }) => ({ id, type, options })),
+      sampleRows: count.get(c.row.app_id, id, 1) as number, realRows: count.get(c.row.app_id, id, 0) as number,
+      sampleExamples: preview(true), ...(maySeeReal ? { realExamples: preview(false) } : {}) };
+  });
 }
 export async function runChange(h: Harness, c: JobContext) {
   const version = getVersion(h.db, c.row.base_version_id!)!;
@@ -79,7 +110,7 @@ export async function runChange(h: Harness, c: JobContext) {
   const selected = [...new Set(keeper.show)].map(n => exchanges[n]);
   // Always retain refusals/manual edits in the brief/current app. Skipped messages are supplied to the
   // keeper on its next call along with every intervening exchange; Flash gets the default last two.
-  const task: Task = { stage: 'edit', purpose: 'build', thinking: THINKING.edit, prompt: editPrompt({ available: availableForAi(h.db), app: original, dataShape: dataShape(h, c, original), exchanges: selected, keeperNote: keeper.note, request: c.row.request }), schema: EditSchema, duration: 0 };
+  const task: Task = { stage: 'edit', purpose: 'build', thinking: THINKING.edit, prompt: editPrompt({ available: availableForAi(h.db), app: original, exchanges: selected, keeperNote: keeper.note, request: c.row.request }), schema: EditSchema, duration: 0 };
   if (keeper.type === 'question') task.prompt.request += '\nThis is a question about the app. Answer in note. Return empty ops, code and custom arrays; make no changes.';
   c.tasks.push(task);
   h.event(c, 'building', `Building ${original.pieces[0].title ?? original.pieces[0].kind}…`);
@@ -88,7 +119,8 @@ export async function runChange(h: Harness, c: JobContext) {
     // Free-form edit notes can claim work that did not happen. Only question replies use them here.
     const answer = keeper.type === 'question' ? edit.decline?.reason ?? edit.note : NOTHING_CHANGED;
     h.db.transaction(() => {
-      h.db.prepare('UPDATE messages SET note = ? WHERE id = ?').run(answer, c.messageId);
+      // The displayed reply can answer with saved values. Keep that text out of future model exchanges.
+      h.db.prepare('UPDATE messages SET note = ? WHERE id = ?').run(task.sawRealRows ? 'Answered a question about the app rows.' : answer, c.messageId);
       h.db.prepare("INSERT INTO messages (id, app_id, role, text, created_at, job_id) VALUES (?, ?, 'amphion', ?, ?, ?)")
         .run(newId('msg'), c.row.app_id, answer, now(), c.row.id);
       h.finish(c, { answer, unchanged: true, ...(edit.decline ? { decline: edit.decline } : {}) });

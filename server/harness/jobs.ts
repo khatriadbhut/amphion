@@ -8,7 +8,7 @@ import { MeasuredAiProvider, MeasuredAiError } from '../ai/measured-provider.js'
 import type { AiPurpose, ThinkingLevel } from '../ai/types.js';
 import { type AppSpec } from '../../shared/app-spec.js';
 import { getApp, getVersion, createApp, addVersion } from '../apps/store.js';
-import { guardSeedRows, sampleRows, type SeedReport } from '../apps/sample-data.js';
+import { fillSampleFields, guardSeedRows, sampleRows, type SeedReport } from '../apps/sample-data.js';
 import { GENERATOR_VERSION, SpecError } from '../apps/generator.js';
 import { choiceOf, MODELS, type ModelChoice } from '../ai/model-choice.js';
 import { modelNotes } from './text/model-notes.js';
@@ -19,7 +19,7 @@ import { hasPatientDetails, PATIENT_WARNING } from './patient.js';
 import { geminiSchema, type Plan, type Keeper, type Build } from './contract.js';
 import { repairPrompt, type PromptParts, type Answer } from './prompts.js';
 import { runCreate } from './create.js';
-import { runChange } from './change.js';
+import { dataShape, maySeeAppData, runChange } from './change.js';
 
 export const CREATE_FAILURE = "Couldn't build this. Your request is kept. [Try again] [Adjust]";
 export const CHANGE_FAILURE = "We couldn't apply this change. Your previous version is unchanged. [Try again] [Adjust request]";
@@ -37,14 +37,17 @@ interface DraftRows {
   rows: ReturnType<typeof sampleRows>;
   report: SeedReport[];
   replacements: Record<string, { id: string; rev: number }[]>;
+  fills: Record<string, { id: string; rev: number; index: number }[]>;
+  provided: string[];
 }
 export interface Pending {
   id: string; spec: AppSpec; source: string; bundle: string; rows: DraftRows['rows']; expiresAt: number;
-  replacements?: DraftRows['replacements']; rowsOnly?: boolean;
+  replacements?: DraftRows['replacements']; fills?: DraftRows['fills']; provided?: string[]; rowsOnly?: boolean;
 }
 export interface Task {
   stage: 'plan' | 'build' | 'custom' | 'edit'; purpose: AiPurpose; thinking: ThinkingLevel;
   prompt: PromptParts; schema: z.ZodType; previous?: { content: unknown; parsed: boolean }; duration: number; totalMs?: number;
+  sawRealRows?: boolean;
 }
 export interface JobContext {
   row: JobRow; budget: RequestBudget; controller: AbortController; fixes: AliasFix[];
@@ -212,8 +215,6 @@ export class Harness {
   async call(c: JobContext, task: Task, repair?: string[], retryBusy = true): Promise<any> {
     if (repair) (c.problemLog ??= []).push({ stage: task.stage, problems: repair.map(p => p.slice(0, 300)).slice(0, 12) });
     if (repair && !this.canRepair(c, task)) throw new SpecError(['No repair budget or time remains']);
-    const original = task.prompt;
-    const prompt = repair ? repairPrompt({ stage: task.stage, original, previous: task.previous?.content, problems: repair }) : original;
     const purpose = repair ? 'repair' : task.purpose;
     let retriedMalformed = false;
     let retry = false;
@@ -224,6 +225,15 @@ export class Harness {
       const provider = model.startsWith('claude-') ? this.options.claude! : this.options.provider!;
       await this.limiter.acquire(model, c.budget, c.controller.signal);
       if (repair && !retry && !this.canRepair(c, task)) throw new SpecError(['Not enough time remains after queuing the repair']);
+      let original = task.prompt;
+      if (task.stage === 'edit' && task.purpose === 'build' && c.original) {
+        const maySeeReal = maySeeAppData(this, c);
+        if (task.sawRealRows && !maySeeReal) throw new JobError(409, 'AI access to app data changed while this was building. Retry your change.');
+        const shape = dataShape(this, c, c.original, maySeeReal);
+        task.sawRealRows ||= shape.some(col => col.realExamples?.length);
+        original = { ...original, untrusted: { ...original.untrusted, data_shape: shape } };
+      }
+      const prompt = repair ? repairPrompt({ stage: task.stage, original, previous: task.previous?.content, problems: repair }) : original;
       try {
         const result = await provider.execute({ requestId: c.row.id, appId: c.row.app_id, purpose,
           model, thinking: task.thinking, maxInputTokens: 100_000, maxOutputTokens: 12_000,
@@ -277,8 +287,8 @@ export class Harness {
     }
   }
   private storedDraftRows(appId: string, collection: string) {
-    return this.db.prepare('SELECT id, rev, row FROM app_data WHERE app_id = ? AND collection = ? AND is_sample = 1 ORDER BY created_at, id')
-      .all(appId, collection) as { id: string; rev: number; row: string }[];
+    return this.db.prepare('SELECT id, rev, row, provided FROM app_data WHERE app_id = ? AND collection = ? AND is_sample = 1 ORDER BY created_at, id')
+      .all(appId, collection) as { id: string; rev: number; row: string; provided: number }[];
   }
   prepareDraftRows(c: JobContext, spec: AppSpec, sample: (Build['sample'][number] & { path?: string })[] = []): DraftRows {
     const provided = new Set<string>();
@@ -307,21 +317,37 @@ export class Harness {
     });
     const { rows, report } = guardSeedRows(spec, c.row.app_id ?? c.row.id, seeds);
     const replacements: DraftRows['replacements'] = {};
+    const fills: DraftRows['fills'] = {};
     if (c.row.app_id) for (const col of spec.collections) {
       const stored = this.storedDraftRows(c.row.app_id, col.id);
-      const existing = stored.map(r => JSON.parse(r.row));
+      const existing = stored.map(r => JSON.parse(r.row) as Record<string, unknown>);
       if (provided.has(col.id)) {
-        if (!isDeepStrictEqual(existing, rows[col.id])) replacements[col.id] = stored.map(({ id, rev }) => ({ id, rev }));
-      } else if (stored.length || c.original?.collections.some(prior => prior.id === col.id)) rows[col.id] = existing;
+        if (stored.some(r => !r.provided) || !isDeepStrictEqual(existing, rows[col.id])) {
+          replacements[col.id] = stored.map(({ id, rev }) => ({ id, rev }));
+        }
+        continue;
+      }
+      const prior = c.original?.collections.find(collection => collection.id === col.id);
+      if (!stored.length && !prior) continue;
+      const added = prior ? col.fields.filter(f => !prior.fields.some(old => old.id === f.id)) : [];
+      const changed: DraftRows['fills'][string] = [];
+      rows[col.id] = existing.map((row, index) => {
+        const { id, rev, provided } = stored[index];
+        if (provided || !added.length) return row;
+        const next = fillSampleFields(c.row.app_id!, col.id, added, row, index);
+        if (next !== row) changed.push({ id, rev, index });
+        return next;
+      });
+      if (changed.length) fills[col.id] = changed;
     }
-    return { rows, replacements, report: c.row.kind === 'create' ? report : report.filter(r => provided.has(r.collection)) };
+    return { rows, replacements, fills, provided: [...provided], report: c.row.kind === 'create' ? report : report.filter(r => provided.has(r.collection)) };
   }
   async hold(c: JobContext, checked: Checked, draft?: DraftRows, rowsOnly = false) {
     if (!this.alive(c)) throw new Error('expired');
     if (checked.problems.length || !checked.spec || !checked.source || !checked.bundle) throw new SpecError(checked.problems);
-    const { rows, report, replacements } = draft ?? this.prepareDraftRows(c, checked.spec);
+    const { rows, report, replacements, fills, provided } = draft ?? this.prepareDraftRows(c, checked.spec);
     c.seedReport = report;
-    const pending: Pending = { id: newId('rev'), spec: checked.spec, source: checked.source, bundle: checked.bundle, rows, replacements,
+    const pending: Pending = { id: newId('rev'), spec: checked.spec, source: checked.source, bundle: checked.bundle, rows, replacements, fills, provided,
       rowsOnly, expiresAt: Date.now() + (this.options.previewTimeoutMs ?? 10_000) };
     c.pending = pending;
     this.db.prepare('UPDATE jobs SET pending_revision = ? WHERE id = ?').run(JSON.stringify(pending), c.row.id);
@@ -352,7 +378,7 @@ export class Harness {
     const p = c.pending!;
     this.db.transaction(() => {
       const first = { kind: c.row.kind === 'create' ? 'generate' as const : 'edit' as const, prompt: c.row.request,
-        summary: c.row.kind === 'create' ? `Built ${p.spec.title}.` : c.note ?? 'Updated preferences', spec: p.spec, source: p.source, bundle: p.bundle,
+        summary: c.note ?? (c.row.kind === 'create' ? `Built ${p.spec.title}.` : 'Updated preferences'), spec: p.spec, source: p.source, bundle: p.bundle,
         createdBy: c.row.created_by, health: 'ok' as const, meta: this.metadata(c) };
       let version;
       if (c.row.kind === 'create') {
@@ -372,6 +398,17 @@ export class Harness {
         }
       }
       for (const [collection, rows] of Object.entries(p.rows)) {
+        const fills = Object.hasOwn(p.fills ?? {}, collection) ? p.fills![collection] : undefined;
+        if (fills) {
+          const update = this.db.prepare(`UPDATE app_data SET row = ?, rev = rev + 1, updated_by = ?, updated_at = ?
+            WHERE id = ? AND app_id = ? AND collection = ? AND rev = ? AND is_sample = 1 AND provided = 0`);
+          const timestamp = now();
+          for (const { id, rev, index } of fills) {
+            const result = update.run(JSON.stringify(rows[index]), c.row.created_by, timestamp, id, c.row.app_id, collection, rev);
+            if (!result.changes) throw new JobError(409, 'The draft rows changed while this was building. Retry your change.');
+          }
+          continue;
+        }
         const previous = Object.hasOwn(p.replacements ?? {}, collection) ? p.replacements![collection] : undefined;
         if (previous) {
           const existing = this.storedDraftRows(c.row.app_id!, collection);
@@ -383,8 +420,9 @@ export class Harness {
         }
         // All rows in a batch share a timestamp. Sort their ids in input order, including ties.
         const batch = newId('row'), timestamp = now(), digits = String(rows.length).length;
-        const insert = this.db.prepare('INSERT INTO app_data (id, app_id, collection, row, is_sample, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, 1, ?, ?, ?)');
-        rows.forEach((row, i) => insert.run(`${batch}_${String(i).padStart(digits, '0')}`, c.row.app_id, collection, JSON.stringify(row), c.row.created_by, timestamp, timestamp));
+        const provided = Number(p.provided?.includes(collection) ?? false);
+        const insert = this.db.prepare('INSERT INTO app_data (id, app_id, collection, row, is_sample, created_by, created_at, updated_at, provided) VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?)');
+        rows.forEach((row, i) => insert.run(`${batch}_${String(i).padStart(digits, '0')}`, c.row.app_id, collection, JSON.stringify(row), c.row.created_by, timestamp, timestamp, provided));
       }
       this.db.prepare('UPDATE messages SET version_id = ?, note = ? WHERE id = ?').run(version.id, first.summary, c.messageId);
       this.db.prepare("INSERT INTO messages (id, app_id, role, text, version_id, created_at, job_id) VALUES (?, ?, 'amphion', ?, ?, ?, ?)")

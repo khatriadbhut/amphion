@@ -82,6 +82,7 @@ const seedRows = z.array(z.string().max(2000)).max(2000)
 export const BuildSchema = AppSpecSchema.omit({ custom: true, layout: true, brief: true, capabilities: true, logic: true, pieces: true }).extend({
   pieces: z.array(BuildPieceSchema).min(1).max(24),
   logic: z.array(LogicSchema.omit({ examples: true })).max(40),
+  note: line(200).optional().describe('A short reply for the person. If you used sample rows in place of their unavailable data, say the rows are made up and invite them to paste theirs.'),
   /** Coherent example rows per collection (item 6 AMENDED): each row a JSON object string. Used only through
    *  guardSeedRows(): patient and person fields are overwritten by our generator, text is scanned. */
   sample: z.array(z.object({ collection: id, rows: seedRows,
