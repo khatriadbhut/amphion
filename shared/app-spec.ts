@@ -94,6 +94,13 @@ export const PieceSchema = z.discriminatedUnion('kind', [
 ]);
 export type Piece = z.infer<typeof PieceSchema>;
 
+export function pieceLogicIds(piece: Piece): string[] {
+  if ('logic' in piece) return [piece.logic];
+  if ('items' in piece) return piece.items.map(item => item.logic);
+  if (piece.kind === 'button' && piece.enabledWhen) return [piece.enabledWhen];
+  return [];
+}
+
 // ---------- logic: small named functions, written inside the JSON ----------
 // The body is plain JavaScript returning a value. It receives one argument `ctx`:
 //   ctx.inputs  (values of `inputs` pieces), ctx.rows.<collection or query id> (arrays), ctx.today (data clock, ISO).
@@ -140,6 +147,7 @@ export function crossCheck(spec: AppSpec): string[] {
     const where = `piece "${p.id}"`;
     if (pieceIds.has(p.id)) problems.push(`${where}: duplicate id`);
     pieceIds.add(p.id);
+    for (const id of pieceLogicIds(p)) needLogic(id, where);
     switch (p.kind) {
       case 'table': { const c = srcCol(p.source, where); p.columns.forEach((k) => needField(c, k.field, where)); break; }
       case 'queue': { p.actions.forEach((a) => { if (!Object.keys(a.set).length && !a.send) problems.push(`${where}: action "${a.label}" must set fields or send`); });
@@ -149,10 +157,6 @@ export function crossCheck(spec: AppSpec): string[] {
       case 'timeline': { const c = srcCol(p.source, where); [p.timeField, p.textField, p.pillField].forEach((f) => needField(c, f, where)); break; }
       case 'form': { needCol(p.collection, where); p.groups.flatMap((g) => g.fields).forEach((f) => needField(p.collection, f, where)); break; }
       case 'checklist': { needCol(p.collection, where); [p.labelField, p.doneField, p.subField].forEach((f) => needField(p.collection, f, where)); break; }
-      case 'stats': p.items.forEach((i) => needLogic(i.logic, where)); break;
-      case 'progress': p.items.forEach((i) => needLogic(i.logic, where)); break;
-      case 'number': case 'chart': case 'result': needLogic(p.logic, where); break;
-      case 'button': if (p.enabledWhen) needLogic(p.enabledWhen, where); break;
       case 'custom': if (!spec.custom[p.id]) problems.push(`${where}: custom piece has no code yet`); break;
     }
   }

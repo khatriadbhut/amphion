@@ -1,4 +1,4 @@
-import { AppSpecSchema, crossCheck, type AppSpec, type Piece } from '../../shared/app-spec.js';
+import { AppSpecSchema, crossCheck, pieceLogicIds, type AppSpec, type Piece } from '../../shared/app-spec.js';
 import { layoutForPieces } from '../../shared/layout/for-spec.js';
 import { validate, type Layout } from '../../shared/layout/index.js';
 import { QUERIES } from '../company/queries.js';
@@ -6,6 +6,7 @@ import { generateSource, SpecError } from '../apps/generator.js';
 import { checkSpecCode } from '../apps/checks.js';
 import { compileApp } from '../apps/compile.js';
 import type { Build, Plan } from './contract.js';
+import type { AliasFix } from './aliases.js';
 
 const KNOWN_QUERIES = new Set(QUERIES.map(q => q.name));
 const LOGIC_ROW_REF = /\bctx\.rows(?:\.([a-z][a-z0-9_]*)|\[['"]([a-z][a-z0-9_]*)['"]\])/g;
@@ -23,11 +24,28 @@ export function capabilitiesFor(collections: AppSpec['collections'], pieces: Pie
   const connections = [...new Set(pieces.flatMap(p => p.kind === 'button' ? [p.send.connection] : p.kind === 'queue' ? p.actions.flatMap(a => a.send ? [a.send.connection] : []) : []))];
   return { collections: collections.map(c => c.id), queries, actions: [], connections, ...(sites.length ? { sites } : {}), files: false };
 }
-export function fromBuild(build: Build, plan: Plan, customCode: Record<string, string>): AppSpec {
+function templateLogicIds(piece: Piece): string[] {
+  const texts = [piece.status];
+  if (piece.kind === 'result') texts.push(piece.sentence, ...piece.assumptions ?? []);
+  if (piece.kind === 'button') texts.push(piece.send.message);
+  return texts.flatMap(text => [...(text ?? '').matchAll(/\{logic:([a-z][a-z0-9_]*)\}/g)].map(match => match[1]));
+}
+export function fromBuild(build: Build, plan: Plan, customCode: Record<string, string>, fixes?: AliasFix[]): AppSpec {
   const { sample: _sample, ...app } = build;
   const problems: string[] = [];
-  if (build.pieces.length !== plan.outline.length || build.pieces.some((p, i) => p.id !== plan.outline[i]?.id || p.kind !== plan.outline[i]?.kind)) {
-    problems.push('pieces: follow the plan outline exactly, with the same ids, kinds and reading order; remove extras and restore missing pieces');
+  const record = (where: string, id: string, keep: boolean, rule: string) => {
+    if (fixes && !fixes.some(fix => fix.where === where && fix.before === id && fix.rule === rule)) {
+      fixes.push({ where, before: id, after: keep ? id : '', rule });
+    }
+  };
+  const outlined = new Set(plan.outline.map(piece => piece.id));
+  const pieces = build.pieces.filter((piece, i) => {
+    if (outlined.has(piece.id)) return true;
+    record(`pieces.${i}`, piece.id, false, 'dropped piece outside plan outline');
+    return false;
+  });
+  if (pieces.length !== plan.outline.length || pieces.some((p, i) => p.id !== plan.outline[i]?.id || p.kind !== plan.outline[i]?.kind)) {
+    problems.push('pieces: restore the plan outline with the same ids, kinds and reading order');
   }
   if (plan.dataShape) {
     for (const planned of plan.dataShape.collections) {
@@ -40,22 +58,27 @@ export function fromBuild(build: Build, plan: Plan, customCode: Record<string, s
         }
       }
     }
-    const inputs = new Set(build.pieces.flatMap(p => p.kind === 'inputs' ? p.fields.map(f => f.id) : []));
+    const inputs = new Set(pieces.flatMap(p => p.kind === 'inputs' ? p.fields.map(f => f.id) : []));
     for (const input of plan.dataShape.inputs) if (!inputs.has(input)) problems.push(`inputs: restore planned input "${input}" for custom pieces`);
   }
-  const logic = build.logic.map(l => {
+  const references = new Set(pieces.flatMap(p => [...pieceLogicIds(p), ...templateLogicIds(p)]));
+  const logic = build.logic.flatMap((l, i) => {
     const formula = plan.formulas.find(f => f.id === l.id);
-    if (!formula) problems.push(`logic "${l.id}": remove unplanned logic; implement only formulas already present in the plan`);
+    if (!formula) {
+      const keep = references.has(l.id);
+      record(`logic.${i}`, l.id, keep, keep ? 'accepted referenced unplanned logic' : 'dropped unreferenced unplanned logic');
+      if (!keep) return [];
+    }
     const examples = (formula?.examples ?? []).flatMap((e, i) => {
       try { return [{ ...e, ctx: JSON.parse(e.ctx), expect: JSON.parse(e.expect) }]; }
       catch { problems.push(`plan.formulas.${l.id}.examples.${i}: ctx and expect must be valid JSON`); return []; }
     });
-    return { ...l, examples };
+    return [{ ...l, examples }];
   });
   for (const f of plan.formulas) if (!build.logic.some(l => l.id === f.id)) problems.push(`logic: implement planned formula "${f.id}"`);
   if (problems.length) throw new SpecError(problems);
-  return AppSpecSchema.parse({ ...app, logic, custom: customCode,
-    capabilities: capabilitiesFor(build.collections, build.pieces, logic), layout: layoutForPieces(build.pieces),
+  return AppSpecSchema.parse({ ...app, pieces, logic, custom: customCode,
+    capabilities: capabilitiesFor(build.collections, pieces, logic), layout: layoutForPieces(pieces),
     brief: { purpose: [plan.brief.purpose], askedFor: [plan.understood.slice(0, 200)], saidNoTo: [] } });
 }
 export interface Checked { spec?: AppSpec; source?: string; bundle?: string; problems: string[] }
@@ -83,8 +106,8 @@ export async function checkAll(input: unknown, known?: { connections: Set<string
   unique(spec.pieces.flatMap(p => p.kind === 'inputs' ? p.fields.map(f => f.id) : []), 'input field');
   const logic = new Set(spec.logic.map(l => l.id));
   for (const p of spec.pieces) {
-    for (const text of [p.status, ...('sentence' in p ? [p.sentence] : [])]) for (const match of (text ?? '').matchAll(/\{logic:([a-z][a-z0-9_]*)\}/g)) {
-      if (!logic.has(match[1])) problems.push(`piece "${p.id}": template references missing logic "${match[1]}"; restore the function or remove the placeholder`);
+    for (const id of templateLogicIds(p)) {
+      if (!logic.has(id)) problems.push(`piece "${p.id}": template references missing logic "${id}"; restore the function or remove the placeholder`);
     }
     const collection = 'collection' in p ? p.collection : 'source' in p && 'collection' in p.source ? p.source.collection : undefined;
     const fields = collection ? spec.collections.find(c => c.id === collection)?.fields.map(f => f.id)

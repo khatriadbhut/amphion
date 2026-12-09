@@ -16,6 +16,7 @@ import { KEEPER_TIMEOUT_MS, THINKING } from './settings.js';
 import { CUSTOM_WORK_LIMIT_MS } from '../ai/budget.js';
 
 interface Message { id: string; text: string; note: string; failed: number; keeper_skipped: number }
+const NOTHING_CHANGED = 'Nothing changed. Try saying what to change in a different way.';
 /** Shape includes field metadata and counts only; saved row values never enter model context. */
 export function dataShape(h: Harness, c: JobContext, spec: AppSpec) {
   return spec.collections.map(col => ({ id: col.id, fields: col.fields.map(f => ({ id: f.id, type: f.type, options: f.options })),
@@ -83,20 +84,18 @@ export async function runChange(h: Harness, c: JobContext) {
   c.tasks.push(task);
   h.event(c, 'building', `Building ${original.pieces[0].title ?? original.pieces[0].kind}…`);
   let edit: Edit = await h.parsed(c, task);
-  if (edit.decline) {
-    h.db.prepare('UPDATE messages SET note = ? WHERE id = ?').run(edit.decline.reason, c.messageId);
-    h.finish(c, { decline: edit.decline }); return;
-  }
   const answerOnly = () => {
+    // Free-form edit notes can claim work that did not happen. Only question replies use them here.
+    const answer = keeper.type === 'question' ? edit.decline?.reason ?? edit.note : NOTHING_CHANGED;
     h.db.transaction(() => {
-      h.db.prepare('UPDATE messages SET note = ? WHERE id = ?').run(edit.note, c.messageId);
+      h.db.prepare('UPDATE messages SET note = ? WHERE id = ?').run(answer, c.messageId);
       h.db.prepare("INSERT INTO messages (id, app_id, role, text, created_at, job_id) VALUES (?, ?, 'amphion', ?, ?, ?)")
-        .run(newId('msg'), c.row.app_id, edit.note, now(), c.row.id);
-      h.finish(c, { answer: edit.note, unchanged: true });
+        .run(newId('msg'), c.row.app_id, answer, now(), c.row.id);
+      h.finish(c, { answer, unchanged: true, ...(edit.decline ? { decline: edit.decline } : {}) });
     })();
   };
   // Questions cannot become changes even if a model returns editing operations.
-  if (keeper.type === 'question') { answerOnly(); return; }
+  if (keeper.type === 'question' || edit.decline) { answerOnly(); return; }
   const signature = (s: AppSpec) => {
     const l = layoutForPieces(s.pieces, s.layout);
     return JSON.stringify([s.title, s.subtitle, s.collections, s.pieces, s.logic, s.custom, l.order, l.placed]);
@@ -129,15 +128,21 @@ export async function runChange(h: Harness, c: JobContext) {
         if (id) custom[id] = (await h.parsed(c, customTasks.get(id)!, problems)).code;
         else edit = await h.parsed(c, task, problems);
       }
+      if (edit.decline) { answerOnly(); return; }
       try {
         assemble();
         if (edit.custom.length) h.extendBudget(c, CUSTOM_WORK_LIMIT_MS);
         await writeCustom();
         const candidate = assemble();
-        if (signature(candidate) === signature(original) && JSON.stringify(persistentBrief) === JSON.stringify(original.brief)) { answerOnly(); return; }
+        const sameDesign = signature(candidate) === signature(original) && JSON.stringify(persistentBrief) === JSON.stringify(original.brief);
+        const sample = edit.ops.flatMap((op, i) => op.op === 'set_rows'
+          ? [{ collection: op.collection, rows: op.rows, provided: true, path: `ops.${i}` }] : []);
+        if (sameDesign && !sample.length) { answerOnly(); return; }
+        const draft = h.prepareDraftRows(c, candidate, sample);
+        if (sameDesign && !Object.keys(draft.replacements).length) { answerOnly(); return; }
         const checked = await h.checked(c, candidate);
         problems = checked.problems;
-        if (!problems.length) { c.note = edit.note; await h.hold(c, checked); return; }
+        if (!problems.length) { c.note = sameDesign ? 'Updated the draft rows.' : edit.note; await h.hold(c, checked, draft, sameDesign); return; }
       } catch (e) { problems = problemsOf(e); }
       pieceId = undefined;
     }

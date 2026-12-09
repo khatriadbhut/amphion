@@ -38,7 +38,8 @@ export function applyAliases(input: unknown): { value: unknown; fixes: AliasFix[
 // connection messages, code, data and identifiers are outside this list.
 const displayFields = {
   plan: ['guesses.*', 'questions.*.question', 'questions.*.options.*', 'outline.*.does',
-    'custom.*.purpose', 'decline.reason', 'decline.alternative'],
+    'decline.reason', 'decline.alternative'],
+  planCustom: ['*.purpose'],
   build: ['title', 'subtitle'],
   collection: ['label', 'fields.*.hint'],
   piece: ['title', 'scope', 'status', 'columns.*.label', 'tabs.*.label', 'actions.*.label',
@@ -112,6 +113,38 @@ function normalizeDecline(answer: Record<string, unknown>, work: unknown, fixes:
     after: '', rule: 'decline with work' });
 }
 
+function normalizePlanCustom(plan: Record<string, unknown>, fixes: AliasFix[]) {
+  if (!Array.isArray(plan.outline) || !Array.isArray(plan.custom)) return;
+
+  const outline = new Map<string, unknown>();
+  for (const piece of plan.outline) {
+    if (record(piece) && piece.kind === 'custom' && typeof piece.id === 'string') outline.set(piece.id, piece.does);
+  }
+
+  const custom = new Map<string, Record<string, unknown>>();
+  const rule = 'plan custom from outline';
+  for (const piece of plan.custom) {
+    let dropped = piece;
+    if (record(piece) && typeof piece.id === 'string' && outline.has(piece.id)) {
+      const existing = custom.get(piece.id);
+      if (!existing || (typeof existing.purpose !== 'string' && typeof piece.purpose === 'string')) {
+        custom.set(piece.id, { ...piece });
+        if (!existing) continue;
+        dropped = existing;
+      }
+    }
+    fixes.push({ where: 'custom', before: JSON.stringify(dropped) ?? String(dropped), after: '', rule });
+  }
+  for (const [id, does] of outline) {
+    const before = custom.get(id);
+    if (typeof before?.purpose === 'string') continue;
+    const after = { ...before, id, purpose: does };
+    custom.set(id, after);
+    fixes.push({ where: 'custom', before: before ? JSON.stringify(before) : '', after: JSON.stringify(after), rule });
+  }
+  plan.custom = [...custom.values()];
+}
+
 export function normalizeAnswer(input: unknown, schema: z.ZodType, existingPieceIds: readonly string[]) {
   const { value, fixes } = applyAliases(input);
   if (!record(value)) return { value, fixes };
@@ -140,6 +173,8 @@ export function normalizeAnswer(input: unknown, schema: z.ZodType, existingPiece
   if (schema === PlanSchema) {
     normalizeDecline(value, value.outline, fixes);
     clipFields(value, PlanSchema, displayFields.plan, '', fixes);
+    normalizePlanCustom(value, fixes);
+    clipFields(value.custom, PlanSchema.shape.custom, displayFields.planCustom, 'custom', fixes);
     const ids = new Set(Array.isArray(value.outline) ? value.outline.filter(record).map(piece => piece.id) : []);
     optionalPieceReference(value, 'hero', ids, 'hero', fixes);
   } else if (schema === BuildSchema) {

@@ -49,7 +49,7 @@ export function planPrompt(i: { request: string; answers?: Answer[]; available?:
     system: RULES,
     stablePrefix: stablePrefix(),
     request: [STAGE.plan, i.available ?? 'Available outside sites and connections: none.', '', 'What the person asked for:', i.request,
-      ...(i.answers?.length ? ['', 'They answered your questions (ask nothing more; build with these):', ...i.answers.map((a) => `- ${a.question} → ${a.answer}`)] : [])].join('\n'),
+      ...(i.answers?.length ? ['', 'They answered your questions. Return a plan with an outline using these answers and ask nothing more.', ...i.answers.map((a) => `- ${a.question} → ${a.answer}`)] : [])].join('\n'),
   };
 }
 
@@ -104,6 +104,8 @@ export function editPrompt(i: { app: AppSpec; dataShape: unknown; exchanges: Exc
     request: [STAGE.edit, i.available ?? 'Available outside sites and connections: none.',
       'In add_piece and replace_piece, piece is a JSON string. Inside that string, every custom piece must have a non-empty purpose. For each new custom piece, also put its id and purpose in the top-level custom writer list.',
       `Example of the encoding for a new custom piece: ${JSON.stringify(encodingExample)}`,
+      'Use set_rows to replace a collection’s draft starting rows when asked or when the person supplies rows. Supply collection as the collection id and rows as an ordered array of JSON object strings keyed by its field ids. An empty rows array clears the draft rows. Use set_collection for schema changes. set_rows never changes published data.',
+      `Today in the draft is ${DATA_CLOCK}. Preserve the dates the person supplied.`,
       '', 'What the person asked for now:', i.request].join('\n'),
     // decision: whole app (brief + structure), data shape, recent exchanges, then the request last (it is in `request`)
     untrusted: { source: 'the_current_app', app: i.app, data_shape: i.dataShape, recent_exchanges: i.exchanges, memory_note: i.keeperNote ?? '' },

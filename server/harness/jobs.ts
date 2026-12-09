@@ -33,7 +33,15 @@ export interface JobRow {
   created_at: string; updated_at: string; created_by: string; result: string | null;
   base_version_id: string | null; base_revision: number | null; meta: string;
 }
-export interface Pending { id: string; spec: AppSpec; source: string; bundle: string; rows: ReturnType<typeof sampleRows>; expiresAt: number }
+interface DraftRows {
+  rows: ReturnType<typeof sampleRows>;
+  report: SeedReport[];
+  replacements: Record<string, { id: string; rev: number }[]>;
+}
+export interface Pending {
+  id: string; spec: AppSpec; source: string; bundle: string; rows: DraftRows['rows']; expiresAt: number;
+  replacements?: DraftRows['replacements']; rowsOnly?: boolean;
+}
 export interface Task {
   stage: 'plan' | 'build' | 'custom' | 'edit'; purpose: AiPurpose; thinking: ThinkingLevel;
   prompt: PromptParts; schema: z.ZodType; previous?: { content: unknown; parsed: boolean }; duration: number; totalMs?: number;
@@ -206,17 +214,21 @@ export class Harness {
     if (repair && !this.canRepair(c, task)) throw new SpecError(['No repair budget or time remains']);
     const original = task.prompt;
     const prompt = repair ? repairPrompt({ stage: task.stage, original, previous: task.previous?.content, problems: repair }) : original;
+    const purpose = repair ? 'repair' : task.purpose;
+    let retriedMalformed = false;
+    let retry = false;
     for (let attempt = 0; ; attempt++) {
       if (!this.alive(c)) throw new Error('expired');
       const chosen = MODELS[c.choice ?? 'gemini'];
       const model = this.options.provider!.offline ? 'fixture-offline' : task.purpose === 'keeper' ? chosen.keeper : chosen.main;
       const provider = model.startsWith('claude-') ? this.options.claude! : this.options.provider!;
       await this.limiter.acquire(model, c.budget, c.controller.signal);
-      if (repair && !this.canRepair(c, task)) throw new SpecError(['Not enough time remains after queuing the repair']);
+      if (repair && !retry && !this.canRepair(c, task)) throw new SpecError(['Not enough time remains after queuing the repair']);
       try {
-        const result = await provider.execute({ requestId: c.row.id, appId: c.row.app_id, purpose: repair ? 'repair' : task.purpose,
+        const result = await provider.execute({ requestId: c.row.id, appId: c.row.app_id, purpose,
           model, thinking: task.thinking, maxInputTokens: 100_000, maxOutputTokens: 12_000,
-          payload: { ...prompt, system: prompt.system + modelNotes(model), responseSchema: geminiSchema(task.schema) } }, { budget: c.budget, signal: c.controller.signal });
+          payload: { ...prompt, system: prompt.system + modelNotes(model), responseSchema: geminiSchema(task.schema) } },
+          { budget: c.budget, signal: c.controller.signal, retry });
         task.duration = result.durationMs;
         task.totalMs = (task.totalMs ?? 0) + result.durationMs;
         if (!this.alive(c)) throw new Error('expired');
@@ -238,12 +250,21 @@ export class Harness {
         if (e instanceof MeasuredAiError) {
           task.duration = e.durationMs ?? task.duration;
           task.totalMs = (task.totalMs ?? 0) + (e.durationMs ?? 0);
+          if (e.errorCode === 'malformed_response' && !retriedMalformed && this.alive(c) && c.budget.hasAttemptCapacity(purpose, true)) {
+            retriedMalformed = true;
+            retry = true;
+            continue;
+          }
           if (retryBusy && (['rate_limited', 'provider_unavailable'].includes(e.errorCode) || (e.errorCode === 'provider_error' && attempt < 1)) && attempt < 2) { // decision E: busy or down → retry within the budget (an unexplained error once)
             const ms = (this.options.backoffMs ?? 500) * (attempt + 1);
-            if (c.budget.remainingActiveMs() > ms + Math.max(1, task.duration) && c.budget.hasAttemptCapacity(repair ? 'repair' : task.purpose)) { await delay(ms, c.controller.signal); continue; }
+            if (c.budget.remainingActiveMs() > ms + Math.max(1, task.duration) && c.budget.hasAttemptCapacity(purpose)) {
+              retry = false;
+              await delay(ms, c.controller.signal);
+              continue;
+            }
           }
-          throw e;
         }
+        if (e instanceof z.ZodError) throw new SpecError(problemsOf(e));
         throw e;
       } finally { this.db.prepare('UPDATE jobs SET budget = ?, meta = ? WHERE id = ?').run(JSON.stringify(c.budget.snapshot()), JSON.stringify(this.metadata(c)), c.row.id); }
     }
@@ -255,20 +276,53 @@ export class Harness {
       return this.parsed(c, task, problemsOf(e));
     }
   }
-  async hold(c: JobContext, checked: Checked, sample: Build['sample'] = []) {
+  private storedDraftRows(appId: string, collection: string) {
+    return this.db.prepare('SELECT id, rev, row FROM app_data WHERE app_id = ? AND collection = ? AND is_sample = 1 ORDER BY created_at, id')
+      .all(appId, collection) as { id: string; rev: number; row: string }[];
+  }
+  prepareDraftRows(c: JobContext, spec: AppSpec, sample: (Build['sample'][number] & { path?: string })[] = []): DraftRows {
+    const provided = new Set<string>();
+    const seen = new Set<string>();
+    const seeds = sample.map((s, i) => {
+      const path = s.path ?? `sample.${i}`;
+      const collection = spec.collections.find(col => col.id === s.collection);
+      if (!collection) throw new SpecError([`${path}.collection: no collection "${s.collection}"`]);
+      if (seen.has(s.collection)) throw new SpecError([`${path}.collection: give one batch for collection "${s.collection}"`]);
+      seen.add(s.collection);
+      if (s.provided) provided.add(s.collection);
+      const fields = new Set(collection.fields.map(f => f.id));
+      const rows = s.rows.flatMap((row, j) => {
+        let value: unknown;
+        try { value = JSON.parse(row); } catch { /* Invalid invented examples can fall back to the generator. */ }
+        const where = `${path}.rows.${j}`;
+        if (!value || typeof value !== 'object' || Array.isArray(value)) {
+          if (s.provided) throw new SpecError([`${where}: encode a row as a JSON object`]);
+          return [];
+        }
+        const unknown = Object.keys(value).filter(key => !fields.has(key));
+        if (unknown.length) throw new SpecError(unknown.map(key => `${where}: unknown field ${JSON.stringify(key)} in collection "${s.collection}"`));
+        return [value];
+      });
+      return { ...s, rows };
+    });
+    const { rows, report } = guardSeedRows(spec, c.row.app_id ?? c.row.id, seeds);
+    const replacements: DraftRows['replacements'] = {};
+    if (c.row.app_id) for (const col of spec.collections) {
+      const stored = this.storedDraftRows(c.row.app_id, col.id);
+      const existing = stored.map(r => JSON.parse(r.row));
+      if (provided.has(col.id)) {
+        if (!isDeepStrictEqual(existing, rows[col.id])) replacements[col.id] = stored.map(({ id, rev }) => ({ id, rev }));
+      } else if (stored.length || c.original?.collections.some(prior => prior.id === col.id)) rows[col.id] = existing;
+    }
+    return { rows, replacements, report: c.row.kind === 'create' ? report : report.filter(r => provided.has(r.collection)) };
+  }
+  async hold(c: JobContext, checked: Checked, draft?: DraftRows, rowsOnly = false) {
     if (!this.alive(c)) throw new Error('expired');
     if (checked.problems.length || !checked.spec || !checked.source || !checked.bundle) throw new SpecError(checked.problems);
-    // Rows are guarded before the sealed preview sees them. Repaired builds replace the seeds too.
-    const guarded = c.row.kind === 'create' ? guardSeedRows(checked.spec, c.row.app_id ?? c.row.id, sample.map(s => ({
-      collection: s.collection, rows: s.rows.flatMap(row => { try { return [JSON.parse(row)]; } catch { return []; } }),
-    }))) : undefined;
-    c.seedReport = guarded?.report ?? [];
-    const pending: Pending = { id: newId('rev'), spec: checked.spec, source: checked.source, bundle: checked.bundle,
-      rows: guarded?.rows ?? sampleRows(checked.spec, c.row.app_id ?? c.row.id), expiresAt: Date.now() + (this.options.previewTimeoutMs ?? 10_000) };
-    if (c.row.app_id) for (const col of checked.spec.collections) {
-      const existing = this.db.prepare('SELECT row FROM app_data WHERE app_id = ? AND collection = ? AND is_sample = 1 ORDER BY created_at, id').all(c.row.app_id, col.id) as { row: string }[];
-      if (existing.length) pending.rows[col.id] = existing.map(r => JSON.parse(r.row));
-    }
+    const { rows, report, replacements } = draft ?? this.prepareDraftRows(c, checked.spec);
+    c.seedReport = report;
+    const pending: Pending = { id: newId('rev'), spec: checked.spec, source: checked.source, bundle: checked.bundle, rows, replacements,
+      rowsOnly, expiresAt: Date.now() + (this.options.previewTimeoutMs ?? 10_000) };
     c.pending = pending;
     this.db.prepare('UPDATE jobs SET pending_revision = ? WHERE id = ?').run(JSON.stringify(pending), c.row.id);
     this.db.prepare('DELETE FROM job_frames WHERE job_id = ?').run(c.row.id);
@@ -311,21 +365,35 @@ export class Harness {
       } else {
         const app = getApp(this.db, c.row.app_id!)!;
         if (app.draft_version_id !== c.row.base_version_id || app.revision !== c.row.base_revision) throw new JobError(409, 'The draft changed while this was building. Retry your change.');
-        const latest = this.db.prepare('SELECT id FROM versions WHERE app_id = ? ORDER BY n DESC LIMIT 1').pluck().get(app.id);
-        version = addVersion(this.db, app.id, { ...first, basedOnId: app.draft_version_id !== latest ? app.draft_version_id : null });
+        if (p.rowsOnly) version = getVersion(this.db, app.draft_version_id!)!;
+        else {
+          const latest = this.db.prepare('SELECT id FROM versions WHERE app_id = ? ORDER BY n DESC LIMIT 1').pluck().get(app.id);
+          version = addVersion(this.db, app.id, { ...first, basedOnId: app.draft_version_id !== latest ? app.draft_version_id : null });
+        }
       }
       for (const [collection, rows] of Object.entries(p.rows)) {
-        const existing = this.db.prepare('SELECT 1 FROM app_data WHERE app_id = ? AND collection = ? AND is_sample = 1').get(c.row.app_id, collection);
-        if (!existing) for (const row of rows) this.db.prepare('INSERT INTO app_data (id, app_id, collection, row, is_sample, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, 1, ?, ?, ?)')
-          .run(newId('row'), c.row.app_id, collection, JSON.stringify(row), c.row.created_by, now(), now());
+        const previous = Object.hasOwn(p.replacements ?? {}, collection) ? p.replacements![collection] : undefined;
+        if (previous) {
+          const existing = this.storedDraftRows(c.row.app_id!, collection);
+          if (!isDeepStrictEqual(previous, existing.map(({ id, rev }) => ({ id, rev })))) throw new JobError(409, 'The draft rows changed while this was building. Retry your change.');
+          this.db.prepare('DELETE FROM app_data WHERE app_id = ? AND collection = ? AND is_sample = 1').run(c.row.app_id, collection);
+        } else {
+          if (c.original?.collections.some(prior => prior.id === collection)) continue;
+          if (this.db.prepare('SELECT 1 FROM app_data WHERE app_id = ? AND collection = ? AND is_sample = 1').get(c.row.app_id, collection)) continue;
+        }
+        // All rows in a batch share a timestamp. Sort their ids in input order, including ties.
+        const batch = newId('row'), timestamp = now(), digits = String(rows.length).length;
+        const insert = this.db.prepare('INSERT INTO app_data (id, app_id, collection, row, is_sample, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, 1, ?, ?, ?)');
+        rows.forEach((row, i) => insert.run(`${batch}_${String(i).padStart(digits, '0')}`, c.row.app_id, collection, JSON.stringify(row), c.row.created_by, timestamp, timestamp));
       }
       this.db.prepare('UPDATE messages SET version_id = ?, note = ? WHERE id = ?').run(version.id, first.summary, c.messageId);
       this.db.prepare("INSERT INTO messages (id, app_id, role, text, version_id, created_at, job_id) VALUES (?, ?, 'amphion', ?, ?, ?, ?)")
         .run(newId('msg'), c.row.app_id, first.summary, version.id, now(), c.row.id);
       this.db.prepare('UPDATE apps SET title = ? WHERE id = ?').run(p.spec.title, c.row.app_id);
-      this.db.prepare('DELETE FROM app_memory WHERE app_id = ?').run(c.row.app_id);
+      if (!p.rowsOnly) this.db.prepare('DELETE FROM app_memory WHERE app_id = ?').run(c.row.app_id);
       this.db.prepare('UPDATE jobs SET pending_revision = NULL WHERE id = ?').run(c.row.id);
-      this.finish(c, { appId: c.row.app_id, versionId: version.id, pieceIds: p.spec.pieces.filter(piece => !c.original || JSON.stringify(c.original.pieces.find(old => old.id === piece.id)) !== JSON.stringify(piece)).map(piece => piece.id) });
+      this.finish(c, p.rowsOnly ? { answer: first.summary } : { appId: c.row.app_id, versionId: version.id,
+        pieceIds: p.spec.pieces.filter(piece => !c.original || JSON.stringify(c.original.pieces.find(old => old.id === piece.id)) !== JSON.stringify(piece)).map(piece => piece.id) });
     })();
   }
   async checked(c: JobContext, spec: AppSpec) {

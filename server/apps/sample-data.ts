@@ -1,10 +1,13 @@
 // Sample rows for drafts. Two sources (item 6, AMENDED 2026-12-06 by the owner: "AI seed rows, guarded"):
-//   • the build's seed rows: coherent examples written by the model, used ONLY through guardSeedRows();
+//   • seed rows: values supplied by the person or examples written by the model, used through guardSeedRows();
 //   • OUR fake-data generator (below): driven by field types and hints, deterministic per app.
 // Patient-detail and person fields always come from our generator ("DEMO …"), never from the model.
 
 import { faker } from '@faker-js/faker';
 import type { AppSpec } from '../../shared/app-spec.js';
+import { SpecError } from './generator.js';
+/** Rows a person types or pastes become draft rows; cap them so a huge paste cannot bloat a draft (Claude, 10 Dec). */
+const MAX_PROVIDED_ROWS = 500;
 
 /** Plain, realistic intake notes (never lorem ipsum: sample text must read like the real thing). */
 const NOTES = [
@@ -74,50 +77,62 @@ export const IDENTIFIER_PATTERNS: [string, RegExp][] = [
 
 export interface SeedReport { collection: string; used: 'seed' | 'generator'; reason?: string }
 
-/** Turn the build's seed rows into safe sample rows; anything doubtful falls back to our generator. */
-export function guardSeedRows(spec: AppSpec, appId: string, seeds: { collection: string; rows: unknown[] }[]): { rows: Record<string, Record<string, unknown>[]>; report: SeedReport[] } {
+/** Guard draft seeds. Invented examples can fall back to the generator; supplied rows are kept or sent to repair. */
+export function guardSeedRows(spec: AppSpec, appId: string, seeds: { collection: string; rows: unknown[]; provided?: boolean }[]): { rows: Record<string, Record<string, unknown>[]>; report: SeedReport[] } {
   const generated = sampleRows(spec, appId);
   const rows: Record<string, Record<string, unknown>[]> = {};
   const report: SeedReport[] = [];
   for (const c of spec.collections) {
-    const seed = seeds.find((s) => s.collection === c.id)?.rows ?? [];
-    const objects = seed.filter((r): r is Record<string, unknown> => !!r && typeof r === 'object' && !Array.isArray(r));
-    if (objects.length < 3) { rows[c.id] = generated[c.id]; report.push({ collection: c.id, used: 'generator', reason: objects.length ? 'too few seed rows' : 'no seed rows' }); continue; }
+    const seed = seeds.find(s => s.collection === c.id);
+    const provided = seed?.provided === true;
+    const objects = (seed?.rows ?? []).filter((r): r is Record<string, unknown> => !!r && typeof r === 'object' && !Array.isArray(r));
+    if (!provided && objects.length < 3) { rows[c.id] = generated[c.id]; report.push({ collection: c.id, used: 'generator', reason: objects.length ? 'too few seed rows' : 'no seed rows' }); continue; }
     const safe: Record<string, unknown>[] = [];
     const seen = new Set<string>();
     const identityFields = c.fields.filter(f => !f.patientDetail && f.type !== 'person');
     let hit: string | undefined;
     faker.seed(seedOf(`${appId}:${c.id}:seed`));
-    objects.slice(0, 40).forEach((r, i) => {
+    objects.slice(0, provided ? MAX_PROVIDED_ROWS : 40).forEach((r, i) => {
       const row: Record<string, unknown> = {};
       for (const f of c.fields) {
         // patient details and people always come from our generator, whatever the model wrote
         if (f.patientDetail || f.type === 'person') { row[f.id] = value(f, i); continue; }
-        const v = coerce(r[f.id], f);
+        const raw = Object.hasOwn(r, f.id) ? r[f.id] : undefined;
+        const v = coerce(raw, f, provided);
+        if (provided && v === null && raw !== undefined && raw !== null && raw !== '') {
+          throw new SpecError([`sample rows for "${c.id}", row ${i + 1}, field "${f.id}": supply a valid ${f.type} value`]);
+        }
         if (typeof v === 'string') for (const [name, re] of IDENTIFIER_PATTERNS) if (re.test(v)) hit ??= name;
         row[f.id] = v ?? null;
       }
+      if (provided) { safe.push(row); return; }
       // Compare the normalized non-person values in schema order. Generated names
       // must not disguise repeated model rows (or make key order significant).
       const key = JSON.stringify(identityFields.map(f => row[f.id]));
       if (!seen.has(key)) { seen.add(key); safe.push(row); }
     });
+    if (provided && hit) throw new SpecError([`sample rows for "${c.id}": seed text looked like a ${hit}; omit identifiers from sample rows`]);
     if (hit) { rows[c.id] = generated[c.id]; report.push({ collection: c.id, used: 'generator', reason: `seed text looked like a ${hit}` }); continue; }
-    if (safe.length < 3) { rows[c.id] = generated[c.id]; report.push({ collection: c.id, used: 'generator', reason: 'too few unique seed rows' }); continue; }
+    if (!provided && safe.length < 3) { rows[c.id] = generated[c.id]; report.push({ collection: c.id, used: 'generator', reason: 'too few unique seed rows' }); continue; }
     rows[c.id] = safe;
     report.push({ collection: c.id, used: 'seed' });
   }
   return { rows, report };
 }
 
-function coerce(v: unknown, f: AppSpec['collections'][number]['fields'][number]): unknown {
-  if (v === null || v === undefined || v === '') return null;
+function coerce(v: unknown, f: AppSpec['collections'][number]['fields'][number], provided: boolean): unknown {
+  if (v === null || v === undefined || (!provided && v === '')) return null;
   switch (f.type) {
     case 'select': return typeof v === 'string' && f.options?.includes(v) ? v : null;
     case 'boolean': return typeof v === 'boolean' ? v : v === 'true' ? true : v === 'false' ? false : null;
-    case 'number': case 'money': case 'percent': { const n = typeof v === 'number' ? v : Number(v); return Number.isFinite(n) ? n : null; }
+    case 'number': case 'money': case 'percent': {
+      const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() ? Number(v) : NaN;
+      return Number.isFinite(n) ? n : null;
+    }
     case 'date': return typeof v === 'string' && /^\d{4}-\d{2}-\d{2}/.test(v) && !Number.isNaN(Date.parse(v)) ? v.slice(0, 10) : null;
     case 'datetime': return typeof v === 'string' && !Number.isNaN(Date.parse(v)) ? new Date(v).toISOString() : null;
-    default: return typeof v === 'string' ? v.slice(0, f.type === 'longtext' ? 2000 : 200) : typeof v === 'number' ? String(v) : null;
+    default:
+      if (typeof v === 'string') return v.slice(0, f.type === 'longtext' ? 2000 : provided ? 500 : 200);
+      return typeof v === 'number' ? String(v) : null;
   }
 }
