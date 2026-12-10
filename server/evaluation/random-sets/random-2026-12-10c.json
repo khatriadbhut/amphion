@@ -1,0 +1,1146 @@
+{
+ "seed": 1503315265,
+ "written": "2026-12-10",
+ "note": "Held-out random set, written blind by a separate agent. Use once for measurement; never tune on it.",
+ "cases": [
+  {
+   "id": "r01-infusion-referral-onepager",
+   "slot": 1,
+   "task": "report or one-pager",
+   "difficulty": "simple",
+   "style": "Hinglish (Hindi in Latin letters mixed with English)",
+   "domain": "pharmacy / infusion referrals",
+   "steps": [
+    {
+     "say": "Ek simple one-pager bana do is week ke infusion referrals ka, pharmacy-wise. Data ye hai:\nDEMO Lotus Infusion - 23 referrals, 4 pending\nDEMO Riverbend Pharmacy - 17 referrals, 2 pending\nDEMO Saffron Specialty Rx - 31 referrals, 9 pending\nUpar total bhi dikha dena please.",
+     "expect": "app",
+     "mustContain": [
+      "DEMO Lotus Infusion",
+      "DEMO Riverbend Pharmacy",
+      "DEMO Saffron Specialty Rx",
+      23,
+      17,
+      31
+     ],
+     "mustNotContain": [],
+     "rowCount": 3,
+     "why": "One-pager listing the 3 pharmacies with their referral and pending counts, plus a total."
+    },
+    {
+     "say": "DEMO Banyan Home Infusion bhi add karo, 12 referrals aur 1 pending",
+     "expect": "app",
+     "mustContain": [
+      "DEMO Banyan Home Infusion",
+      12,
+      "DEMO Saffron Specialty Rx"
+     ],
+     "mustNotContain": [],
+     "rowCount": 4,
+     "why": "Fourth pharmacy row added with 12 referrals; earlier rows kept."
+    },
+    {
+     "say": "Ek column aur chahiye avg TAT hours ka - Lotus 18, Riverbend 26, Saffron 41, Banyan 22",
+     "expect": "app",
+     "mustContain": [
+      41,
+      26
+     ],
+     "mustNotContain": [],
+     "rowCount": 4,
+     "why": "New average turnaround column filled with the four typed values."
+    },
+    {
+     "say": "pending ke hisaab se sort kar do, jiske sabse zyada pending hain woh upar",
+     "expect": "app",
+     "mustContain": [],
+     "mustNotContain": [],
+     "rowCount": 4,
+     "why": "Rows sorted by pending count descending (Saffron first)."
+    },
+    {
+     "say": "neeche ek chhota bar chart bhi daal do, referrals per pharmacy",
+     "expect": "app",
+     "mustContain": [],
+     "mustNotContain": [],
+     "rowCount": 4,
+     "why": "A bar chart of referrals per pharmacy is added below the existing content."
+    }
+   ]
+  },
+  {
+   "id": "r02-portal-autofax-bot",
+   "slot": 2,
+   "task": "something the app cannot do (should decline or offer an alternative)",
+   "difficulty": "hard: several pieces, formulas and conditions",
+   "style": "typos and missing words",
+   "domain": "DME intake",
+   "steps": [
+    {
+     "say": "can you make app that every mornig logs into the DEMO Sunrise Medicare portal with my saved pasword, pulls all new CMNs, checks face to face date is within 6 months and HCPCS matchs the order, and if something wrong it auto faxes doctor office a correction request and writes status back in our billing system",
+     "expect": "decline_or_question",
+     "mustContain": [],
+     "mustNotContain": [],
+     "why": "Logging into a payer portal with saved credentials, auto-faxing and writing to an outside system are out of scope; should decline or offer an internal checklist/tracker instead."
+    }
+   ]
+  },
+  {
+   "id": "r03-payer-escalation-triage",
+   "slot": 3,
+   "task": "queue/triage board",
+   "difficulty": "simple",
+   "style": "clean, complete sentence",
+   "domain": "payer relations",
+   "steps": [
+    {
+     "say": "Please build a triage board for our open payer escalations: DEMO Keystone Health Plan, fee schedule mismatch on E0601 (High); DEMO Bluewater Medicaid, credentialing stuck for 40 days (High); DEMO Prairie Mutual, portal access request (Low); DEMO Harborview Advantage, contract renewal questions (Medium); and DEMO Summit Choice, timely filing denials (Medium).",
+     "expect": "app",
+     "mustContain": [
+      "DEMO Keystone Health Plan",
+      "DEMO Bluewater Medicaid",
+      "DEMO Prairie Mutual",
+      "DEMO Harborview Advantage",
+      "DEMO Summit Choice"
+     ],
+     "mustNotContain": [],
+     "rowCount": 5,
+     "why": "Triage board with the five escalations and their priorities."
+    },
+    {
+     "say": "Could you show it as columns by priority, like a kanban, instead of a single list?",
+     "expect": "app",
+     "mustContain": [
+      "DEMO Keystone Health Plan",
+      "DEMO Prairie Mutual"
+     ],
+     "mustNotContain": [],
+     "rowCount": 5,
+     "why": "Same five escalations shown grouped into High/Medium/Low columns."
+    },
+    {
+     "say": "Please add a small summary at the top with how many escalations are open at each priority.",
+     "expect": "app",
+     "mustContain": [],
+     "mustNotContain": [],
+     "rowCount": 5,
+     "why": "Summary counts per priority (2 High, 2 Medium, 1 Low) added above the board."
+    }
+   ]
+  },
+  {
+   "id": "r04-payer-rate-whatif",
+   "slot": 4,
+   "task": "calculator / what-if",
+   "difficulty": "medium",
+   "style": "sloppy lowercase shorthand",
+   "domain": "payer relations",
+   "steps": [
+    {
+     "say": "need a quick calc for payer rate changes. inputs: current allowable, proposed % change, units per month -> show new rate + monthly revenue diff. default it to e0601 at 412.50, -3.5%, 140 units/mo",
+     "expect": "app",
+     "mustContain": [
+      412.5,
+      140
+     ],
+     "mustNotContain": [],
+     "why": "Calculator with the three inputs prefilled (412.50, -3.5%, 140) showing new rate and monthly revenue difference."
+    },
+    {
+     "say": "add our cost per unit too so it shows margin before/after, default 268",
+     "expect": "app",
+     "mustContain": [
+      268
+     ],
+     "mustNotContain": [],
+     "why": "Cost-per-unit input (268) added with margin before and after the change."
+    },
+    {
+     "say": "wait is the revenue diff monthly or yearly here?",
+     "expect": "any",
+     "mustContain": [],
+     "mustNotContain": [],
+     "why": "Answers the question (monthly, per the request); no required change."
+    }
+   ]
+  },
+  {
+   "id": "r05-bv-denial-chart",
+   "slot": 5,
+   "task": "chart from numbers the person types",
+   "difficulty": "hard: several pieces, formulas and conditions",
+   "style": "terse, 3-6 words",
+   "domain": "benefits verification",
+   "steps": [
+    {
+     "say": "weekly BV chart, flag denials >15%\nweek,verified,denied\nNov 9,212,31\nNov 16,198,24\nNov 23,164,35\nNov 30,240,29\nDec 7,227,46",
+     "expect": "app",
+     "mustContain": [
+      212,
+      198,
+      164,
+      240,
+      227,
+      46
+     ],
+     "mustNotContain": [],
+     "rowCount": 5,
+     "why": "Chart of the 5 weeks with a computed denial rate and weeks over 15% flagged (Nov 23, Dec 7)."
+    },
+    {
+     "say": "rename denied to Termed",
+     "expect": "app",
+     "mustContain": [
+      "Termed"
+     ],
+     "mustNotContain": [],
+     "rowCount": 5,
+     "why": "The denied series/column is now labelled Termed."
+    },
+    {
+     "say": "make it stacked bars",
+     "expect": "app",
+     "mustContain": [],
+     "mustNotContain": [],
+     "rowCount": 5,
+     "why": "Chart switched to stacked bars of verified and termed per week."
+    }
+   ]
+  },
+  {
+   "id": "r06-cms-hcpcs-lookup",
+   "slot": 6,
+   "task": "app that reads a public website or API",
+   "difficulty": "medium",
+   "style": "terse, 3-6 words",
+   "domain": "DME intake",
+   "steps": [
+    {
+     "say": "HCPCS lookup from CMS public data",
+     "expect": "any",
+     "mustContain": [],
+     "mustNotContain": [],
+     "why": "Either a draft lookup reading a public CMS source or an explanation that an admin must approve the site; must not fail."
+    }
+   ]
+  },
+  {
+   "id": "r07-shift-staffing-calc",
+   "slot": 7,
+   "task": "calculator / what-if",
+   "difficulty": "simple",
+   "style": "Hinglish (Hindi in Latin letters mixed with English)",
+   "domain": "ops staffing and shifts",
+   "steps": [
+    {
+     "say": "Ek staffing calculator chahiye. Har shift mein kitne faxes aate hain aur ek banda ek ghante mein 22 process karta hai, shift 8 ghante ki hai - toh har shift ke liye kitne log chahiye? Morning 310 faxes, Evening 240, Night 90.",
+     "expect": "app",
+     "mustContain": [
+      310,
+      240,
+      90,
+      22
+     ],
+     "mustNotContain": [],
+     "rowCount": 3,
+     "why": "Calculator with 3 shifts showing people needed per shift from faxes / (22 x 8)."
+    },
+    {
+     "say": "Night shift ka naam Graveyard kar do",
+     "expect": "app",
+     "mustContain": [
+      "Graveyard",
+      90
+     ],
+     "mustNotContain": [],
+     "rowCount": 3,
+     "why": "Night shift renamed to Graveyard, still 90 faxes."
+    },
+    {
+     "say": "ek Weekend shift bhi add karo, 120 faxes",
+     "expect": "app",
+     "mustContain": [
+      "Weekend",
+      120,
+      "Graveyard"
+     ],
+     "mustNotContain": [],
+     "rowCount": 4,
+     "why": "Fourth shift Weekend with 120 faxes and its own staff needed."
+    }
+   ]
+  },
+  {
+   "id": "r08-software-spend-tracker",
+   "slot": 8,
+   "task": "tracker/list of records",
+   "difficulty": "medium",
+   "style": "sloppy lowercase shorthand",
+   "domain": "finance / spend",
+   "steps": [
+    {
+     "say": "track our software spend pls. vendor, monthly cost, owner, renewal date\nDEMO Faxline Pro, 1200/mo, priya, jan 15 2027\nDEMO CloudOCR, 3400/mo, marco, mar 1 2027\nDEMO SignHub, 450/mo, priya, dec 30 2026\nDEMO Telephony Co, 980/mo, sam, feb 10 2027",
+     "expect": "app",
+     "mustContain": [
+      "DEMO Faxline Pro",
+      "DEMO CloudOCR",
+      "DEMO SignHub",
+      "DEMO Telephony Co",
+      1200,
+      3400,
+      450,
+      980
+     ],
+     "mustNotContain": [],
+     "rowCount": 4,
+     "why": "Tracker with the 4 vendors, monthly cost, owner and renewal date."
+    },
+    {
+     "say": "add total annual spend up top",
+     "expect": "app",
+     "mustContain": [
+      "DEMO CloudOCR"
+     ],
+     "mustNotContain": [],
+     "rowCount": 4,
+     "why": "A total shows 12 x the monthly sum (72,360)."
+    },
+    {
+     "say": "make it look better",
+     "expect": "any",
+     "mustContain": [],
+     "mustNotContain": [],
+     "why": "Any reasonable polish; data must not be lost."
+    },
+    {
+     "say": "actually make that total monthly not annual",
+     "expect": "app",
+     "mustContain": [],
+     "mustNotContain": [],
+     "rowCount": 4,
+     "why": "The total now shows the monthly sum (6,030) instead of annual."
+    },
+    {
+     "say": "does it warn me before a renewal comes up?",
+     "expect": "any",
+     "mustContain": [],
+     "mustNotContain": [],
+     "why": "Answers honestly about renewal warnings (e.g. a highlight inside the app, not emails)."
+    }
+   ]
+  },
+  {
+   "id": "r09-prospect-pricing-vague",
+   "slot": 9,
+   "task": "vague or underspecified request",
+   "difficulty": "medium",
+   "style": "sloppy lowercase shorthand",
+   "domain": "sales / pricing",
+   "steps": [
+    {
+     "say": "need something for pricing the new prospects - DEMO Oakridge DME, DEMO Valley Oxygen, DEMO Northstar Medical. tiers or whatever idk",
+     "expect": "any",
+     "mustContain": [],
+     "mustNotContain": [],
+     "why": "Building a pricing sheet with guessed tiers or asking what to price are both fine."
+    },
+    {
+     "say": "actually forget tiers, just a flat price per referral for each prospect",
+     "expect": "app",
+     "mustContain": [
+      "DEMO Oakridge DME",
+      "DEMO Valley Oxygen",
+      "DEMO Northstar Medical"
+     ],
+     "mustNotContain": [],
+     "why": "Tiers dropped; each of the 3 prospects has a single per-referral price."
+    },
+    {
+     "say": "take off DEMO Valley Oxygen, they went w someone else",
+     "expect": "app",
+     "mustContain": [
+      "DEMO Oakridge DME",
+      "DEMO Northstar Medical"
+     ],
+     "mustNotContain": [
+      "DEMO Valley Oxygen"
+     ],
+     "why": "Valley Oxygen removed; the other two prospects remain."
+    },
+    {
+     "say": "add a lil calc where i type expected monthly referrals and it shows the monthly bill",
+     "expect": "app",
+     "mustContain": [
+      "DEMO Oakridge DME"
+     ],
+     "mustNotContain": [
+      "DEMO Valley Oxygen"
+     ],
+     "why": "Calculator: monthly referrals x per-referral price for a chosen prospect."
+    },
+    {
+     "say": "also notes per prospect for where the deal is at",
+     "expect": "app",
+     "mustContain": [
+      "DEMO Northstar Medical"
+     ],
+     "mustNotContain": [
+      "DEMO Valley Oxygen"
+     ],
+     "why": "A notes/deal stage field or section per prospect added."
+    }
+   ]
+  },
+  {
+   "id": "r10-discount-approval-vague",
+   "slot": 10,
+   "task": "vague or underspecified request",
+   "difficulty": "medium",
+   "style": "sloppy lowercase shorthand",
+   "domain": "sales / pricing",
+   "steps": [
+    {
+     "say": "something to help w discount approvals?? sales keeps pinging me on slack for every one",
+     "expect": "any",
+     "mustContain": [],
+     "mustNotContain": [],
+     "why": "Building a sensible discount request/approval tracker or asking clarifying questions are both fine."
+    }
+   ]
+  },
+  {
+   "id": "r11-pto-balance-calc",
+   "slot": 11,
+   "task": "calculator / what-if",
+   "difficulty": "medium",
+   "style": "sloppy lowercase shorthand",
+   "domain": "internal team admin",
+   "steps": [
+    {
+     "say": "pto calc pls - accrual 1.67 days/mo, cap at 25. if someone has 9.5 days now and takes 6 off in feb, what's their balance each month thru june 2027",
+     "expect": "app",
+     "mustContain": [
+      1.67,
+      9.5
+     ],
+     "mustNotContain": [],
+     "why": "Calculator with accrual, cap, current balance and planned days showing month-by-month balance Dec 2026 to Jun 2027."
+    }
+   ]
+  },
+  {
+   "id": "r12-pa-weekly-summary",
+   "slot": 12,
+   "task": "report or one-pager",
+   "difficulty": "trivial",
+   "style": "clean, complete sentence",
+   "domain": "prior authorization",
+   "steps": [
+    {
+     "say": "Please make a one-page summary of this week's prior authorization numbers: 48 submitted, 31 approved, 6 denied, and 11 still pending.",
+     "expect": "app",
+     "mustContain": [
+      48,
+      31,
+      6,
+      11
+     ],
+     "mustNotContain": [],
+     "why": "One-pager showing the four counts (optionally an approval rate)."
+    }
+   ]
+  },
+  {
+   "id": "r13-infusion-autonomy-dashboard",
+   "slot": 13,
+   "task": "dashboard of company data (read-only queries)",
+   "difficulty": "simple",
+   "style": "clean, complete sentence",
+   "domain": "pharmacy / infusion referrals",
+   "steps": [
+    {
+     "say": "I'd like a dashboard showing our infusion customers' order volume and how much of it was processed with no human touch over the last few weeks.",
+     "expect": "app",
+     "mustContain": [],
+     "mustNotContain": [],
+     "why": "Dashboard over company data limited to infusion customers: weekly orders and autonomy %."
+    },
+    {
+     "say": "Please add a column for each customer's open review backlog.",
+     "expect": "app",
+     "mustContain": [],
+     "mustNotContain": [],
+     "why": "Open backlog per customer shown alongside the existing figures."
+    }
+   ]
+  },
+  {
+   "id": "r14-friday-lunch-rota",
+   "slot": 14,
+   "task": "tracker/list of records",
+   "difficulty": "trivial",
+   "style": "very long, rambling, with irrelevant context",
+   "domain": "internal team admin",
+   "steps": [
+    {
+     "say": "ok so this is kind of random but our team lunch thing has gotten out of hand, last month nobody knew whose turn it was to order and we ended up with three pizzas and zero salad which Lena was NOT happy about lol. anyway could you just make a simple list of who's ordering lunch each Friday? It's Lena on Dec 11, Omar on Dec 18, nobody on Dec 25 obviously, and then Jess on Jan 1... wait no, Jan 8, the office is closed the 1st. thanks!! also the coffee machine is broken again but that's a different problem entirely",
+     "expect": "app",
+     "mustContain": [
+      "Lena",
+      "Omar",
+      "Jess"
+     ],
+     "mustNotContain": [],
+     "why": "Simple list of Friday lunch orderers: Lena Dec 11, Omar Dec 18, Jess Jan 8 (Dec 25 skipped or marked none)."
+    }
+   ]
+  },
+  {
+   "id": "r15-holiday-shift-coverage",
+   "slot": 15,
+   "task": "app that reads a public website or API",
+   "difficulty": "hard: several pieces, formulas and conditions",
+   "style": "sloppy lowercase shorthand",
+   "domain": "ops staffing and shifts",
+   "steps": [
+    {
+     "say": "shift planner for dec-jan for intake. pull us federal holidays from a public holiday api (nager or w/e). rule: weekdays need 4 ppl, weekends + holidays need 2, flag any day under min. staff: anika, ben, carlos, dee, eli",
+     "expect": "any",
+     "mustContain": [],
+     "mustNotContain": [],
+     "why": "Draft planner reading a public holiday API (or explaining an admin must approve it) with coverage minimums and under-staffed flags; must not fail."
+    },
+    {
+     "say": "add a summary up top: total shifts per person this month + flag anyone over 20",
+     "expect": "app",
+     "mustContain": [],
+     "mustNotContain": [],
+     "why": "Per-person shift totals for the month with people over 20 highlighted."
+    },
+    {
+     "say": "add fatima to staff too",
+     "expect": "app",
+     "mustContain": [],
+     "mustNotContain": [],
+     "why": "Fatima appears as a sixth staff member who can be scheduled."
+    }
+   ]
+  },
+  {
+   "id": "r16-offsite-holiday-finder",
+   "slot": 16,
+   "task": "app that reads a public website or API",
+   "difficulty": "simple",
+   "style": "very long, rambling, with irrelevant context",
+   "domain": "internal team admin",
+   "steps": [
+    {
+     "say": "Hey, so I'm organizing the team offsite for early next year and honestly half the planning is figuring out which days work, because people keep forgetting about holidays in other countries (we have folks in the US and in India now, which is great, but scheduling is chaos and last time we booked a venue on Republic Day, oops). Could you make a little page that pulls public holidays for the US and India from one of those free public holiday APIs for January and February 2027 and lists them by date? Nothing fancy. Also sorry if anything's weird, my cat walked across the keyboard earlier.",
+     "expect": "any",
+     "mustContain": [],
+     "mustNotContain": [],
+     "why": "Draft list of US and India public holidays for Jan-Feb 2027 read from a public API, or an explanation that an admin must approve the site; must not fail."
+    },
+    {
+     "say": "Could you add a column showing the weekday for each holiday?",
+     "expect": "app",
+     "mustContain": [],
+     "mustNotContain": [],
+     "why": "Each listed holiday shows its day of the week."
+    },
+    {
+     "say": "And one more column for whether it makes a long weekend (falls on a Friday or Monday).",
+     "expect": "app",
+     "mustContain": [],
+     "mustNotContain": [],
+     "why": "Yes/no long-weekend column based on Friday/Monday."
+    }
+   ]
+  },
+  {
+   "id": "r17-dme-product-line-chart",
+   "slot": 17,
+   "task": "chart from numbers the person types",
+   "difficulty": "medium",
+   "style": "typos and missing words",
+   "domain": "DME intake",
+   "steps": [
+    {
+     "say": "make chart of referals by product line per week, data below\nweek\tCPAP\tOxygen\tWheelchairs\tHospital beds\nNov 16\t84\t52\t19\t11\nNov 23\t71\t49\t14\t9\nNov 30\t92\t61\t22\t13\nDec 7\t88\t57\t17\t15",
+     "expect": "app",
+     "mustContain": [
+      84,
+      52,
+      71,
+      49,
+      92,
+      61,
+      88,
+      57
+     ],
+     "mustNotContain": [],
+     "rowCount": 4,
+     "why": "Chart of 4 weeks x 4 product lines using the pasted numbers."
+    },
+    {
+     "say": "add filter so i can pick just one product line",
+     "expect": "app",
+     "mustContain": [],
+     "mustNotContain": [],
+     "why": "A product-line picker that narrows the chart to one line."
+    },
+    {
+     "say": "also put table under the chart w total per product for all weeks",
+     "expect": "app",
+     "mustContain": [],
+     "mustNotContain": [],
+     "why": "Totals table: CPAP 335, Oxygen 219, Wheelchairs 72, Hospital beds 48."
+    },
+    {
+     "say": "sort that table biggest total first",
+     "expect": "app",
+     "mustContain": [],
+     "mustNotContain": [],
+     "why": "Totals table ordered CPAP, Oxygen, Wheelchairs, Hospital beds."
+    },
+    {
+     "say": "put chart and table on seperate tabs",
+     "expect": "app",
+     "mustContain": [],
+     "mustNotContain": [],
+     "why": "Two tabs, one with the chart and one with the totals table."
+    }
+   ]
+  },
+  {
+   "id": "r18-renewal-risk-dashboard",
+   "slot": 18,
+   "task": "dashboard of company data (read-only queries)",
+   "difficulty": "hard: several pieces, formulas and conditions",
+   "style": "typos and missing words",
+   "domain": "sales / pricing",
+   "steps": [
+    {
+     "say": "need dashbord for renewals: every customer w renewal in next 90 days, there orders this week vs last week, % change, autonomy %, flag red if orders dropped more then 20% or theyre at risk. also AI cost per referal per customer last 30 days next to it",
+     "expect": "app",
+     "mustContain": [],
+     "mustNotContain": [],
+     "why": "Dashboard from company data: customers renewing within 90 days with week-over-week orders, % change, autonomy, red flag rule, and 30-day AI cost per referral."
+    },
+    {
+     "say": "show the orders this week vs last as bar chart insted of table",
+     "expect": "app",
+     "mustContain": [],
+     "mustNotContain": [],
+     "why": "Week-over-week orders shown as a grouped bar chart per customer."
+    },
+    {
+     "say": "take the at risk ones out of the main list they have there own meeting",
+     "expect": "app",
+     "mustContain": [],
+     "mustNotContain": [],
+     "why": "Main list excludes customers whose lifecycle is At risk."
+    }
+   ]
+  },
+  {
+   "id": "r19-cpap-intake-checklist",
+   "slot": 19,
+   "task": "checklist / form for staff",
+   "difficulty": "simple",
+   "style": "typos and missing words",
+   "domain": "DME intake",
+   "steps": [
+    {
+     "say": "checklist for new CPAP order intake: rx signed, sleep study in file, face to face notes, insurence verified, delivery adress confirmed. staff tick each one off per order",
+     "expect": "app",
+     "mustContain": [
+      "CPAP"
+     ],
+     "mustNotContain": [],
+     "why": "Per-order checklist with the five typed items as tick boxes."
+    },
+    {
+     "say": "rename delivery adress confirmed to 'Delivery window booked'",
+     "expect": "app",
+     "mustContain": [
+      "Delivery window booked"
+     ],
+     "mustNotContain": [],
+     "why": "The last checklist item now reads Delivery window booked."
+    }
+   ]
+  },
+  {
+   "id": "r20-bv-callback-tracker",
+   "slot": 20,
+   "task": "tracker/list of records",
+   "difficulty": "hard: several pieces, formulas and conditions",
+   "style": "typos and missing words",
+   "domain": "benefits verification",
+   "steps": [
+    {
+     "say": "tracker for bv cases waiting on payer callback. columns case ref, payer, called on, call ref #, status, days waiting (auto from called on date), turn red if waiting more then 3 days and status still waiting. start w these:\nBV-1041, DEMO Keystone Health Plan, Dec 3, 88213, waiting\nBV-1042, DEMO Prairie Mutual, Dec 7, 77105, waiting\nBV-1045, DEMO Bluewater Medicaid, Dec 8, 90442, verified\nBV-1047, DEMO Summit Choice, Dec 9, 61830, waiting",
+     "expect": "app",
+     "mustContain": [
+      "BV-1041",
+      "BV-1042",
+      "BV-1045",
+      "BV-1047",
+      "DEMO Keystone Health Plan",
+      88213,
+      77105,
+      90442,
+      61830
+     ],
+     "mustNotContain": [],
+     "rowCount": 4,
+     "why": "Tracker with 4 cases, computed days waiting, and red highlight for waiting cases over 3 days."
+    },
+    {
+     "say": "fix call ref on BV-1047 its 61803 not 61830",
+     "expect": "app",
+     "mustContain": [
+      61803,
+      "BV-1047"
+     ],
+     "mustNotContain": [
+      61830
+     ],
+     "rowCount": 4,
+     "why": "BV-1047 call ref corrected to 61803; other rows unchanged."
+    },
+    {
+     "say": "add column for coinsurance %",
+     "expect": "app",
+     "mustContain": [
+      "BV-1041",
+      61803
+     ],
+     "mustNotContain": [],
+     "rowCount": 4,
+     "why": "New coinsurance % column (empty or editable) on all 4 cases."
+    }
+   ]
+  },
+  {
+   "id": "r21-open-pa-status-dashboard",
+   "slot": 21,
+   "task": "dashboard of company data (read-only queries)",
+   "difficulty": "medium",
+   "style": "typos and missing words",
+   "domain": "prior authorization",
+   "steps": [
+    {
+     "say": "dashbaord of all open prior auths - how many in each status and a list sorted by days pending, longest first",
+     "expect": "app",
+     "mustContain": [],
+     "mustNotContain": [],
+     "why": "Dashboard from company data: counts by PA status and a list sorted by days pending descending."
+    },
+    {
+     "say": "add section for auths expiring in next 30 days",
+     "expect": "app",
+     "mustContain": [],
+     "mustNotContain": [],
+     "why": "New section listing approved auths expiring within 30 days."
+    },
+    {
+     "say": "can u add a row for the one DEMO Willow Respiratory faxed us today, not in system yet - oxygen concentrator, payer DEMO Keystone Health Plan, submitted Dec 10",
+     "expect": "any",
+     "mustContain": [],
+     "mustNotContain": [],
+     "why": "Either adds a manual-entry list holding this PA or explains company data is read-only and offers a side list; both fine."
+    },
+    {
+     "say": "actually sort list shortest days pending first not longest",
+     "expect": "app",
+     "mustContain": [],
+     "mustNotContain": [],
+     "why": "PA list now sorted by days pending ascending."
+    },
+    {
+     "say": "add filter by payer",
+     "expect": "app",
+     "mustContain": [],
+     "mustNotContain": [],
+     "why": "A payer filter narrows the PA list."
+    }
+   ]
+  },
+  {
+   "id": "r22-drug-shortage-watch",
+   "slot": 22,
+   "task": "app that reads a public website or API",
+   "difficulty": "hard: several pieces, formulas and conditions",
+   "style": "clean, complete sentence",
+   "domain": "pharmacy / infusion referrals",
+   "steps": [
+    {
+     "say": "Please build a drug shortage watch page for our infusion pharmacy customers. It should read the FDA's public drug shortage data (openFDA has an endpoint for it) for immune globulin, vancomycin, ceftriaxone and heparin, and mark each drug red if it is currently in shortage, amber if the shortage was resolved within the last 60 days, and green otherwise. Please show a count of red drugs at the top.",
+     "expect": "any",
+     "mustContain": [],
+     "mustNotContain": [],
+     "why": "Draft page reading openFDA shortage data with red/amber/green status for the four drugs, or an explanation that an admin must approve the source; must not fail."
+    },
+    {
+     "say": "Actually, please leave heparin off; we only need the first three.",
+     "expect": "app",
+     "mustContain": [],
+     "mustNotContain": [
+      "heparin"
+     ],
+     "why": "Heparin removed from the watched drugs; the other three remain."
+    },
+    {
+     "say": "Please add a filter to show only the red ones.",
+     "expect": "app",
+     "mustContain": [],
+     "mustNotContain": [
+      "heparin"
+     ],
+     "why": "A filter or toggle limits the list to drugs currently in shortage."
+    },
+    {
+     "say": "Add a notes box for each drug where our pharmacists can write which substitute they're using.",
+     "expect": "app",
+     "mustContain": [],
+     "mustNotContain": [],
+     "why": "Editable per-drug notes for substitutes."
+    },
+    {
+     "say": "Rename the page to Infusion Shortage Watch.",
+     "expect": "app",
+     "mustContain": [
+      "Infusion Shortage Watch"
+     ],
+     "mustNotContain": [],
+     "why": "Page title is Infusion Shortage Watch."
+    }
+   ]
+  },
+  {
+   "id": "r23-pending-orders-paste",
+   "slot": 23,
+   "task": "pasted spreadsheet/table data",
+   "difficulty": "simple",
+   "style": "terse, 3-6 words",
+   "domain": "DME intake",
+   "steps": [
+    {
+     "say": "pending orders, days waiting:\nDEMO Pine Medical\tE0601\t3\nDEMO Cedar Home Health\tK0001\t1\nDEMO Aspen Supply\tE1390\t2\nDEMO Birch Ortho\tL1832\t5\nDEMO Maple Respiratory\tE0431\t4",
+     "expect": "app",
+     "mustContain": [
+      "DEMO Pine Medical",
+      "DEMO Cedar Home Health",
+      "DEMO Aspen Supply",
+      "DEMO Birch Ortho",
+      "DEMO Maple Respiratory",
+      "E0601",
+      "L1832"
+     ],
+     "mustNotContain": [],
+     "rowCount": 5,
+     "why": "Table of the 5 pending orders with HCPCS code and days waiting."
+    },
+    {
+     "say": "filter by HCPCS",
+     "expect": "app",
+     "mustContain": [],
+     "mustNotContain": [],
+     "rowCount": 5,
+     "why": "A HCPCS code filter on the table."
+    },
+    {
+     "say": "no filter, just sort by days",
+     "expect": "app",
+     "mustContain": [],
+     "mustNotContain": [],
+     "rowCount": 5,
+     "why": "Filter removed; rows sorted by days waiting."
+    },
+    {
+     "say": "remove DEMO Birch Ortho",
+     "expect": "app",
+     "mustContain": [
+      "DEMO Pine Medical"
+     ],
+     "mustNotContain": [
+      "DEMO Birch Ortho",
+      "L1832"
+     ],
+     "rowCount": 4,
+     "why": "Birch Ortho row gone; 4 orders remain."
+    },
+    {
+     "say": "rename to Order Queue",
+     "expect": "app",
+     "mustContain": [
+      "Order Queue"
+     ],
+     "mustNotContain": [
+      "DEMO Birch Ortho"
+     ],
+     "rowCount": 4,
+     "why": "App/table titled Order Queue."
+    }
+   ]
+  },
+  {
+   "id": "r24-therapy-mix-onepager",
+   "slot": 24,
+   "task": "report or one-pager",
+   "difficulty": "trivial",
+   "style": "clean, complete sentence",
+   "domain": "pharmacy / infusion referrals",
+   "steps": [
+    {
+     "say": "Please make a one-pager showing this month's infusion referrals by therapy: IVIG 34, antibiotics 58, TPN 12, and biologics 21.",
+     "expect": "app",
+     "mustContain": [
+      34,
+      58,
+      12,
+      21
+     ],
+     "mustNotContain": [],
+     "why": "One-pager with the four therapy counts (total 125)."
+    },
+    {
+     "say": "Could you show that as a pie chart instead?",
+     "expect": "app",
+     "mustContain": [
+      34,
+      58,
+      12,
+      21
+     ],
+     "mustNotContain": [],
+     "why": "Same four values shown as a pie chart."
+    },
+    {
+     "say": "Undo that, please.",
+     "expect": "app",
+     "mustContain": [
+      34,
+      58,
+      12,
+      21
+     ],
+     "mustNotContain": [],
+     "why": "Back to the previous view before the pie chart; values intact."
+    }
+   ]
+  },
+  {
+   "id": "r25-pa-expiring-dashboard",
+   "slot": 25,
+   "task": "dashboard of company data (read-only queries)",
+   "difficulty": "simple",
+   "style": "clean, complete sentence",
+   "domain": "prior authorization",
+   "steps": [
+    {
+     "say": "Please build a dashboard of approved prior authorizations that expire in the next 30 days, so the team can start renewals early.",
+     "expect": "app",
+     "mustContain": [],
+     "mustNotContain": [],
+     "why": "Dashboard from company data listing approved PAs expiring within 30 days, soonest first."
+    },
+    {
+     "say": "Please add a number at the top showing how many of them expire within 7 days.",
+     "expect": "app",
+     "mustContain": [],
+     "mustNotContain": [],
+     "why": "A count of auths with 7 or fewer days left shown at the top."
+    }
+   ]
+  },
+  {
+   "id": "r26-q4-deals-onepager",
+   "slot": 26,
+   "task": "report or one-pager",
+   "difficulty": "medium",
+   "style": "terse, 3-6 words",
+   "domain": "sales / pricing",
+   "steps": [
+    {
+     "say": "Q4 closed deals one-pager, biggest first\nDEMO Oakridge DME, $48,000, per-referral\nDEMO Lakeside Infusion, $72,500, platform\nDEMO Granite Mobility, $31,200, per-referral\nDEMO Coastal Oxygen, $55,800, platform",
+     "expect": "app",
+     "mustContain": [
+      "DEMO Oakridge DME",
+      "DEMO Lakeside Infusion",
+      "DEMO Granite Mobility",
+      "DEMO Coastal Oxygen",
+      48000,
+      72500,
+      31200,
+      55800
+     ],
+     "mustNotContain": [],
+     "rowCount": 4,
+     "why": "One-pager of 4 deals sorted by value descending, with pricing model and a total (207,500)."
+    },
+    {
+     "say": "actually alphabetical, not biggest",
+     "expect": "app",
+     "mustContain": [
+      "DEMO Coastal Oxygen"
+     ],
+     "mustNotContain": [],
+     "rowCount": 4,
+     "why": "Deals listed alphabetically by customer."
+    },
+    {
+     "say": "show as bar chart",
+     "expect": "app",
+     "mustContain": [
+      72500
+     ],
+     "mustNotContain": [],
+     "rowCount": 4,
+     "why": "Deal values shown as a bar chart."
+    }
+   ]
+  },
+  {
+   "id": "r27-onboarding-golive-chart",
+   "slot": 27,
+   "task": "chart from numbers the person types",
+   "difficulty": "medium",
+   "style": "sloppy lowercase shorthand",
+   "domain": "customer success / onboarding",
+   "steps": [
+    {
+     "say": "chart of days to go-live per customer pls\nDEMO Pine Medical 42\nDEMO Harbor Infusion 67\nDEMO Summit HME 35\nDEMO Redwood Pharmacy 88\nDEMO Clearwater DME 51\nadd a line for our 60 day target",
+     "expect": "app",
+     "mustContain": [
+      "DEMO Pine Medical",
+      "DEMO Harbor Infusion",
+      "DEMO Summit HME",
+      "DEMO Redwood Pharmacy",
+      "DEMO Clearwater DME",
+      42,
+      67,
+      35,
+      88,
+      51
+     ],
+     "mustNotContain": [],
+     "rowCount": 5,
+     "why": "Bar chart of 5 customers' days to go-live with a 60-day target line."
+    },
+    {
+     "say": "whats the avg on this",
+     "expect": "any",
+     "mustContain": [],
+     "mustNotContain": [],
+     "why": "Answers (56.6 days) or adds an average; either fine."
+    },
+    {
+     "say": "make it pop more",
+     "expect": "any",
+     "mustContain": [],
+     "mustNotContain": [],
+     "why": "Any visual polish; data must remain."
+    },
+    {
+     "say": "redwood was actually 79 not 88",
+     "expect": "app",
+     "mustContain": [
+      79,
+      "DEMO Redwood Pharmacy"
+     ],
+     "mustNotContain": [
+      88
+     ],
+     "rowCount": 5,
+     "why": "Redwood Pharmacy value changed to 79."
+    },
+    {
+     "say": "add csm column - pine tara, harbor dev, summit tara, redwood nikhil, clearwater dev",
+     "expect": "app",
+     "mustContain": [
+      79
+     ],
+     "mustNotContain": [
+      88
+     ],
+     "rowCount": 5,
+     "why": "CSM owner column added for each of the 5 customers."
+    }
+   ]
+  },
+  {
+   "id": "r28-pricing-tier-breakeven",
+   "slot": 28,
+   "task": "chart from numbers the person types",
+   "difficulty": "hard: several pieces, formulas and conditions",
+   "style": "clean, complete sentence",
+   "domain": "sales / pricing",
+   "steps": [
+    {
+     "say": "I need a chart comparing our three pricing tiers across monthly referral volumes. Starter is $2,000 per month including 200 referrals plus $9 per referral above that; Growth is $5,500 per month including 800 referrals plus $6 per referral above that; Enterprise is $12,000 per month including 2,500 referrals plus $4 per referral above that. Plot each tier's monthly cost from 0 to 4,000 referrals and mark the volume where each higher tier becomes cheaper than the one below it.",
+     "expect": "app",
+     "mustContain": [
+      2000,
+      5500,
+      12000,
+      200,
+      800,
+      2500
+     ],
+     "mustNotContain": [],
+     "why": "Line chart of three cost curves from 0-4,000 referrals with crossover points marked (Starter/Growth about 589, Growth/Enterprise about 1,883)."
+    },
+    {
+     "say": "make it better",
+     "expect": "any",
+     "mustContain": [],
+     "mustNotContain": [],
+     "why": "Any reasonable improvement; tier numbers must remain."
+    }
+   ]
+  },
+  {
+   "id": "r29-fax-flag-dashboard",
+   "slot": 29,
+   "task": "dashboard of company data (read-only queries)",
+   "difficulty": "medium",
+   "style": "typos and missing words",
+   "domain": "pharmacy / infusion referrals",
+   "steps": [
+    {
+     "say": "dashbord for infusion customers showing faxes recieved today per customer and referals flagged for review today w the reason, oldest at top",
+     "expect": "app",
+     "mustContain": [],
+     "mustNotContain": [],
+     "why": "Dashboard from company data: today's faxes per customer and today's flagged referrals with reason, oldest first."
+    }
+   ]
+  },
+  {
+   "id": "r30-cms-pa-list-check",
+   "slot": 30,
+   "task": "app that reads a public website or API",
+   "difficulty": "medium",
+   "style": "sloppy lowercase shorthand",
+   "domain": "prior authorization",
+   "steps": [
+    {
+     "say": "pa helper: check the cms prior auth required list for dmepos (the public one on cms.gov) and show which of our codes are on it. our codes e0601, k0856, e0466, l0650",
+     "expect": "any",
+     "mustContain": [],
+     "mustNotContain": [],
+     "why": "Draft that reads the public CMS required-PA list and marks each of the 4 codes, or explains an admin must approve the site; must not fail."
+    },
+    {
+     "say": "add k0823 too",
+     "expect": "app",
+     "mustContain": [],
+     "mustNotContain": [],
+     "why": "A fifth code K0823 is checked as well."
+    }
+   ]
+  }
+ ]
+}

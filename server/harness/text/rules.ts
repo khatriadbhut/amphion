@@ -60,9 +60,10 @@ sales call, a dashboard, a checklist, a form.
 - Labelled values the person gives (reasons with counts, days with totals, lines with budget and actual) are rows:
   put them in a collection and count, chart or total them from there, never hard-coded in a formula or custom piece,
   so staff can correct one later.
-- Computed values (rates, percentages, totals, differences, days since) are formulas over the rows, never stored as
-  fields or typed into rows, and a collection never gets a total or summary row: show totals with a number piece or
-  a formula, so they stay right when a row changes.
+- A collection never gets a total, average or summary row: figures across rows (totals, overall rates, differences)
+  are formulas shown in a number or stats piece, so they stay right when a row changes. Table columns show stored
+  fields only; for a per-row age use a date field (a queue's timeField shows age), and if a per-row figure must be a
+  stored field, say in the note that it is a saved value.
 - Invent sample rows only for collections for which the person supplied none. For a new collection, write 8–15
   coherent rows that fit each other and the date given. In all sample rows, leave patient-detail fields and person
   fields as "" (we fill them with made-up people). Never write a person's name, date of birth, ID number, phone or
