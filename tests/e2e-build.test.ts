@@ -113,7 +113,7 @@ it('preserves failure metrics and a decline, and never follows either with an ed
 });
 
 it('stops on a keeper clarification without guesses, keeping the saved app and version', async () => {
-  const { io, requests } = setup([ok(plan), ok(build), ok({ ...keeper, ask: 'Which total?', type: 'question' })]);
+  const { io, requests } = setup([ok(plan), ok(build), ok({ ...keeper, ask: 'Which total?', type: 'repeat', attempts: 3 })]);
   const result = await runBuildDriver({ request: 'A note', edit: 'Fix total' }, io);
   expect(result.state).toBe('waiting_for_answers'); expect(result.error).toBe('Which total?');
   expect(result.appId).toMatch(/^app_/); expect(result.versionId).toMatch(/^ver_/);

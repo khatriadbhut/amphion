@@ -1137,10 +1137,22 @@ it.each([false, true])('an unchanged edit replies honestly and creates no versio
   const { db, h } = setup([ok(keeper({ brief: [{ op: 'add', list: 'askedFor', line: 'Same title' }] })), ok(response)]);
   const { app, version } = storedApp(db);
   const j = h.start('change', 'Keep the title Note', 'usr_maya', app.id); await until(h, j.id, 'done');
-  const answer = 'Nothing changed. Try saying what to change in a different way.';
+  // A decline keeps its reason after a fixed honest lead; otherwise the fixed sentence (10 Dec).
+  const answer = decline ? 'Nothing changed. Moved the totals strip.' : 'Nothing changed. Try saying what to change in a different way.';
   expect(JSON.parse(h.get(j.id).result!)).toMatchObject({ unchanged: true, answer });
   expect(db.prepare("SELECT text FROM messages WHERE job_id = ? AND role = 'amphion'").pluck().get(j.id)).toBe(answer);
   expect(db.prepare("SELECT note FROM messages WHERE job_id = ? AND role = 'person'").pluck().get(j.id)).toBe(answer);
   expect(db.prepare('SELECT draft_version_id FROM apps WHERE id = ?').pluck().get(app.id)).toBe(version.id);
   expect(JSON.parse(getVersion(db, version.id)!.spec).brief.askedFor).not.toContain('Same title');
+});
+
+
+it('a small keeper question before the 3rd attempt becomes a default the edit states, not a stall (10 Dec)', async () => {
+  const { db, h, fixture } = setup([ok(keeper({ ask: 'What discount percentage?', attempts: 0 })), ok(edit([{ op: 'set_title', title: 'Annual prepay' }]))]);
+  const { app } = storedApp(db);
+  const j = h.start('change', 'Add an annual-prepay discount toggle.', 'usr_maya', app.id);
+  await until(h, j.id, 'checking');
+  expect(h.get(j.id).state).not.toBe('waiting_for_answers');
+  expect(fixture.calls.map(c => c.purpose)).toEqual(['keeper', 'build']);
+  expect(h.context(j.id).keeper?.note).toContain('Unsure: What discount percentage? Choose the most likely option');
 });
