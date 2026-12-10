@@ -72,7 +72,13 @@ export function applyEdit(original: AppSpec, edit: Edit, custom: Record<string, 
       for (const f of old?.fields ?? []) {
         const next = op.collection.fields.find(n => n.id === f.id);
         const renamed = !next && op.collection.fields.some(n => n.label === f.label && !old!.fields.some(prior => prior.id === n.id));
-        if (renamed || (next && next.type !== f.type)) throw new SpecError([`collection "${op.collection.id}" field "${f.id}": changing an existing field id/type requires a data migration`]);
+        // Field ids and types are permanent because saved rows depend on them (locked: data belongs to the app). The
+        // problem says what to do instead, so a repair can succeed: a new field, the old one removed (its values stay
+        // hidden, never deleted), and the reply says so (edge tests, 10 Dec).
+        if (renamed || (next && next.type !== f.type)) throw new SpecError([`collection "${op.collection.id}" field "${f.id}": `
+          + `an existing field's id and type can't change, because saved rows use them. Keep "${f.id}" as it is, or remove it `
+          + `(its saved values stay hidden, not deleted) and add a NEW field with a new id${next ? ` and type ${next.type}` : ''}, `
+          + `then point pieces and formulas at the new field. Say in the note that new entries use the new field.`]);
       }
       if (old) spec.collections[spec.collections.indexOf(old)] = op.collection;
       else spec.collections.push(op.collection);

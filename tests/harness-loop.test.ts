@@ -806,7 +806,7 @@ describe('atomic changes and keeper', () => {
     s.pieces.push({ id: 'num', kind: 'number', size: 'small', label: 'One', logic: 'one' });
     expect(() => applyEdit(s, edit([{ op: 'remove_logic', id: 'one' }]))).toThrow(/used by piece "num"/);
     s.collections = [{ id: 'notes', label: 'Notes', sampleRows: 0, fields: [{ id: 'text', label: 'Text', type: 'text' }] }];
-    expect(() => applyEdit(s, edit([{ op: 'set_collection', collection: { ...s.collections[0], fields: [{ id: 'text', label: 'Text', type: 'number' }] } }]))).toThrow(/migration/);
+    expect(() => applyEdit(s, edit([{ op: 'set_collection', collection: { ...s.collections[0], fields: [{ id: 'text', label: 'Text', type: 'number' }] } }]))).toThrow(/id and type can't change.*add a NEW field/);
   });
   it('never moves hand-placed pieces when adding at the top, replacing, or moving', () => {
     const s = spec(); s.pieces[0].size = 'small'; s.layout = layoutForPieces(s.pieces);
