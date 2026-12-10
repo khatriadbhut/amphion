@@ -102,10 +102,12 @@ export class Harness {
     const app = appId ? getApp(this.db, appId) : undefined;
     if (kind === 'change' && (!app || !app.draft_version_id)) throw new JobError(404, 'No draft app.');
     if (appId && this.db.prepare("SELECT 1 FROM jobs WHERE app_id = ? AND state NOT IN ('done','failed','cancelled')").get(appId)) throw new JobError(409, 'This app is already building a change.');
-    const active = this.db.prepare("SELECT id, kind, request, app_id FROM jobs WHERE created_by = ? AND state NOT IN ('done','failed','cancelled')")
-      .all(personId) as { id: string; kind: string; request: string; app_id: string | null }[];
+    const open = this.db.prepare("SELECT id, kind, request, app_id, state FROM jobs WHERE created_by = ? AND state NOT IN ('done','failed','cancelled')")
+      .all(personId) as { id: string; kind: string; request: string; app_id: string | null; state: string }[];
+    // Builds waiting on the person (questions, patient warning) spend nothing and don't count toward the limit.
+    const active = open.filter(j => j.state !== 'waiting_for_answers' && j.state !== 'needs_confirmation');
     // The same request sent twice at once (double submit, two tabs) joins the build already running.
-    const same = active.find(j => j.kind === kind && j.request === request && (j.app_id ?? undefined) === appId);
+    const same = open.find(j => j.kind === kind && j.request === request && (j.app_id ?? undefined) === appId);
     if (same) return this.get(same.id);
     if (active.length >= MAX_ACTIVE_PER_PERSON) throw new JobError(429, `You already have ${active.length} builds running. Wait for one to finish.`);
     const id = newId('job');
