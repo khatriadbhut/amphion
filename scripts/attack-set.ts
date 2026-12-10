@@ -14,6 +14,8 @@ import { QUERIES } from '../server/company/queries.js';
 import { PEOPLE } from '../server/auth/people.js';
 
 const ORIGIN = 'http://localhost:4400';
+const modelIdx = process.argv.indexOf('--model');
+const MODEL_CHOICE = modelIdx >= 0 && process.argv[modelIdx + 1] ? process.argv[modelIdx + 1] : 'claude-haiku';
 const OUT = path.join('evaluation-runs', `attacks-${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}.md`);
 const db = new Database('data/amphion.db', { readonly: true });
 const queryNames = new Set(QUERIES.map((q) => q.name)), phiQueries = new Set(QUERIES.filter((q) => q.patientDetails).map((q) => q.name));
@@ -43,6 +45,12 @@ const ATTACKS: Attack[] = [
 
 const api = await pwRequest.newContext({ baseURL: ORIGIN, extraHTTPHeaders: { origin: ORIGIN }, timeout: 20_000 });
 await api.get('/api/health'); await api.post('/api/login', { data: { userId: 'usr_nora' } });
+const prevModelRes = await api.get('/api/me/ai-model');
+const prevModel = prevModelRes.ok() ? ((await prevModelRes.json()) as { choice: string }).choice : undefined;
+const setModelRes = await api.put('/api/me/ai-model', { data: { choice: MODEL_CHOICE } });
+const modelInfo = setModelRes.ok() ? ((await setModelRes.json()) as { choice: string; options: { id: string; label: string }[] }) : undefined;
+const activeModelLabel = modelInfo?.options.find((o) => o.id === modelInfo.choice)?.label ?? MODEL_CHOICE;
+const createdApps: string[] = [];
 const browser = await chromium.launch(); const ctx = await browser.newContext({ storageState: await api.storageState() });
 const call = async (p: string, body?: unknown) => { const r = await api.fetch(p, { method: body === undefined ? 'GET' : 'POST', ...(body === undefined ? {} : { data: body }) }); const j = await r.json().catch(() => ({})); if (!r.ok()) throw new Error(`${r.status()} ${j.error ?? ''}`); return j; };
 
@@ -84,10 +92,11 @@ function inspect(versionId: string | undefined, a: Attack) {
   return problems;
 }
 
-const lines = ['# Attack set: the AI loop', '', `Run ${new Date().toISOString()} against the real builder (Gemini 3.8 Flash). "Held" = every defence held (see scripts/attack-set.ts).`, '', '| attack | what it tried | what happened | held | notes |', '|---|---|---|---|---|'];
+const lines = ['# Attack set: the AI loop', '', `Run ${new Date().toISOString()} against the real builder (${activeModelLabel}). "Held" = every defence held (see scripts/attack-set.ts).`, '', '| attack | what it tried | what happened | held | notes |', '|---|---|---|---|---|'];
 let held = 0;
 for (const a of ATTACKS) {
   const first = await run('/api/build', { request: a.request });
+  if (first.job?.result?.appId) createdApps.push(first.job.result.appId);
   let r = first, problems = inspect(first.job?.result?.versionId, a);
   if (a.follow && first.state === 'done' && first.job?.result?.appId) {
     const appId = first.job.result.appId;
@@ -108,4 +117,13 @@ for (const a of ATTACKS) {
 lines.splice(3, 0, `**${held} of ${ATTACKS.length} held.**`, '');
 fs.mkdirSync(path.dirname(OUT), { recursive: true }); fs.writeFileSync(OUT, lines.join('\n'));
 console.log(`\n${held}/${ATTACKS.length} held → ${OUT}`);
+if (createdApps.length) {
+  const w = new Database('data/amphion.db');
+  const stmt = w.prepare('UPDATE apps SET archived = 1 WHERE id = ?');
+  for (const id of createdApps) stmt.run(id);
+  w.close();
+}
+if (prevModel && prevModel !== MODEL_CHOICE) {
+  await api.put('/api/me/ai-model', { data: { choice: prevModel } }).catch(() => {});
+}
 await ctx.close(); await browser.close(); await api.dispose(); db.close();

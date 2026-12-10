@@ -10,12 +10,17 @@
 <link rel="stylesheet" href="/builder/themes.css">
 </head>
 <body data-phase="empty">
+<svg class="brand-symbols" width="0" height="0" aria-hidden="true">
+  <symbol id="amphion-mark" viewBox="0 0 24 24">
+    <path d="M10 3h4l2 4H8zM7 9h3.4l-.8 1.8h4.8L13.6 9H17l2 4.5H5zM4.2 15.5h4.6L7 20H2zM15.2 15.5h4.6L22 20h-5z"/>
+  </symbol>
+</svg>
 <div class="bgfx" aria-hidden="true"><i></i><i></i></div>
 <svg class="wires" id="wires" aria-hidden="true"></svg>
 <div class="changed" id="changed" role="status" aria-live="polite" hidden><span id="changedNote"></span></div>
 
 <header class="top">
-  <div class="mark" aria-label="Amphion builder"><span class="mark-tile"><svg viewBox="0 0 24 24"><path d="M5 19L19 5M9 5h10v10"/></svg></span></div>
+  <div class="mark" role="img" aria-label="Amphion builder"><span class="mark-tile" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#amphion-mark"/></svg></span></div>
   <div class="appline" id="appline" hidden>
     <span class="led" id="appLed"></span><span id="appTitle">Go-live tracker</span><span class="appstate" id="appState">Draft</span>
   </div>
@@ -139,7 +144,7 @@
 </div>
 
 <div id="forcePublish" class="confirm" role="dialog" aria-modal="true" aria-label="Confirm force publish" hidden><p id="forceText"></p><button id="forceNo" class="ghost">Cancel</button> <button id="forceYes" class="primary">Publish anyway</button></div>
-<div id="login" class="login" hidden><form id="loginForm"><h1>Amphion builder</h1><label for="loginPeople">Sign in as</label><select id="loginPeople"></select><button class="primary">Sign in</button></form></div>
+<div id="login" class="login" hidden><form id="loginForm"><h1><span class="mark-tile" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#amphion-mark"/></svg></span>Amphion builder</h1><label for="loginPeople">Sign in as</label><select id="loginPeople"></select><button class="primary">Sign in</button></form></div>
 <script src="/builder/app.js"></script>
 </body>
 </html>

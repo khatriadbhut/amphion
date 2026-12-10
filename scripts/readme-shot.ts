@@ -18,13 +18,13 @@ await api.post('/api/login', { data: { userId: USER } });
 let APP = posArgs[0] ?? 'app_Bp81rSXm02Ys';
 const listRes = await api.get('/api/apps');
 if (listRes.ok()) {
-  const { apps } = (await listRes.json()) as { apps: Array<{ id: string }> };
-  if (apps.length && !apps.some((a) => a.id === APP)) APP = apps[0].id;
+  const apps = (await listRes.json()) as Array<{ id: string }>;
+  if (Array.isArray(apps) && apps.length && !apps.some((a) => a.id === APP)) APP = apps[0].id;
 }
 const browser = await chromium.launch();
 const ctx = await browser.newContext({ storageState: await api.storageState(), viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2, reducedMotion: 'reduce' });
 const page = await ctx.newPage();
-await page.addInitScript((t) => { localStorage.setItem('amphion:theme', t); }, THEME);
+await page.addInitScript((t) => { localStorage.setItem('amphionTheme', t); }, THEME);
 await page.goto(`${ORIGIN}/?app=${APP}`);
 await page.locator('#preview iframe').waitFor();
 await page.frameLocator('#preview iframe').locator('.k-title').first().waitFor();
@@ -36,7 +36,7 @@ const parts: Record<string, string> = {
   dock: '#dock', dock_apps: '[data-panel="apps"]', dock_about: '[data-panel="about"]', dock_data: '[data-panel="data"]',
   dock_code: '[data-panel="code"]', dock_share: '[data-panel="share"]', dock_connect: '[data-panel="connect"]', dock_settings: '[data-panel="settings"]',
   frame_head: '.frame-head', viewing: '#viewing', arrange: '#arrangeBtn', app: '#preview', caption: '#thread',
-  bar: '#bar', prompt: '#prompt', history: '#bar button[aria-label*="istory" i], #bar .history-btn', send: '#send', ring: '#ring', ring_hub: '#knob',
+  bar: '#bar', prompt: '#prompt', history: '#histBtn', send: '#send', ring: '#ring', ring_hub: '#knob', island: '#island', theme: '#themeBtn',
 };
 const boxes: Record<string, { x: number; y: number; w: number; h: number; visible: boolean; text: string }> = {};
 for (const [name, sel] of Object.entries(parts)) {

@@ -1,5 +1,5 @@
 {
-  "createdAt": "2026-12-07T07:01:52.195Z",
+  "createdAt": "2026-12-08T16:16:15.084Z",
   "note": "Complete, unedited coding-agent sessions for Amphion; only API keys/tokens replaced with [REDACTED-KEY].",
   "details": {
     "claudeCodeSplit": "claude-code/332eb488-cb53-4b1c-91c2-68ef685f6adc.jsonl + .part2.jsonl is one verbatim line-aligned split of the 129 MB session (cat both parts to reproduce the exact full file) to stay under GitHub’s 100 MB per-file limit.",
@@ -64,6 +64,7 @@
     "claude-code/332eb488-cb53-4b1c-91c2-68ef685f6adc-subagents/agent-a9c3311b06a8c75ef.jsonl",
     "claude-code/332eb488-cb53-4b1c-91c2-68ef685f6adc-subagents/agent-aa352a245da648724.jsonl",
     "claude-code/332eb488-cb53-4b1c-91c2-68ef685f6adc-subagents/agent-ac32b8c190bdddb38.jsonl",
+    "claude-code/332eb488-cb53-4b1c-91c2-68ef685f6adc-subagents/agent-ac39d630011d409ff.jsonl",
     "claude-code/332eb488-cb53-4b1c-91c2-68ef685f6adc-subagents/agent-acfc36fc097611eb9.jsonl",
     "claude-code/332eb488-cb53-4b1c-91c2-68ef685f6adc-subagents/agent-ad1f9dbdc5ed2f7c4.jsonl",
     "claude-code/332eb488-cb53-4b1c-91c2-68ef685f6adc-subagents/agent-ad95dc30f555cdd1c.jsonl",
@@ -141,6 +142,7 @@
     "codex/rollout-2026-12-07T04-02-43-01a24d7c-eee0-7f82-8ab8-9868dcfa3507.jsonl",
     "codex/rollout-2026-12-07T04-27-58-01a24d94-0fca-7791-b9f5-8eceaabe3ba6.jsonl",
     "codex/rollout-2026-12-07T08-29-05-01a24e70-ce1f-7862-ba15-0b5347ba93f4.jsonl",
-    "codex/rollout-2026-12-07T08-29-05-01a24e70-ce1f-7b40-a6cf-4e6ca34a19d8.jsonl"
+    "codex/rollout-2026-12-07T08-29-05-01a24e70-ce1f-7b40-a6cf-4e6ca34a19d8.jsonl",
+    "codex/rollout-2026-12-07T19-22-20-01a250c6-e179-7212-afd9-6d23b1dcf3a9.jsonl"
   ]
 }
