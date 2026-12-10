@@ -9,7 +9,10 @@ export * as Charts from 'recharts';
 
 const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ');
 const fmt = (n: unknown, digits?: number) =>
-  typeof n === 'number' && Number.isFinite(n) ? n.toLocaleString('en-US', digits === undefined ? undefined : { minimumFractionDigits: digits, maximumFractionDigits: digits }) : String(n ?? '');
+  typeof n === 'number' && Number.isFinite(n)
+    ? (Math.abs(n) >= 1e15 ? n.toLocaleString('en-US', { notation: 'compact', maximumFractionDigits: 1 })
+      : n.toLocaleString('en-US', digits === undefined ? undefined : { minimumFractionDigits: digits, maximumFractionDigits: digits }))
+    : typeof n === 'number' ? '—' : String(n ?? '');
 
 export type Tone = 'done' | 'waiting' | 'blocked' | 'info' | 'neutral' | 'accent';
 
