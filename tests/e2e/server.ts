@@ -11,6 +11,12 @@ const db = openBuilderDb(); seedPeople(db);
 const usage = { inputTokens: 0, cachedInputTokens: 0, outputTokens: 0 };
 const fixture = new FixtureAiProvider({ resolver: (_i, call) => {
   const job = db.prepare('SELECT request, kind FROM jobs WHERE id = ?').get(call.requestId) as { request: string; kind: string };
+  if (job.kind === 'change' && job.request === 'Replace the stock list with Tripod') {
+    const content = call.purpose === 'keeper'
+      ? { type: 'new', repeats: [], attempts: 0, brief: [], show: [], note: '' }
+      : { ops: [{ op: 'set_rows', collection: 'stock', rows: ['{"item":"Tripod"}'] }], code: [], custom: [], note: 'Stock is ready.' };
+    return { kind: 'ok', content, usage, delayMs: 35 };
+  }
   const questions = /questions/i.test(job.request) ? [{ id: 'audience', header: 'Audience', question: 'Who will see this?', options: [{ label: 'Harmony', description: 'Only Harmony staff open it.' }, { label: 'Prospects', description: 'Shared with people outside Harmony.' }], guess: 0 }, { id: 'history', header: 'History', question: 'Should it keep a history?', options: [{ label: 'Today only', description: 'Shows the latest note.' }, { label: 'Keep history', description: 'Lists every past note by date.' }], guess: 0 }] : [];
   const multi = /multi-piece/i.test(job.request);
   const content = call.purpose === 'plan'

@@ -1,4 +1,5 @@
 import { checkLogicExamples, fixedExampleProblem } from '../logic-checks.js';
+import { days, withCalendarDays } from '../calendar-days.js';
 // SpecApp: renders an app from its app format (shared/app-spec.ts). The generated file passes the spec,
 // the logic functions (as real code) and custom pieces; this component loads data through the bridge,
 // keeps calculator inputs, runs logic safely and draws every piece with the kit.
@@ -155,7 +156,10 @@ const matches = (r: Row, c: any) => {
     case 'empty': return v === null || v === undefined || v === ''; case 'notEmpty': return !(v === null || v === undefined || v === '');
     case 'before_today': return !!v && Date.parse(v) < Date.parse(DATA_TODAY); case 'after_today': return !!v && Date.parse(v) > Date.parse(DATA_TODAY);
     case 'lt': return Number(v) < Number(c.value); case 'gt': return Number(v) > Number(c.value);
-    case 'older_than_days': return !!v && (Date.parse(DATA_TODAY) - Date.parse(v)) / 86400000 > Number(c.value);
+    case 'older_than_days': {
+      const count = days(v, DATA_TODAY);
+      return count !== null && count > Number(c.value);
+    }
   } return true;
 };
 
@@ -195,7 +199,8 @@ export function SpecApp({ spec, logic, custom = {} }: { spec: Spec; logic: Recor
   const sData = siteSrcs.map((src) => useSite(src)); // eslint-disable-line react-hooks/rules-of-hooks
   siteSrcs.forEach((src, i) => { (data as any)[src.name] = sData[i]; });
 
-  const ctx = { inputs, rows: Object.fromEntries(Object.entries(data).map(([k, d]) => [k, d.rows ?? []])), today: DATA_TODAY };
+  const logicData = { inputs, rows: Object.fromEntries(Object.entries(data).map(([k, d]) => [k, d.rows ?? []])), today: DATA_TODAY };
+  const ctx = withCalendarDays(logicData);
   // The generic mount's early ready signal must not precede data/example validation.
   useLayoutEffect(() => { document.getElementById('root')!.dataset.specManaged = 'true'; }, []);
   const checked = useRef(false);
@@ -206,7 +211,7 @@ export function SpecApp({ spec, logic, custom = {} }: { spec: Spec; logic: Recor
     const pending = document.documentElement.dataset.pendingPreview === 'true';
     const problems = [
       ...Object.entries(data).filter(([, d]) => d.error).map(([id, d]) => `data "${id}": ${d.error}`),
-      ...checkLogicExamples(spec.logic ?? [], logic, ctx, pending),
+      ...checkLogicExamples(spec.logic ?? [], logic, logicData, pending),
     ];
     if (pending && problems.length && problems.every(fixedExampleProblem)) {
       // Send complete diagnostics within the bridge's 2,000-character limit.

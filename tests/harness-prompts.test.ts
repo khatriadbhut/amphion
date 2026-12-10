@@ -13,15 +13,17 @@ describe('prompt material', () => {
   it('has no placeholders left', () => {
     for (const t of [RULES, KIT_MANUAL, examplesBlock(), KEEPER_RULES, KEEPER_EXAMPLES]) expect(t).not.toMatch(/TODO\(claude\)/);
   });
-  it('instructs both builders to disclose made-up samples when referenced rows are absent', () => {
+  it('discloses made-up samples and preserves draft rows while replacements are missing', () => {
     const example = HARNESS_EXAMPLES[0];
     const plan = planFor(example);
     const app = example.answer;
     const request = 'Use the rows I pasted from my sheet';
     for (const prompt of [buildPrompt({ request, plan }), editPrompt({ request, app, exchanges: [] })]) {
-      expect(prompt.system).toMatch(/rows are absent from the conversation,\s+build or edit with made-up sample rows/);
-      expect(prompt.system).toContain('say in your reply note that the rows are made up and invite them to paste theirs');
+      expect(prompt.system).toContain('use made-up samples for a new collection and say so in the reply');
+      expect(prompt.system).toContain('keep its rows until the replacements arrive');
     }
+    expect(editPrompt({ request, app, exchanges: [] }).request).toContain('Give an empty array only when the person asks to clear the draft rows.');
+    expect(KEEPER_RULES).toContain('ask: one short question if a replacement depends on rows');
   });
   it('each example plan is valid and agrees with its app (same ids, kinds, order)', () => {
     for (const ex of HARNESS_EXAMPLES) {

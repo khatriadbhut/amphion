@@ -29,6 +29,29 @@ vi.mock('react', async (original) => {
   };
 });
 
+describe('standalone pieces in the kit', () => {
+  it('renders a fixed number without inputs or rows', () => {
+    const html = renderToStaticMarkup(createElement(SpecApp, {
+      spec: { title: 'Spare monitors', collections: [], capabilities: {},
+        pieces: [{ id: 'count', kind: 'number', label: 'Available', logic: 'tally', size: 'small' }] },
+      logic: { tally: () => 6 },
+    }));
+    expect(html).toContain('class="k-big">6</div>');
+    expect(html).not.toContain('No data yet');
+  });
+
+  it('includes both named bar series and their values in the accessible table', () => {
+    const html = renderToStaticMarkup(createElement(SpecApp, {
+      spec: { title: 'Delivery report', collections: [], capabilities: {},
+        pieces: [{ id: 'volume', kind: 'chart', chart: 'bar', title: 'Weekly volume', legend: ['Sent', 'Delivered'], logic: 'volume' }] },
+      logic: { volume: () => [{ x: 'Week 1', y: 14, compare: 12 }, { x: 'Week 2', y: 3, compare: 0 }] },
+    }));
+    expect(html).toContain('<th scope="col">Sent</th><th scope="col">Delivered</th>');
+    expect(html).toContain('<th scope="row">Week 1</th><td>14</td><td>12</td>');
+    expect(html).toContain('<th scope="row">Week 2</th><td>3</td><td>0</td>');
+  });
+});
+
 afterEach(() => { query.capture = false; query.effects = []; query.updates = []; vi.unstubAllGlobals(); });
 
 const columns: QueryColumn[] = [

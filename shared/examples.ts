@@ -30,7 +30,7 @@ export const QUEUE_EXAMPLE: HarnessExample = {
       { id: 'summary', kind: 'stats', size: 'full', title: 'Waiting now', items: [
         { label: 'Waiting for review', logic: 'waiting_count' },
         { label: 'Waiting more than 2 days', logic: 'overdue_count' },
-        { label: 'The oldest has waited', logic: 'oldest_days', unit: 'days', digits: 1 },
+        { label: 'The oldest has waited', logic: 'oldest_days', unit: 'days' },
       ] },
       { id: 'queue', kind: 'queue', size: 'full', hero: true, title: 'Referrals to review', icon: 'flag', source: { collection: 'referrals' },
         titleField: 'reason', subtitleField: 'patient', metaFields: ['customer', 'payer'], dueField: 'received_at',
@@ -43,16 +43,14 @@ export const QUEUE_EXAMPLE: HarnessExample = {
     logic: [
       { id: 'waiting_count', returns: 'number', body: 'return ctx.rows.referrals.filter((r) => r.status === "Waiting").length;',
         examples: [{ ctx: { rows: { referrals: [{ status: 'Waiting' }, { status: 'Reviewed' }, { status: 'Waiting' }] } }, expect: 2 }, { ctx: { rows: { referrals: [] } }, expect: 0 }] },
-      { id: 'overdue_count', returns: 'number', body: [
-        'const limit = Date.parse(ctx.today) - 2 * 86400000;',
-        'return ctx.rows.referrals.filter((r) => r.status === "Waiting" && r.received_at && Date.parse(r.received_at) < limit).length;'].join('\n'),
+      { id: 'overdue_count', returns: 'number',
+        body: 'return ctx.rows.referrals.filter((r) => r.status === "Waiting" && ctx.daysAgo(r.received_at) > 2).length;',
         examples: [{ ctx: { today: '2026-12-04T17:00:00Z', rows: { referrals: [{ status: 'Waiting', received_at: '2026-12-01T12:00:00Z' }, { status: 'Waiting', received_at: '2026-12-04T12:00:00Z' }] } }, expect: 1 }] },
       { id: 'oldest_days', returns: 'number', body: [
-        'const waiting = ctx.rows.referrals.filter((r) => r.status === "Waiting" && r.received_at);',
-        'if (waiting.length === 0) return 0;',
-        'const oldest = Math.min(...waiting.map((r) => Date.parse(r.received_at)));',
-        'return (Date.parse(ctx.today) - oldest) / 86400000;'].join('\n'),
-        examples: [{ ctx: { today: '2026-12-04T17:00:00Z', rows: { referrals: [{ status: 'Waiting', received_at: '2026-12-02T17:00:00Z' }] } }, expect: 2, tolerance: 0.01 }] },
+        'const waiting = ctx.rows.referrals.filter((r) => r.status === "Waiting");',
+        'const ages = waiting.map((r) => ctx.daysAgo(r.received_at)).filter((age) => age !== null);',
+        'return ages.length ? Math.max(...ages) : 0;'].join('\n'),
+        examples: [{ ctx: { today: '2026-12-04T17:00:00Z', rows: { referrals: [{ status: 'Waiting', received_at: '2026-12-02T17:00:00Z' }] } }, expect: 2 }] },
     ],
     custom: {},
     brief: { purpose: ['Clear the referrals the intake agent flagged for a person to check.'], askedFor: ['oldest first', 'show why each is stuck', 'mark reviewed'], saidNoTo: [] },

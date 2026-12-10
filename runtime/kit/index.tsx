@@ -421,13 +421,14 @@ export function ChartPiece<R extends Record<string, any>>({ data, x, y, compare,
   data: R[]; x: keyof R & string; y: keyof R & string; compare?: keyof R & string; target?: { value: number; label: string };
   kind?: 'line' | 'bar'; unit?: string; legend?: [string, string?];
 }) {
+  const comparisonLabel = legend?.[1] ?? 'Comparison';
   const tip = ({ active, payload, label }: any) => active && payload?.length ? (
-    <div className="k-tooltip"><div className="muted">{label}</div>{payload.map((p: any) => <div key={p.dataKey}><b>{fmt(p.value)}{unit}</b> {p.dataKey === compare ? legend?.[1] ?? 'before' : legend?.[0] ?? ''}</div>)}</div>
+    <div className="k-tooltip"><div className="muted">{label}</div>{payload.map((p: any) => <div key={p.dataKey}><b>{fmt(p.value)}{unit}</b> {p.dataKey === compare ? comparisonLabel : legend?.[0] ?? ''}</div>)}</div>
   ) : null;
   const axis = { tickLine: false, axisLine: false, tick: { fontSize: 12 } } as const;
   return (
     <Piece {...piece} skeleton="chart">
-      {legend && <div className="k-legend"><span><i />{legend[0]}</span>{legend[1] && <span><i className="dash" />{legend[1]}</span>}</div>}
+      {legend && <div className={cx('k-legend', kind === 'bar' && 'bars')}><span><i />{legend[0]}</span>{compare && legend[1] && <span><i className="compare" />{legend[1]}</span>}</div>}
       <div className="k-chart">
         <ResponsiveContainer width="100%" height="100%">
           {kind === 'bar' ? (
@@ -436,6 +437,7 @@ export function ChartPiece<R extends Record<string, any>>({ data, x, y, compare,
               <XAxis dataKey={x} {...axis} /><YAxis {...axis} width={44} />
               <Tooltip content={tip} cursor={{ fill: 'var(--hover)' }} />
               <Bar dataKey={y} fill="var(--chart-bar)" radius={[4, 4, 0, 0]} maxBarSize={28} isAnimationActive={false} />
+              {compare && <Bar dataKey={compare} fill="var(--chart-compare)" radius={[4, 4, 0, 0]} maxBarSize={28} isAnimationActive={false} />}
               {target && <ReferenceLine y={target.value} stroke="var(--chart-compare)" strokeDasharray="4 4" label={{ value: target.label, position: 'insideTopLeft', fill: 'var(--muted)', fontSize: 12, dy: -14 }} />}
             </BarChart>
           ) : (
@@ -455,7 +457,16 @@ export function ChartPiece<R extends Record<string, any>>({ data, x, y, compare,
         </ResponsiveContainer>
       </div>
       <div className="vh">
-        <table><caption>{piece.title}</caption><tbody>{data.map((d, i) => <tr key={i}><th>{String(d[x])}</th><td>{fmt(d[y])}{unit}</td></tr>)}</tbody></table>
+        <table>
+          <caption>{piece.title}</caption>
+          {(legend || compare) && <thead><tr><td /><th scope="col">{legend?.[0] ?? 'Value'}</th>{compare && <th scope="col">{comparisonLabel}</th>}</tr></thead>}
+          <tbody>{data.map((d, i) => (
+            <tr key={i}>
+              <th scope="row">{String(d[x])}</th><td>{fmt(d[y])}{unit}</td>
+              {compare && <td>{d[compare] == null ? '—' : `${fmt(d[compare])}${unit}`}</td>}
+            </tr>
+          ))}</tbody>
+        </table>
       </div>
     </Piece>
   );

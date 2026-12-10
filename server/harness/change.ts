@@ -174,7 +174,7 @@ export async function runChange(h: Harness, c: JobContext) {
         if (sameDesign && !Object.keys(draft.replacements).length) { answerOnly(); return; }
         const checked = await h.checked(c, candidate);
         problems = checked.problems;
-        if (!problems.length) { c.note = sameDesign ? 'Updated the draft rows.' : edit.note; await h.hold(c, checked, draft, sameDesign); return; }
+        if (!problems.length) { c.note = edit.note; await h.hold(c, checked, draft, sameDesign); return; }
       } catch (e) { problems = problemsOf(e); }
       pieceId = undefined;
     }

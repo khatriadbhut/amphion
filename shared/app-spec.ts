@@ -104,6 +104,7 @@ export function pieceLogicIds(piece: Piece): string[] {
 // ---------- logic: small named functions, written inside the JSON ----------
 // The body is plain JavaScript returning a value. It receives one argument `ctx`:
 //   ctx.inputs  (values of `inputs` pieces), ctx.rows.<collection or query id> (arrays), ctx.today (data clock, ISO).
+//   ctx.days(from, to) and ctx.daysAgo(date) count signed calendar days between ISO dates.
 // The plan writes 2–3 worked examples per formula BEFORE code (decision I-2); our checks run them.
 export const LogicSchema = z.object({
   id,

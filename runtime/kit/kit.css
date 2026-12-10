@@ -408,7 +408,9 @@ select.k-input { appearance: none; background-image: var(--select-chevron); back
 .k-tooltip b { color: var(--ink); font-weight: 500; }
 .k-legend { display: flex; gap: 14px; color: var(--muted); font-size: 12px; padding: 0 0 4px; }
 .k-legend i { display: inline-block; width: 14px; height: 2px; background: var(--chart-line); vertical-align: middle; margin-right: 6px; }
-.k-legend i.dash { background: repeating-linear-gradient(90deg, var(--chart-compare) 0 4px, transparent 4px 7px); }
+.k-legend i.compare { background: repeating-linear-gradient(90deg, var(--chart-compare) 0 4px, transparent 4px 7px); }
+.k-legend.bars i { width: 8px; height: 8px; border-radius: 2px; background: var(--chart-bar); }
+.k-legend.bars i.compare { background: var(--chart-compare); }
 
 .vh { position: absolute !important; inset-block-start: 0; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 

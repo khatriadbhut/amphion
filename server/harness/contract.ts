@@ -165,7 +165,7 @@ export const KeeperSchema = z.object({
   /** Which earlier exchanges Flash should see (default: the last 2; up to ~5 on repeats). */
   show: z.array(z.number().int().min(0)).max(6),
   note: z.string().max(300),
-  /** On the 3rd similar attempt: one short question instead of another try. */
+  /** One short question for missing replacement rows, or on the third similar attempt. */
   ask: z.string().max(200).optional(),
 }).strict();
 export type Keeper = z.infer<typeof KeeperSchema>;
