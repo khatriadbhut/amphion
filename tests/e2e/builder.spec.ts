@@ -661,3 +661,50 @@ test('the bar owns keyboard input focus without an inner focus rectangle', async
   expect(await page.locator('#prompt').evaluate(el => getComputedStyle(el).outlineStyle)).toBe('none');
   expect(await page.locator('#bar').evaluate(el => getComputedStyle(el).boxShadow)).toContain('2px');
 });
+
+
+test('Arrange mode starts from the heights people see, not the stored minimums', async ({ page }) => {
+  await signIn(page); await page.locator('#prompt').fill('Build a tall-piece board'); await page.locator('#send').click();
+  await expect(page.locator('#knobNum')).toHaveText('v1');
+  const f = page.frameLocator('#preview iframe');
+  const seen = await f.locator('[data-area="a"]').evaluate(el => el.getBoundingClientRect().height);
+  await page.getByRole('button',{name:'Arrange',exact:true}).click();
+  const box = f.locator('.k-arrange-box[data-id="a"]');
+  await expect(box).toBeVisible();
+  await expect.poll(() => box.evaluate(el => el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(seen - 12);
+  await page.waitForTimeout(500);
+  // while dragging, the drop preview shows the size it will land and save at: the real height, not the stored minimum
+  const cell = await f.locator('.k-grid-squares').evaluate(e => Number((e as HTMLElement).dataset.unit) * 4);
+  const b = (await box.boundingBox())!;
+  await page.mouse.move(b.x + b.width / 2, b.y + 20); await page.mouse.down();
+  await page.mouse.move(b.x + b.width / 2, b.y + 20 + cell * 6, { steps: 8 });
+  const [, rows] = ((await f.locator('.k-arrange-land span').textContent()) ?? '').match(/× ([\d.]+)/) ?? [];
+  expect(Number(rows)).toBeGreaterThanOrEqual(Math.floor((seen / cell) * 4) / 4 - 0.25);
+  await page.mouse.up();
+  // nothing overlaps after growing
+  const rects = await f.locator('.k-arrange-box').evaluateAll(els => els.map(e => e.getBoundingClientRect()).map(r => ({ l: r.left, r: r.right, t: r.top, b: r.bottom })));
+  for (const a of rects) for (const b of rects) if (a !== b) expect(a.l < b.r - 1 && b.l < a.r - 1 && a.t < b.b - 1 && b.t < a.b - 1).toBe(false);
+});
+
+test('Cmd plus and minus zoom the app in the editor, Cmd 0 resets, keys work from inside the app too', async ({ page }) => {
+  await signIn(page); await page.locator('#prompt').fill('Build a multi-piece board'); await page.locator('#send').click();
+  await expect(page.locator('#knobNum')).toHaveText('v1');
+  const iframe = page.locator('#preview iframe');
+  await page.locator('body').click({ position: { x: 5, y: 5 } });
+  await page.keyboard.press('ControlOrMeta+Equal');
+  await expect(page.locator('#zoomBtn')).toHaveText('110%');
+  await expect(iframe).toHaveCSS('transform', /matrix\(1\.1, 0, 0, 1\.1/);
+  await page.keyboard.press('ControlOrMeta+Minus'); await page.keyboard.press('ControlOrMeta+Minus');
+  await expect(page.locator('#zoomBtn')).toHaveText('90%');
+  // the frame keeps filling the canvas at any zoom
+  const [outer, inner] = await Promise.all([page.locator('#preview').boundingBox(), iframe.boundingBox()]);
+  expect(Math.abs(inner!.width - outer!.width)).toBeLessThan(2);
+  // keys pressed with focus inside the sealed app reach the builder
+  await page.frameLocator('#preview iframe').locator('body').click({ position: { x: 5, y: 5 } });
+  await page.keyboard.press('ControlOrMeta+Equal');
+  await expect(page.locator('#zoomBtn')).toBeHidden();             // back to 100%
+  await page.keyboard.press('ControlOrMeta+Equal');
+  await page.locator('#zoomBtn').click();
+  await expect(page.locator('#zoomBtn')).toBeHidden();
+  await expect(iframe).toHaveCSS('transform', 'none');
+});

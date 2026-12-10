@@ -23,6 +23,7 @@ import {
   distributePieces,
   equalWidths,
   findFit,
+  growToContent,
   inspectSectionCandidates,
   makeSection,
   minimumSize,
@@ -59,6 +60,13 @@ const SCROLL_MAX_SPEED = 18;
 
 export function builderControls(send: (message: unknown) => void) {
   const report = (event: string, value: unknown) => send({ amphion: 1, kind: 'report', event, value });
+  // Editor zoom keys pressed while focus is inside the app go to the builder, which scales the frame.
+  document.addEventListener('keydown', (e) => {
+    if (!(e.metaKey || e.ctrlKey) || e.altKey) return;
+    const step = e.key === '=' || e.key === '+' ? 'in' : e.key === '-' || e.key === '_' ? 'out' : e.key === '0' ? 'reset' : '';
+    if (!step) return;
+    e.preventDefault(); report('zoom', step);
+  }, true);
   let L: Layout | undefined;
   let undo: Layout[] = [];
   let redo: Layout[] = [];
@@ -1374,6 +1382,18 @@ export function builderControls(send: (message: unknown) => void) {
   }
 
   const onLayoutRendered = () => { if (L && layer) requestAnimationFrame(place); };
+  // Arrange works on the stored layout, whose heights are small minimums; the renderer reports each piece's measured
+  // content height. Once per arrange session, grow pieces to what people see so drags, drops and saves use real sizes.
+  let contentFitted = false;
+  const onContentHeights = (e: Event) => {
+    if (!L || contentFitted) return;
+    const need = (e as CustomEvent<Record<string, number>>).detail ?? {};
+    if (!Object.keys(need).length) return;
+    contentFitted = true;
+    const fitted = growToContent(L, need);
+    if (!fitted.changed) return;
+    L = syncSectionBounds(fitted.layout); publish(L); requestAnimationFrame(() => requestAnimationFrame(place));
+  };
 
   function end() {
     stopAutoScroll();
@@ -1385,6 +1405,7 @@ export function builderControls(send: (message: unknown) => void) {
     publish(null); document.removeEventListener('keydown', onKey);
     window.removeEventListener('resize', place);
     window.removeEventListener('amphion:layout-rendered', onLayoutRendered);
+    window.removeEventListener('amphion:content-heights', onContentHeights);
   }
 
   let themeMorphTimer = 0;
@@ -1424,7 +1445,8 @@ export function builderControls(send: (message: unknown) => void) {
       setCodeHover(undefined);
       const next = msg.layout?.placed && Array.isArray(msg.layout.order) ? structuredClone(msg.layout) as Layout : undefined;
       if (!next) { end(); return; }
-      L = next; undo = []; redo = []; finePinned = false;
+      L = next; undo = []; redo = []; finePinned = false; contentFitted = false;
+      window.addEventListener('amphion:content-heights', onContentHeights);
       grid()?.setAttribute('data-arranging', '');
       publish(L); document.addEventListener('keydown', onKey); window.addEventListener('resize', place);
       window.addEventListener('amphion:layout-rendered', onLayoutRendered);

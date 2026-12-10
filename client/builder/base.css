@@ -609,3 +609,5 @@ textarea{font:inherit;color:var(--ink);background:var(--panel-2);border:1px soli
 .usage-table td{padding:7px 0;border-bottom:1px solid var(--line);color:var(--ink)}
 .usage-table th:not(:first-child),.usage-table td:not(:first-child){text-align:right}
 .usage-fail{color:var(--muted)}
+.zoom-chip{font:500 12px/1 var(--mono);min-width:48px;justify-content:center}
+#preview.zoomed{overflow:hidden}
