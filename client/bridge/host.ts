@@ -21,6 +21,7 @@ export interface HostOptions {
   onHoverPiece?: (id: string | null) => void;
   onArranged?: (layout: unknown) => void;
   onArrangeStatus?: (text: string) => void;
+  onZoom?: (step: 'in' | 'out' | 'reset') => void;
   onArrangeState?: (state: unknown) => void;
   onArrangeError?: (message: string) => void;
   onError?: (message: string) => void;
@@ -145,6 +146,7 @@ export class BridgeHost {
       }
       else if (m.event === 'arrange_error' && typeof m.value === 'string') this.opts.onArrangeError?.(m.value.slice(0, 200));
       else if (m.event === 'arrange_status' && typeof m.value === 'string') this.opts.onArrangeStatus?.(m.value.slice(0, 160));
+      else if (m.event === 'zoom' && ['in', 'out', 'reset'].includes(m.value)) this.opts.onZoom?.(m.value);
       else if (m.event === 'height' && typeof m.value === 'number' && m.value > 0 && m.value < 100_000) this.opts.onHeight?.(m.value);
       return this.log(true, 'report');
     }

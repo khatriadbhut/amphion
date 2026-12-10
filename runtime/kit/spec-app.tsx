@@ -360,6 +360,8 @@ function SquareGrid({ layout: saved, pieces, render }: { layout: Layout; pieces:
       next[area.dataset.area!] = Math.max(1, Math.ceil((height + gap) / u));
     });
     el.removeAttribute('data-measuring');
+    // Arrange mode (builder controls) uses this to start from the sizes people see.
+    window.dispatchEvent(new CustomEvent('amphion:content-heights', { detail: next }));
     setNeed((n) => (Object.keys(next).length === Object.keys(n).length && Object.keys(next).every((k) => n[k] === next[k]) ? n : next));
   }, [u, gap]);
 

@@ -420,12 +420,52 @@ async function openVersion(id: string, published = false, opts?: { awaitReady?: 
     onDead: reason => { if (reason !== 'closed') toast(reason); },
     onOpen: url => showLink(url), onDownload: saveFile,
     onPointer: kind => { if (kind === 'down') { historyPanel.close(false); closeVersions(); } },
+    onZoom: step => zoomBy(step),
   });
   S.frame.iframe.title = `App preview v${frame.versionN}`;
+  applyZoom();
   $('building').hidden = true;
   if (S.split) void renderSplitContent();
   if (readyPromise) await readyPromise;
 }
+// Editor zoom (the user, 10 Dec): Cmd/Ctrl + = / - / 0 scale the app in the editor like browser zoom does, without
+// zooming the builder around it. The frame keeps its own coordinates (it gets a viewport of container ÷ zoom and is
+// scaled back to fit), so Arrange-mode dragging needs no changes. Remembered per browser.
+const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2];
+let zoom = (() => { try { const z = Number(localStorage.getItem('amphionZoom')); return ZOOM_STEPS.includes(z) ? z : 1; } catch { return 1; } })();
+function applyZoom() {
+  const iframe = S.frame?.iframe;
+  if (iframe) {
+    const scaled = zoom !== 1;
+    iframe.style.flex = scaled ? 'none' : '';
+    iframe.style.width = scaled ? `${100 / zoom}%` : '';
+    iframe.style.height = scaled ? `${100 / zoom}%` : '';
+    iframe.style.transform = scaled ? `scale(${zoom})` : '';
+    iframe.style.transformOrigin = scaled ? '0 0' : '';
+  }
+  $('preview').classList.toggle('zoomed', zoom !== 1);
+  const btn = $('zoomBtn'); btn.hidden = zoom === 1; btn.textContent = `${Math.round(zoom * 100)}%`;
+  btn.setAttribute('aria-label', `Zoom ${Math.round(zoom * 100)}%. Reset to 100%`);
+}
+function zoomBy(step: 'in' | 'out' | 'reset') {
+  const i = ZOOM_STEPS.indexOf(zoom);
+  zoom = step === 'reset' ? 1 : ZOOM_STEPS[Math.max(0, Math.min(ZOOM_STEPS.length - 1, i + (step === 'in' ? 1 : -1)))];
+  try { localStorage.setItem('amphionZoom', String(zoom)); } catch { /* private window: zoom just isn't remembered */ }
+  applyZoom();
+}
+$('zoomBtn').onclick = () => zoomBy('reset');
+function zoomKey(e: KeyboardEvent): 'in' | 'out' | 'reset' | undefined {
+  if (!(e.metaKey || e.ctrlKey) || e.altKey) return;
+  if (e.key === '=' || e.key === '+') return 'in';
+  if (e.key === '-' || e.key === '_') return 'out';
+  if (e.key === '0') return 'reset';
+}
+document.addEventListener('keydown', e => {
+  const step = zoomKey(e);
+  if (!step || !S.frame) return;
+  e.preventDefault(); zoomBy(step);
+}, true);
+
 function showLink(url: string) {
   historyPanel.close(false); hideChangedCaption(true);
   const box = $('warn'); box.replaceChildren();
