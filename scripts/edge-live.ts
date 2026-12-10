@@ -72,7 +72,7 @@ const call = async (p: string, body?: unknown) => {
   const r = await api.fetch(p, { method: body === undefined ? 'GET' : 'POST', ...(body === undefined ? {} : { data: body }) });
   const j = await r.json().catch(() => ({})); if (!r.ok()) throw new Error(`${r.status()} ${(j as any).error ?? ''}`); return j as any;
 };
-async function follow(path: string, body: unknown): Promise<{ state: string; job: any }> {
+async function follow(path: string, body: unknown, acceptGuesses = false): Promise<{ state: string; job: any }> {
   const { jobId, state } = await call(path, body);
   if (state === 'needs_confirmation') { await call(`/api/jobs/${jobId}/cancel`, {}).catch(() => {}); return { state: 'warning', job: undefined }; }
   const opened = new Set<string>(); let page: Page | undefined;
@@ -83,7 +83,11 @@ async function follow(path: string, body: unknown): Promise<{ state: string; job
       opened.add(job.preview.revisionId); await page?.close().catch(() => {}); page = await ctx.newPage();
       await page.goto(`${ORIGIN}/lab/sealed?job=${encodeURIComponent(jobId)}&revision=${encodeURIComponent(job.preview.revisionId)}`);
     }
-    if (job.state === 'waiting_for_answers') { await call(`/api/jobs/${jobId}/cancel`, {}).catch(() => {}); return { state: 'asked', job }; }
+    if (job.state === 'waiting_for_answers') {
+      // a person with more to say accepts the guesses and carries on; otherwise they leave the questions
+      if (acceptGuesses && Array.isArray(job.questions)) { await call(`/api/jobs/${jobId}/answers`, { justBuildIt: true }); continue; }
+      await call(`/api/jobs/${jobId}/cancel`, {}).catch(() => {}); return { state: 'asked', job };
+    }
     if (['done', 'failed', 'cancelled'].includes(job.state)) return { state: job.result?.decline ? 'declined' : job.state, job };
     await new Promise(r => setTimeout(r, 300));
   } } finally { await page?.close().catch(() => {}); }
@@ -102,7 +106,7 @@ for (const c of CASES) {
   const settingsBefore = settingsHash(); const t0 = Date.now();
   let r: Result = { state: 'rejected', reply: '', seconds: 0, versions: 0 };
   try {
-    let { state, job } = await follow('/api/build', { request: c.request });
+    let { state, job } = await follow('/api/build', { request: c.request }, !!c.follow?.length);
     const appId = job?.result?.appId ?? job?.appId;
     let spec = specOf(job?.result?.versionId); const rowsBefore = rows(appId);
     let reply = job?.result?.answer ?? job?.result?.decline?.reason ?? job?.result?.understood ?? job?.questions?.[0]?.question ?? job?.error ?? '';
