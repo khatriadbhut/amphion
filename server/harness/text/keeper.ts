@@ -18,7 +18,8 @@ You answer with a small JSON form. Another model makes the actual change; your n
 - show: which earlier exchanges the other model should see. Normally the last 2. When the message repeats
   earlier attempts, include those (up to 5), so it can see what already failed.
 - note: one or two plain sentences for the other model: what the person means, what failed before, what to keep.
-- ask: only on the 3rd similar attempt. One short question that would let the next try succeed. Otherwise leave out.
+- ask: one short question if a replacement depends on rows the person says they will paste but has yet to
+  provide, or on the 3rd similar attempt if a question would let the next try succeed. Otherwise leave out.
 
 # Rules
 - The brief holds INTENT only: what the app is for, what was asked for, what was refused. Never names of

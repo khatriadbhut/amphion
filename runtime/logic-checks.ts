@@ -1,3 +1,5 @@
+import { withCalendarDays } from './calendar-days.js';
+
 export interface LogicCheck { id: string; returns: string; examples?: { ctx: Record<string, unknown>; expect: unknown; tolerance?: number }[] }
 export function fixedExampleProblem(message: string) {
   const match = /^logic "([a-z][a-z0-9_]{0,47})" example ([1-3]): result does not match the plan's fixed expected value\b/.exec(message);
@@ -29,9 +31,9 @@ export function checkLogicExamples(definitions: LogicCheck[], fns: Record<string
   const problems: string[] = [];
   const mismatches: string[] = [];
   for (const l of definitions) {
-    const run = (input: unknown, label: string, example?: NonNullable<LogicCheck['examples']>[number]) => {
+    const run = (input: typeof ctx, label: string, example?: NonNullable<LogicCheck['examples']>[number]) => {
       try {
-        const value = fns[l.id](structuredClone(input));
+        const value = fns[l.id](withCalendarDays(structuredClone(input)));
         const type = l.returns === 'list' ? Array.isArray(value) : l.returns === 'object' ? !!value && typeof value === 'object' && !Array.isArray(value) : typeof value === l.returns;
         if (!valid(value) || (value !== null && !type)) problems.push(`logic "${l.id}" ${label}: return a finite ${l.returns} (null is allowed); do not return undefined`);
         else if (example && !equal(value, example.expect, example.tolerance)) {

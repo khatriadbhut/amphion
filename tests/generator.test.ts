@@ -7,6 +7,7 @@ import { generateSource, parseSpec, SpecError } from '../server/apps/generator.j
 import { checkSpecCode } from '../server/apps/checks.js';
 import { compileApp, CompileError } from '../server/apps/compile.js';
 import { sampleRows } from '../server/apps/sample-data.js';
+import { withCalendarDays } from '../runtime/calendar-days.js';
 import { referralRows, statusDonut } from './fixtures/referral-analysis.js';
 
 const clone = <T,>(x: T): T => JSON.parse(JSON.stringify(x));
@@ -24,7 +25,7 @@ describe('the three harness examples', () => {
       for (const l of spec.logic) {
         const fn = new Function('ctx', l.body) as (c: any) => any;
         for (const e of l.examples) {
-          const got = fn({ inputs: {}, rows: {}, today: '2026-12-04T17:00:00Z', ...e.ctx });
+          const got = fn(withCalendarDays({ inputs: {}, rows: {}, today: '2026-12-04T17:00:00Z', ...e.ctx }));
           if (typeof e.expect === 'number' && e.tolerance !== undefined) expect(Math.abs(got - e.expect)).toBeLessThanOrEqual(e.tolerance);
           else expect(got).toEqual(e.expect);
         }
@@ -64,6 +65,28 @@ describe('hard-rule checks', () => {
     ['const x = 1;', 'logic-returns'],
   ])('%s → %s', (body, rule) => {
     expect(checkSpecCode(withLogic(body)).map((i) => i.rule)).toContain(rule);
+  });
+  it.each([
+    'const today = Date.parse(ctx.today); return Math.floor((today - Date.parse("2026-11-09")) / 86400000);',
+    'const today = new Date(ctx.today); const end = today.getTime(); return end - new Date("2026-11-09").getTime();',
+  ])('routes timestamp arithmetic to calendar-day repair', body => {
+    expect(checkSpecCode(withLogic(body))).toContainEqual(expect.objectContaining({
+      rule: 'calendar-day-arithmetic', fix: expect.stringContaining('ctx.daysAgo'),
+    }));
+  });
+  it('allows date parsing, comparisons, and formatting without date arithmetic', () => {
+    expect(checkSpecCode(withLogic('const cutoff = Date.parse(ctx.today); return Date.parse("2026-11-09") < cutoff ? 2 * 3 : 0;'))).toEqual([]);
+    expect(checkSpecCode(withLogic('if (ctx.today) { const n = Date.parse(ctx.today); return n > 0 ? 1 : 0; } const n = 2; return n * 3;'))).toEqual([]);
+    expect(checkSpecCode(withLogic('return new Date(ctx.today).toLocaleDateString();'))).toEqual([]);
+  });
+  it('catches a missing runtime input even if a worked example supplies it', () => {
+    const spec = withLogic('return Number(ctx.inputs["tally"]) || null;');
+    spec.logic[0].examples = [{ ctx: { inputs: { tally: 6 } }, expect: 6 }];
+    expect(checkSpecCode(spec)).toContainEqual(expect.objectContaining({
+      rule: 'missing-logic-input', message: expect.stringContaining('tally'),
+    }));
+    spec.pieces.push({ id: 'tally_entry', kind: 'inputs', size: 'medium', fields: [{ id: 'tally', label: 'Tally', type: 'number', initial: 6 }] });
+    expect(checkSpecCode(spec)).toEqual([]);
   });
   it('checks custom pieces too, including imports and raw HTML', () => {
     const s = clone(QUEUE_EXAMPLE.answer) as any;

@@ -375,7 +375,14 @@ function budget(job?: Job) {
   circle.style.strokeDashoffset = `${job ? length * (1 - job.budget.remainingActiveMs / job.budget.activeLimitMs) : 0}`;
   if (active) requestAnimationFrame(() => { circle.style.transition = `stroke-dashoffset ${job!.budget.remainingActiveMs}ms linear`; circle.style.strokeDashoffset = `${length}`; });
 }
-function closeFrame() { const old = S.frame; S.frame = undefined; S.frameKey = undefined; if (old) { old.iframe.remove(); old.host.kill('closed'); } preview.replaceChildren(); }
+function closeFrame() {
+  const old = S.frame;
+  S.frame = undefined;
+  S.frameKey = undefined;
+  delete document.body.dataset.ready;
+  if (old) { old.iframe.remove(); old.host.kill('closed'); }
+  preview.replaceChildren();
+}
 function themedSrc(src: string) {
   const url = new URL(src);
   if (S.theme === 'dark') url.searchParams.set('theme', 'dark');
@@ -672,7 +679,8 @@ async function finishJob(job: Job) {
     if (job.result?.appId) {
       S.focusPiece = job.result.pieceIds?.[0]; await openApp(job.result.appId);
       const v = S.versions.find(x => x.id === job.result?.versionId) ?? S.versions[0];
-      if (v) showChangedCaption(`v${v.n} · ${v.summary}`);
+      if (job.result.answer) { setHistoryTab('chat'); openHistory(true); }
+      else if (v) showChangedCaption(`v${v.n} · ${v.summary}`);
     } else {
       if (S.app) { await refresh(); if (S.app.draftVersionId) await openVersion(S.app.draftVersionId); }
       const line = job.result?.answer ?? job.result?.decline?.reason ?? (job.result?.dismissed ? 'Question dismissed. Tell me what to change next.' : 'Tell me what to change next.');

@@ -37,6 +37,7 @@ export interface JobRow {
   created_at: string; updated_at: string; created_by: string; result: string | null;
   base_version_id: string | null; base_revision: number | null; meta: string;
 }
+const rowCount = (count: number, noun = 'row') => `${count} ${noun}${count === 1 ? '' : 's'}`;
 interface DraftRows {
   rows: ReturnType<typeof sampleRows>;
   report: SeedReport[];
@@ -447,7 +448,7 @@ export class Harness {
       examples: logic.examples.filter((_, index) => !drops.get(logic.id)?.has(index)),
     })) };
     const checked = await this.checkCandidate(c, candidate);
-    await this.hold(c, checked, { rows, provided, replacements, fills, report: c.seedReport ?? [] });
+    await this.hold(c, checked, { rows, provided, replacements, fills, report: c.seedReport ?? [] }, pending.rowsOnly);
   }
   save(c: JobContext) {
     if (!this.alive(c)) { this.fail(c); return; }
@@ -467,12 +468,8 @@ export class Harness {
       } else {
         const app = getApp(this.db, c.row.app_id!)!;
         if (app.draft_version_id !== c.row.base_version_id || app.revision !== c.row.base_revision) throw new JobError(409, 'The draft changed while this was building. Retry your change.');
-        if (p.rowsOnly) version = getVersion(this.db, app.draft_version_id!)!;
-        else {
-          const latest = this.db.prepare('SELECT id FROM versions WHERE app_id = ? ORDER BY n DESC LIMIT 1').pluck().get(app.id);
-          version = addVersion(this.db, app.id, { ...first, basedOnId: app.draft_version_id !== latest ? app.draft_version_id : null });
-        }
       }
+      const rowNotes: string[] = [];
       for (const [collection, rows] of Object.entries(p.rows)) {
         const fills = Object.hasOwn(p.fills ?? {}, collection) ? p.fills![collection] : undefined;
         if (fills) {
@@ -486,10 +483,13 @@ export class Harness {
           continue;
         }
         const previous = Object.hasOwn(p.replacements ?? {}, collection) ? p.replacements![collection] : undefined;
+        let removed = 0;
+        let sampleOnly = false;
         if (previous) {
           const existing = this.storedDraftRows(c.row.app_id!, collection);
           if (!isDeepStrictEqual(previous, existing.map(({ id, rev }) => ({ id, rev })))) throw new JobError(409, 'The draft rows changed while this was building. Retry your change.');
-          this.db.prepare('DELETE FROM app_data WHERE app_id = ? AND collection = ? AND is_sample = 1').run(c.row.app_id, collection);
+          removed = this.db.prepare('DELETE FROM app_data WHERE app_id = ? AND collection = ? AND is_sample = 1').run(c.row.app_id, collection).changes;
+          sampleOnly = existing.every(row => !row.provided);
         } else {
           if (c.original?.collections.some(prior => prior.id === collection)) continue;
           if (this.db.prepare('SELECT 1 FROM app_data WHERE app_id = ? AND collection = ? AND is_sample = 1').get(c.row.app_id, collection)) continue;
@@ -499,14 +499,30 @@ export class Harness {
         const provided = Number(p.provided?.includes(collection) ?? false);
         const insert = this.db.prepare('INSERT INTO app_data (id, app_id, collection, row, is_sample, created_by, created_at, updated_at, provided) VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?)');
         rows.forEach((row, i) => insert.run(`${batch}_${String(i).padStart(digits, '0')}`, c.row.app_id, collection, JSON.stringify(row), c.row.created_by, timestamp, timestamp, provided));
+        if (p.rowsOnly && previous && (removed || rows.length)) {
+          const label = p.spec.collections.find(col => col.id === collection)!.label;
+          const oldRows = rowCount(removed, sampleOnly ? 'sample row' : 'draft row');
+          if (!removed) rowNotes.push(`Added ${rowCount(rows.length)} to ${label}.`);
+          else if (!rows.length) rowNotes.push(`Cleared ${oldRows} from ${label}.`);
+          else rowNotes.push(`Replaced ${oldRows} in ${label} with ${rowCount(rows.length)}.`);
+        }
+      }
+      if (!version) {
+        // A visible row replacement gets its own draft version so version-based viewers can refresh.
+        if (p.rowsOnly) {
+          if (!rowNotes.length) throw new JobError(409, 'No draft rows changed.');
+          first.summary = rowNotes.join(' ');
+        }
+        const latest = this.db.prepare('SELECT id FROM versions WHERE app_id = ? ORDER BY n DESC LIMIT 1').pluck().get(c.row.app_id);
+        version = addVersion(this.db, c.row.app_id!, { ...first, basedOnId: c.row.base_version_id !== latest ? c.row.base_version_id : null });
       }
       this.db.prepare('UPDATE messages SET version_id = ?, note = ? WHERE id = ?').run(version.id, first.summary, c.messageId);
       this.db.prepare("INSERT INTO messages (id, app_id, role, text, version_id, created_at, job_id) VALUES (?, ?, 'amphion', ?, ?, ?, ?)")
         .run(newId('msg'), c.row.app_id, first.summary, version.id, now(), c.row.id);
       this.db.prepare('UPDATE apps SET title = ? WHERE id = ?').run(p.spec.title, c.row.app_id);
-      if (!p.rowsOnly) this.db.prepare('DELETE FROM app_memory WHERE app_id = ?').run(c.row.app_id);
+      this.db.prepare('DELETE FROM app_memory WHERE app_id = ?').run(c.row.app_id);
       this.db.prepare('UPDATE jobs SET pending_revision = NULL WHERE id = ?').run(c.row.id);
-      this.finish(c, p.rowsOnly ? { answer: first.summary } : { appId: c.row.app_id, versionId: version.id,
+      this.finish(c, { appId: c.row.app_id, versionId: version.id, ...(p.rowsOnly ? { answer: first.summary } : {}),
         pieceIds: p.spec.pieces.filter(piece => !c.original || JSON.stringify(c.original.pieces.find(old => old.id === piece.id)) !== JSON.stringify(piece)).map(piece => piece.id) });
     })();
   }

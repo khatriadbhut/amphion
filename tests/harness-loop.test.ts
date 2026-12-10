@@ -317,6 +317,9 @@ describe('create lifecycle', () => {
         { ctx: JSON.stringify(context), expect: '12' },
         { ctx: '{"inputs":{"n":5}}', expect: '10' },
       ] }];
+      p.outline.push({ id: 'entry', kind: 'inputs', size: 'medium', does: 'Provide the number' });
+      b.pieces.push({ id: 'entry', kind: 'inputs', size: 'medium', title: 'Number to double',
+        fields: [{ id: 'n', label: 'Number', type: 'number', initial: 0 }] });
       b.logic = [{ id: 'total', body: 'return (ctx.inputs.n ?? 0) * 2;', returns: 'number' }];
       if (supplied) {
         b.collections = [{ id: 'invoices', label: 'Invoices', sampleRows: 0, fields: [{ id: 'amount', label: 'Amount', type: 'number' }] }];
@@ -677,10 +680,11 @@ describe('guarded build seeds', () => {
     expect(fixture.calls.map(call => call.purpose)).toEqual(['plan', 'build']);
   });
 
-  it('replaces draft rows atomically, keeps the design version, and preserves an explicit clear on later edits', async () => {
+  it('versions committed row replacements, keeps identical rows as a no-op, and preserves an explicit clear', async () => {
     const b = seededBuild();
     const replace = (rows: unknown[]) => ok(edit([{ op: 'set_rows', collection: 'tasks', rows: rows.map(row => JSON.stringify(row)) }]));
-    const { h, db } = setup([ok(plan()), ok(b), ok(keeper()), replace([{ task: 'New task' }]), ok(keeper()), replace([]),
+    const { h, db } = setup([ok(plan()), ok(b), ok(keeper()), replace([{ task: 'New task' }]), ok(keeper()), replace([{ task: 'New task' }]),
+      ok(keeper()), replace([]),
       ok(keeper()), ok(edit([{ op: 'set_title', title: 'Renamed' }]))]);
     const j = h.start('create', 'A tracker', 'usr_maya'); await until(h, j.id, 'checking'); ready(h, j.id);
     const { appId, versionId } = JSON.parse(h.get(j.id).result!);
@@ -694,10 +698,17 @@ describe('guarded build seeds', () => {
     expect(saved(1)).toHaveLength(3);
     ready(h, change.id);
     expect(saved(1)).toEqual([expect.objectContaining({ task: 'New task' })]);
-    expect(JSON.parse(h.get(change.id).result!)).toEqual({ answer: 'Updated the draft rows.' });
-    expect(db.prepare('SELECT draft_version_id FROM apps WHERE id = ?').pluck().get(appId)).toBe(versionId);
-    expect(db.prepare('SELECT COUNT(*) FROM versions').pluck().get()).toBe(1);
+    const result = JSON.parse(h.get(change.id).result!);
+    expect(result).toMatchObject({ appId, answer: 'Replaced 3 sample rows in Tasks with 1 row.' });
+    expect(result.versionId).not.toBe(versionId);
+    expect(getVersion(db, result.versionId)?.summary).toBe(result.answer);
+    expect(db.prepare('SELECT draft_version_id FROM apps WHERE id = ?').pluck().get(appId)).toBe(result.versionId);
+    const identical = h.start('change', 'Use the same row again', 'usr_maya', appId);
+    await until(h, identical.id, 'done');
+    expect(JSON.parse(h.get(identical.id).result!)).toMatchObject({ unchanged: true, answer: expect.stringContaining('Nothing changed') });
+    expect(db.prepare('SELECT COUNT(*) FROM versions').pluck().get()).toBe(2);
     const clear = h.start('change', 'Clear the draft rows', 'usr_maya', appId); await until(h, clear.id, 'checking'); ready(h, clear.id);
+    expect(JSON.parse(h.get(clear.id).result!).answer).toBe('Cleared 1 draft row from Tasks.');
     const rename = h.start('change', 'Rename the draft', 'usr_maya', appId); await until(h, rename.id, 'checking');
     expect(h.context(rename.id).pending!.rows.tasks).toEqual([]);
     ready(h, rename.id);
