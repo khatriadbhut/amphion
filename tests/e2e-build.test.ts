@@ -106,7 +106,7 @@ it('prints the patient warning and stops without confirming, building or editing
 it('preserves failure metrics and a decline, and never follows either with an edit', async () => {
   const failed = setup([{ kind: 'error_known_usage', errorCode: 'credits_exhausted', usage }]);
   const result = await runBuildDriver({ request: 'A note', edit: 'Add notes' }, failed.io);
-  expect(result.state).toBe('failed'); expect(result.error).toContain("Couldn't build"); expect(result.aiCalls).toHaveLength(1);
+  expect(result.state).toBe('failed'); expect(result.error).toContain('The AI budget is used up'); expect(result.aiCalls).toHaveLength(1);
   const declined = setup([ok({ ...plan, outline: [], decline: { reason: 'Cannot send messages' } })]);
   const decline = await runBuildDriver({ request: 'Send messages', edit: 'Add notes' }, declined.io);
   expect(decline.error).toBe('Cannot send messages'); expect(decline.versionId).toBeNull(); expect(decline.jobs).toHaveLength(1);

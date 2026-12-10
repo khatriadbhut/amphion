@@ -26,6 +26,10 @@ import { exampleUsesSuppliedValues } from './fixed-examples.js';
 export const CREATE_FAILURE = "Couldn't build this. Your request is kept. [Try again] [Adjust]";
 export const CHANGE_FAILURE = "We couldn't apply this change. Your previous version is unchanged. [Try again] [Adjust request]";
 export const BUSY = 'The AI is busy. Try again in a minute';
+/** Credits or the spend cap are used up: retrying can't help, so the message says who can fix it (edge tests, 10 Dec). */
+export const OUT_OF_CREDITS = 'The AI budget is used up, so nothing can be built right now. Ask an admin to top it up. Your request is kept.';
+/** At most this many builds run at once per person, so one person can't use up the shared budget (edge tests, 10 Dec). */
+export const MAX_ACTIVE_PER_PERSON = 3;
 export const TERMINAL = new Set(['done', 'failed', 'cancelled']);
 export class JobError extends Error { constructor(public status: number, message: string) { super(message); } }
 class RepeatedRepairError extends SpecError {}
@@ -98,6 +102,12 @@ export class Harness {
     const app = appId ? getApp(this.db, appId) : undefined;
     if (kind === 'change' && (!app || !app.draft_version_id)) throw new JobError(404, 'No draft app.');
     if (appId && this.db.prepare("SELECT 1 FROM jobs WHERE app_id = ? AND state NOT IN ('done','failed','cancelled')").get(appId)) throw new JobError(409, 'This app is already building a change.');
+    const active = this.db.prepare("SELECT id, kind, request, app_id FROM jobs WHERE created_by = ? AND state NOT IN ('done','failed','cancelled')")
+      .all(personId) as { id: string; kind: string; request: string; app_id: string | null }[];
+    // The same request sent twice at once (double submit, two tabs) joins the build already running.
+    const same = active.find(j => j.kind === kind && j.request === request && (j.app_id ?? undefined) === appId);
+    if (same) return this.get(same.id);
+    if (active.length >= MAX_ACTIVE_PER_PERSON) throw new JobError(429, `You already have ${active.length} builds running. Wait for one to finish.`);
     const id = newId('job');
     const state = !confirmed && hasPatientDetails(request) ? 'needs_confirmation' : 'queued';
     this.db.prepare(`INSERT INTO jobs (id, app_id, kind, state, request, created_at, updated_at, created_by, base_version_id, base_revision)
@@ -154,7 +164,8 @@ export class Harness {
         this.note(c, `${name}: ${message.slice(0, 200)}`);
       }
       if (!TERMINAL.has(c.row.state)) {
-        this.fail(c, e instanceof JobError ? e.message : e instanceof MeasuredAiError && ['rate_limited', 'provider_unavailable'].includes(e.errorCode) ? BUSY : undefined);
+        this.fail(c, e instanceof JobError ? e.message : e instanceof MeasuredAiError && ['rate_limited', 'provider_unavailable'].includes(e.errorCode) ? BUSY
+          : e instanceof MeasuredAiError && ['credits_exhausted', 'spend_cap_exceeded'].includes(e.errorCode) ? OUT_OF_CREDITS : undefined);
       } else if (this.db.open) {
         this.db.prepare('UPDATE jobs SET meta = ? WHERE id = ?').run(JSON.stringify(this.metadata(c)), c.row.id);
       }

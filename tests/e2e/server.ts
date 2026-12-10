@@ -15,7 +15,7 @@ const fixture = new FixtureAiProvider({ resolver: (_i, call) => {
     const content = call.purpose === 'keeper'
       ? { type: 'new', repeats: [], attempts: 0, brief: [], show: [], note: '' }
       : { ops: [{ op: 'set_rows', collection: 'stock', rows: ['{"item":"Tripod"}'] }], code: [], custom: [], note: 'Stock is ready.' };
-    return { kind: 'ok', content, usage, delayMs: 35 };
+    return { kind: 'ok', content, usage, delayMs: /slow build/i.test(job.request) ? 2_500 : 35 };
   }
   const questions = /questions/i.test(job.request) ? [{ id: 'audience', header: 'Audience', question: 'Who will see this?', options: [{ label: 'Harmony', description: 'Only Harmony staff open it.' }, { label: 'Prospects', description: 'Shared with people outside Harmony.' }], guess: 0 }, { id: 'history', header: 'History', question: 'Should it keep a history?', options: [{ label: 'Today only', description: 'Shows the latest note.' }, { label: 'Keep history', description: 'Lists every past note by date.' }], guess: 0 }] : [];
   const multi = /multi-piece|tall-piece/i.test(job.request), tall = /tall-piece/i.test(job.request);
@@ -27,7 +27,7 @@ const fixture = new FixtureAiProvider({ resolver: (_i, call) => {
       : { schema: 1, title: 'Team note', pieces: [{ id: 'note', kind: 'text', size: 'full', title: 'Note', markdown: 'Ready for the team.' }], collections: [], logic: [], sample: [] })
     : { ops: [{ op: 'replace_piece', piece: JSON.stringify({ id: 'note', kind: 'text', size: 'full', title: 'Note', markdown: 'The updated note.' }) }], code: [], custom: [], note: /^(why|what|how)\b/i.test(job.request) ? 'This app shows the team note.' : 'Updated the note' };
   if (/fail build/i.test(job.request) && (db.prepare('SELECT COUNT(*) FROM jobs WHERE request = ?').pluck().get(job.request) as number) === 1) return { kind: 'error_known_usage', errorCode: 'invalid_request', usage };
-  return { kind: 'ok', content, usage, delayMs: 35 };
+  return { kind: 'ok', content, usage, delayMs: /slow build/i.test(job.request) ? 2_500 : 35 };
 } });
 const provider = new MeasuredAiProvider({ provider: fixture, ledger: new SpendLedger(db), requireOfflineProvider: true });
 createBuilderApp(db, { provider }).listen(config.builder.port, config.builder.host);

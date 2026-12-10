@@ -114,14 +114,31 @@ export const age = (iso: any) => {
   const m = Math.max(0, Math.round((Date.parse(DATA_TODAY) - t) / 60000));
   return m < 60 ? `${m}m` : m < 72 * 60 ? `${Math.round(m / 60)}h` : `${Math.round(m / 1440)}d`; // hours up to 3 days, so near-limit waits don't round to the same "2d"
 };
+// Numbers that aren't numbers show "—" (never NaN); very large ones are shortened ("1.2 quadrillion") so a cell
+// can't overflow; impossible dates ("2026-02-30") show "—" instead of rolling over to a real-looking day (edge tests, 10 Dec).
+const EMPTY = <span className="muted">—</span>;
+const num = (v: any, opts: Intl.NumberFormatOptions = {}): string | null => {
+  const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() ? Number(v.replace(/,/g, '')) : NaN;
+  if (!Number.isFinite(n)) return null;
+  return Math.abs(n) >= 1e15 ? n.toLocaleString('en-US', { notation: 'compact', maximumFractionDigits: 1 }) : n.toLocaleString('en-US', opts);
+};
+const validDate = (v: any): Date | null => {
+  const date = new Date(v);
+  if (Number.isNaN(date.getTime())) return null;
+  const m = typeof v === 'string' ? v.match(/^(\d{4})-(\d{2})-(\d{2})/) : null;
+  // a calendar date that doesn't exist rolls over in JavaScript; catch it by reading the parts back
+  if (m && (date.getUTCFullYear() !== +m[1] || date.getUTCMonth() + 1 !== +m[2] || date.getUTCDate() !== +m[3])) return null;
+  return date;
+};
 const fmtValue = (v: any, type?: string): ReactNode => {
-  if (v === null || v === undefined || v === '') return <span className="muted">—</span>;
+  if (v === null || v === undefined || v === '') return EMPTY;
   if (type === 'boolean') return v ? 'Yes' : 'No';
-  if (type === 'money') return <span className="num">${Number(v).toLocaleString('en-US', { maximumFractionDigits: 2 })}</span>;
-  if (type === 'percent') return <span className="num">{Number(v).toLocaleString('en-US', { maximumFractionDigits: 1 })}%</span>;
-  if (type === 'number') return <span className="num">{Number(v).toLocaleString('en-US')}</span>;
+  if (type === 'money') { const t = num(v, { maximumFractionDigits: 2 }); return t === null ? EMPTY : <span className="num">${t}</span>; }
+  if (type === 'percent') { const t = num(v, { maximumFractionDigits: 1 }); return t === null ? EMPTY : <span className="num">{t}%</span>; }
+  if (type === 'number') { const t = num(v); return t === null ? EMPTY : <span className="num">{t}</span>; }
   if (type === 'date' || type === 'datetime') {
-    const date = new Date(v);
+    const date = validDate(v);
+    if (!date) return EMPTY;
     const options: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short',
       year: date.getFullYear() === new Date(DATA_TODAY).getFullYear() ? undefined : 'numeric' };
     return type === 'date' ? date.toLocaleDateString('en-US', options)
