@@ -90,6 +90,13 @@ export async function runChange(h: Harness, c: JobContext) {
   const persistentBrief = intentOnly(h.db, applyBrief(original.brief, persistent), c.row.request);
   if (persistent.length) h.db.prepare('INSERT INTO app_memory (app_id, base_version_id, brief) VALUES (?, ?, ?) ON CONFLICT(app_id) DO UPDATE SET base_version_id = excluded.base_version_id, brief = excluded.brief')
     .run(c.row.app_id, version.id, JSON.stringify(persistentBrief));
+  // The keeper may ask only on the 3rd similar attempt (its rules). Haiku asks for small things a sensible default
+  // settles ("what discount %?"), which stalled most edits once the keeper had time to answer (10 Dec regression).
+  // Below the 3rd attempt the question becomes guidance: the edit picks the likely option and says which in its note.
+  if (keeper.ask && keeper.attempts < 3) {
+    keeper = { ...keeper, note: `${keeper.note} Unsure: ${keeper.ask} Choose the most likely option and say which you chose.`.slice(0, 600), ask: undefined };
+    c.keeper = keeper;
+  }
   if (keeper.ask) {
     h.db.prepare('UPDATE messages SET note = ? WHERE id = ?').run(`Clarification requested: ${keeper.ask}`, c.messageId);
     clearTimeout(c.deadline); c.budget.pauseForUser();
@@ -117,7 +124,9 @@ export async function runChange(h: Harness, c: JobContext) {
   let edit: Edit = await h.parsed(c, task);
   const answerOnly = () => {
     // Free-form edit notes can claim work that did not happen. Only question replies use them here.
-    const answer = keeper.type === 'question' ? edit.decline?.reason ?? edit.note : NOTHING_CHANGED;
+    // A decline's reason and alternative are checked text the person needs; they are never replaced.
+    const declined = edit.decline ? [edit.decline.reason, edit.decline.alternative].filter(Boolean).join(' ') : '';
+    const answer = keeper.type === 'question' ? declined || edit.note : declined ? `Nothing changed. ${declined}` : NOTHING_CHANGED;
     h.db.transaction(() => {
       // The displayed reply can answer with saved values. Keep that text out of future model exchanges.
       h.db.prepare('UPDATE messages SET note = ? WHERE id = ?').run(task.sawRealRows ? 'Answered a question about the app rows.' : answer, c.messageId);
