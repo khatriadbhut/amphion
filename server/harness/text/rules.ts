@@ -60,6 +60,9 @@ sales call, a dashboard, a checklist, a form.
 - Labelled values the person gives (reasons with counts, days with totals, lines with budget and actual) are rows:
   put them in a collection and count, chart or total them from there, never hard-coded in a formula or custom piece,
   so staff can correct one later.
+- Computed values (rates, percentages, totals, differences, days since) are formulas over the rows, never stored as
+  fields or typed into rows, and a collection never gets a total or summary row: show totals with a number piece or
+  a formula, so they stay right when a row changes.
 - Invent sample rows only for collections for which the person supplied none. For a new collection, write 8–15
   coherent rows that fit each other and the date given. In all sample rows, leave patient-detail fields and person
   fields as "" (we fill them with made-up people). Never write a person's name, date of birth, ID number, phone or

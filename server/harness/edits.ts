@@ -59,7 +59,7 @@ export function applyEdit(original: AppSpec, edit: Edit, custom: Record<string, 
   };
   const accept = (r: Result) => { if (!r.ok) throw new SpecError([`layout: ${r.message}`]); layout = r.layout; };
   for (const op of edit.ops) {
-    if (op.op === 'set_rows') continue; // The harness applies draft data against the final collection shape.
+    if (op.op === 'set_rows' || op.op === 'add_rows') continue; // The harness applies draft data against the final collection shape.
     const key = op.op === 'set_title' ? 'title' : op.op === 'set_collection' ? `collection:${op.collection.id}`
       : op.op === 'add_logic' ? `logic:${op.logic.id}` : op.op === 'remove_logic' ? `logic:${op.id}`
         : `piece:${'piece' in op ? op.piece.id : op.id}`;
@@ -105,7 +105,12 @@ export function applyEdit(original: AppSpec, edit: Edit, custom: Record<string, 
           if (handPinned(id)) throw new SpecError([`piece "${id}": hand-placed size is preserved`]);
           spec.pieces = spec.pieces.map(p => p.id === id ? { ...p, size: op.size } : p);
           const desired = layoutForPieces([ { ...need(id), size: op.size } ]).placed[id];
-          accept(resize(layout, id, desired)); aiPlaced.add(id);
+          // In place when it fits; otherwise (it would cross the grid edge or a neighbour) place it again at the new
+          // size, as for any AI-placed piece. Hand-sized pieces never get here. "Outside" is for people arranging.
+          const r = resize(layout, id, desired);
+          if (r.ok) layout = r.layout;
+          else { delete layout.placed[id]; layout = layoutForPieces(spec.pieces, layout); }
+          aiPlaced.add(id);
         }
       }
       if (op.op === 'remove_piece') { aiPlaced.delete(id); delete layout.placed[id]; if (layout.pieces) delete layout.pieces[id]; layout.order = layout.order.filter(i => i !== id); }

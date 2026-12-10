@@ -12,6 +12,7 @@ import { BuildSchema, EditSchema, PlanSchema, type Edit, type Keeper } from '../
 import { fromBuild, checkAll } from '../server/harness/assemble.js';
 import { applyAliases, normalizeAnswer } from '../server/harness/aliases.js';
 import { applyEdit, replaceOnce } from '../server/harness/edits.js';
+import { expectFromPerson } from '../server/harness/fixed-examples.js';
 import { hasPatientDetails, PATIENT_WARNING } from '../server/harness/patient.js';
 import { ModelLimiter } from '../server/harness/limiter.js';
 import { openJobPreview, jobPreviewByToken, pendingBridge } from '../server/harness/preview.js';
@@ -380,6 +381,27 @@ describe('create lifecycle', () => {
     expect(payloads[2].request).toContain('the rows in "lines" are made up');
     expect(payloads[2].request).toContain('provided: true');
   });
+  it('a row edit drops worked examples that were worked out on the old rows (10 Dec)', async () => {
+    const p = plan(), b = build();
+    p.formulas = [{ id: 'total', inPlainWords: 'Sum the amounts.', examples: [{ ctx: '{}', expect: '3' }, { ctx: '{"rows":{"lines":[{"amount":5}]}}', expect: '5' }] }];
+    b.collections = [{ id: 'lines', label: 'Lines', sampleRows: 0, fields: [{ id: 'amount', label: 'Amount', type: 'number' }] }];
+    b.sample = [{ collection: 'lines', provided: true, rows: ['{"amount":1}', '{"amount":2}'] }];
+    b.logic = [{ id: 'total', body: 'return (ctx.rows.lines ?? []).reduce((s, r) => s + (r.amount ?? 0), 0);', returns: 'number' }];
+    const responses = [p, b, keeper(), editAnswer([{ op: 'set_rows', collection: 'lines', rows: ['{"_ref":0,"amount":1}', '{"_ref":1,"amount":2}', '{"amount":57}'] }])];
+    const { h } = setup([], {}, (i) => ok(responses[i]));
+    const sum = (ctx: any) => (ctx.rows.lines ?? []).reduce((s: number, r: any) => s + (r.amount ?? 0), 0);
+    const j = h.start('create', 'Lines: 1 and 2. Show the total.', 'usr_maya');
+    await until(h, j.id, 'checking');
+    const first = h.context(j.id).pending!;
+    expect(checkLogicExamples(first.spec.logic, { total: sum }, { inputs: {}, rows: first.rows, today: '2026-12-04' })).toEqual([]);
+    ready(h, j.id);
+    const change = h.start('change', 'add 57', 'usr_maya', JSON.parse(h.get(j.id).result!).appId);
+    await until(h, change.id, 'checking');
+    const pending = h.context(change.id).pending!;
+    expect((pending.rows.lines as any[]).map(r => r.amount)).toEqual([1, 2, 57]);
+    expect(pending.spec.logic[0].examples).toEqual([{ ctx: { rows: { lines: [{ amount: 5 }] } }, expect: 5 }]);
+    expect(checkLogicExamples(pending.spec.logic, { total: sum }, { inputs: {}, rows: pending.rows, today: '2026-12-04' })).toEqual([]);
+  });
   it('stops at two repairs and never saves an invalid result', async () => {
     const bad = build(); bad.pieces[0].id = 'wrong';
     const { h, fixture, db } = setup([ok(plan()), ok(bad), ok({ ...bad, title: 'First try' }), ok({ ...bad, title: 'Second try' }), ok(build())]);
@@ -652,6 +674,20 @@ describe('guarded build seeds', () => {
     expect(stored()).toMatchObject({ task: 'MY_SUPPLIED_TASK', amount: 80 });
   });
 
+  it('add_rows appends to made-up sample rows instead of replacing them (10 Dec)', async () => {
+    const b = seededBuild();
+    const responses = [plan(), b, keeper(), editAnswer([{ op: 'add_rows', collection: 'tasks', rows: ['{"task":"DEMO Willow intake"}'] }])];
+    const { h } = setup([], {}, (i) => ok(responses[i]));
+    const build = h.start('create', 'A tracker', 'usr_maya');
+    await until(h, build.id, 'checking'); ready(h, build.id);
+    const change = h.start('change', 'add DEMO Willow intake', 'usr_maya', JSON.parse(h.get(build.id).result!).appId);
+    await until(h, change.id, 'checking');
+    const tasks = (h.context(change.id).pending!.rows.tasks as any[]).map(r => r.task);
+    expect(tasks.at(-1)).toBe('DEMO Willow intake');
+    expect(tasks.slice(0, -1)).toEqual(expect.arrayContaining(['Call clinic', 'Check mapping', 'Book training']));
+    expect(tasks.length).toBeGreaterThanOrEqual(4);
+  });
+
   it('masks sensitive values on the person’s rows and restores them by _ref when the edit re-sends the list', async () => {
     const b = seededBuild();
     b.sample = [{ collection: 'tasks', provided: true, rows: ['{"task":"Call back","person":"Priya"}', '{"task":"Send fax","person":"Omar"}'] }];
@@ -843,6 +879,17 @@ describe('atomic changes and keeper', () => {
     const changed = applyEdit(s, e);
     expect(changed.logic[0].examples).toEqual(s.logic[0].examples); expect(changed.logic[1].body).toBe('return 1;'); expect(s.logic[0].body).toBe('return 1;');
   });
+  it('an AI resize that no longer fits where the piece sits re-flows it instead of failing (10 Dec)', () => {
+    const s = spec();
+    s.pieces = [{ id: 'left', kind: 'text', size: 'medium', title: 'Left', markdown: 'a' } as any, { id: 'right', kind: 'text', size: 'medium', title: 'Right', markdown: 'b' } as any];
+    s.layout = layoutForPieces(s.pieces);
+    expect((s.layout as any).placed.right.x).toBeGreaterThan(0);
+    const grown = applyEdit(s, edit([{ op: 'resize_piece', id: 'right', size: 'full' }, { op: 'move_piece', id: 'right', at: { position: 'top' } }]));
+    const placed = layoutForPieces(grown.pieces, grown.layout).placed;
+    expect(placed.right.x + placed.right.w).toBeLessThanOrEqual(48);
+    expect(placed.right.w).toBe(48);
+    expect(grown.pieces[0].id).toBe('right');
+  });
   it('rejects overlapping operations, removal of referenced logic and data migrations', () => {
     const s = spec();
     expect(() => applyEdit(s, edit([{ op: 'remove_piece', id: 'note' }, { op: 'move_piece', id: 'note', at: { position: 'top' } }]))).toThrow(/overlapping/);
@@ -916,7 +963,8 @@ describe('atomic changes and keeper', () => {
     const payloads: any[] = [];
     const { db, h, fixture } = setup([], {}, (i, req) => {
       payloads.push(req.payload);
-      return i === 0 ? { kind: 'error_known_usage', usage, errorCode: 'rate_limited' } : i === 1 ? ok(edit([{ op: 'set_title', title: 'Updated' }])) : ok(keeper({ type: 'preference', brief: [{ op: 'add', list: 'saidNoTo', line: 'No cards' }] }));
+      return i === 0 ? { kind: 'error_known_usage', usage, errorCode: 'rate_limited' } : i === 1 ? ok(edit([{ op: 'set_title', title: 'Updated' }]))
+        : i === 2 ? ok(keeper({ type: 'preference', brief: [{ op: 'add', list: 'saidNoTo', line: 'No cards' }] })) : ok({ ...edit(), decline: { reason: 'The app shows no cards.' } });
     });
     const { app } = storedApp(db);
     const j = h.start('change', 'Update the title', 'usr_maya', app.id); await until(h, j.id, 'checking');
@@ -925,7 +973,7 @@ describe('atomic changes and keeper', () => {
     const next = h.start('change', 'No cards', 'usr_maya', app.id); await until(h, next.id, 'done');
     expect(payloads[2].untrusted.exchanges[0].note).toContain('keeper_skipped');
     expect(payloads[1].untrusted).toHaveProperty('data_shape');
-    expect(fixture.calls).toHaveLength(3);
+    expect(fixture.calls.map(c => c.purpose)).toEqual(['keeper', 'build', 'keeper', 'build']);
     expect(db.prepare('SELECT keeper_skipped FROM messages WHERE job_id = ? AND role = ?').pluck().get(j.id, 'person')).toBe(0);
   });
   it.each([['gemini', 1500], ['claude-haiku', 2500], ['claude-sonnet', 2500]])('%s skips a hung keeper at %i ms, leaving time for the edit', async (choice, ms) => {
@@ -949,13 +997,15 @@ describe('atomic changes and keeper', () => {
     expect(db.prepare('SELECT COUNT(*) FROM versions').pluck().get()).toBe(count);
     expect(db.prepare('SELECT note FROM messages WHERE job_id = ?').pluck().get(j.id)).toMatch(/dismissed/);
   });
-  it('a preference creates a brief-only version without Flash or a preview', async () => {
-    const { db, h, fixture } = setup([ok(keeper({ type: 'preference', brief: [{ op: 'add', list: 'saidNoTo', line: 'No cards' }] }))]);
+  it('a preference goes through the edit and is remembered even when nothing needs to change (10 Dec)', async () => {
+    const { db, h, fixture } = setup([ok(keeper({ type: 'preference', brief: [{ op: 'add', list: 'saidNoTo', line: 'No cards' }] })),
+      ok({ ...edit(), decline: { reason: 'The app shows no cards.' } })]);
     const { app, version } = storedApp(db);
     const j = h.start('change', 'No cards', 'usr_maya', app.id); await until(h, j.id, 'done');
-    expect(fixture.calls).toHaveLength(1);
-    const saved = db.prepare('SELECT * FROM versions WHERE parent_id = ?').get(version.id) as any;
-    expect(saved.health).toBe('ok'); expect(JSON.parse(saved.spec).brief.saidNoTo).toEqual(['No cards']);
+    expect(fixture.calls.map(c => c.purpose)).toEqual(['keeper', 'build']);
+    expect(JSON.parse(h.get(j.id).result!)).toMatchObject({ unchanged: true, answer: 'Nothing changed. The app shows no cards.' });
+    expect(db.prepare('SELECT draft_version_id FROM apps WHERE id = ?').pluck().get(app.id)).toBe(version.id);
+    expect(JSON.parse(db.prepare('SELECT brief FROM app_memory WHERE app_id = ?').pluck().get(app.id) as string).saidNoTo).toEqual(['No cards']);
   });
   it('keeps rejections on failure but saves feature asks only on success', async () => {
     const k = keeper({ brief: [{ op: 'add', list: 'saidNoTo', line: 'No cards' }, { op: 'add', list: 'askedFor', line: 'A chart' }] });
@@ -1239,6 +1289,16 @@ it('builds with only an Anthropic key: a Gemini choice falls back to Claude Haik
   await until(h, j.id, 'checking');
   expect(h.context(j.id).choice).toBe('claude-haiku');
   expect(fixture.calls.map(c => c.purpose)).toEqual(['plan', 'build']);
+});
+
+it('only numbers from the person\'s prose protect a plan example, not pasted rows or dates (10 Dec)', () => {
+  const ex = (expect: number) => ({ ctx: {}, expect });
+  const request = 'Track PAs, count items pending more than 14 days. Net should be 55.\nDEMO Pine | E0601 | Dec 2 | Pending\nDEMO Oak\t3\t12';
+  expect(expectFromPerson(ex(55), [request])).toBe(true);
+  expect(expectFromPerson(ex(14), [request])).toBe(true);
+  expect(expectFromPerson(ex(2), [request])).toBe(false);   // only in "Dec 2" and a pasted row
+  expect(expectFromPerson(ex(3), [request])).toBe(false);   // only in a tab-separated row
+  expect(expectFromPerson(ex(12), ['a, b, c, 12'])).toBe(false);
 });
 
 it('a small keeper question before the 3rd attempt becomes a default the edit states, not a stall (10 Dec)', async () => {

@@ -17,14 +17,14 @@ import { KEEPER_TIMEOUT_MS, THINKING } from './settings.js';
 import { CUSTOM_WORK_LIMIT_MS } from '../ai/budget.js';
 
 interface Message { id: string; text: string; note: string; failed: number; keeper_skipped: number }
-const CHANGE_VERB = /\b(add|remove|delete|drop|change|rename|call (?:it|the)|move|make|set|put|show|hide|replace|update|mark|sort|filter|swap|fix|turn|went|became|is now|are now|instead)\b/i;
 const NOTHING_CHANGED = 'Nothing changed. Try saying what to change in a different way.';
 // One retry when an edit leaves the app exactly as it was: either make the change (adding a piece the person names
 // that the app lacks) or say what is already true, so the reply is never only "try saying it differently".
 const NO_CHANGE_RETRY = 'These operations leave the app exactly as it was. Read the request again. If it needs a change, return the '
   + 'operations that make it; if it names a piece the app does not have (a queue, a chart, a table, a button), add that piece. '
   + 'If the app already does exactly what was asked, return empty ops and set decline.reason to one plain sentence saying '
-  + 'what is already true (for example: "The count is already at the top.").';
+  + 'what is already true (for example: "The count is already at the top."). If it cannot be done with these operations, '
+  + 'return empty ops and set decline.reason to why, in plain words, and decline.alternative to the closest thing you can do.';
 export function maySeeAppData(h: Harness, c: JobContext) {
   // Admin policy in settings: directory group ID -> explicit opt-in, e.g. {"intake-ops":true}.
   const stored = h.db.prepare("SELECT value FROM settings WHERE key = 'ai_may_see_app_data'").pluck().get() as string | undefined;
@@ -102,9 +102,6 @@ export async function runChange(h: Harness, c: JobContext) {
     keeper = { type: 'new', repeats: [], attempts: 0, brief: [], show: exchanges.slice(-2).map((_, n) => Math.max(0, exchanges.length - 2) + n), note: '' };
     h.db.prepare('UPDATE messages SET keeper_skipped = 1 WHERE id = ?').run(c.messageId);
   }
-  // A message that asks for a change is never only a preference: the preference shortcut below saves memory and skips the
-  // edit, so a misread ("remove Fir, they churned" read as a preference) would silently drop the request (10 Dec).
-  if (keeper.type === 'preference' && CHANGE_VERB.test(c.row.request)) keeper = { ...keeper, type: 'new' };
   c.keeper = keeper;
   // Preferences and rejections survive failed code attempts. Feature asks enter only a successful revision.
   const persistent = keeper.brief.filter(b => keeper.type === 'preference' || b.list === 'saidNoTo');
@@ -125,16 +122,10 @@ export async function runChange(h: Harness, c: JobContext) {
     c.resume = async () => {};
     h.event(c, 'waiting_for_answers', 'Waiting for your answer…'); return;
   }
-  if (keeper.type === 'preference' && keeper.brief.length) {
-    const spec = { ...original, brief: intentOnly(h.db, applyBrief(original.brief, keeper.brief), c.row.request) };
-    const checked = await h.checked(c, spec);
-    if (checked.problems.length) throw new SpecError(checked.problems);
-    c.pending = { id: newId('rev'), spec, source: checked.source!, bundle: checked.bundle!, rows: {}, expiresAt: Date.now() + 10_000 };
-    c.note = 'Updated preferences';
-    if (version.health === 'ok') h.save(c);
-    else { c.repairPreview = async () => { throw new SpecError(['The unchanged code failed its first preview']); }; await h.hold(c, checked); }
-    return;
-  }
+  // No preference shortcut (10 Dec): a stated preference can need a change ("dont want the reference number step" while
+  // the app shows it), and the shortcut that saved memory without an edit silently dropped such requests twice in
+  // random tests. Preferences are remembered above (app_memory) and still go through the edit; when nothing needs to
+  // change, the reply says what is already true.
   const selected = [...new Set(keeper.show)].map(n => exchanges[n]);
   // Always retain refusals/manual edits in the brief/current app. Skipped messages are supplied to the
   // keeper on its next call along with every intervening exchange; Flash gets the default last two.
@@ -203,8 +194,12 @@ export async function runChange(h: Harness, c: JobContext) {
         await writeCustom();
         const candidate = assemble();
         const sameDesign = signature(candidate) === signature(original) && JSON.stringify(persistentBrief) === JSON.stringify(original.brief);
-        const sample = edit.ops.flatMap((op, i) => op.op === 'set_rows'
-          ? [{ collection: op.collection, rows: op.rows, provided: true, path: `ops.${i}` }] : []);
+        // add_rows appends to the stored draft rows (the model sees at most a few of them, so it could never re-send
+        // them all to add one: "add DEMO Willow" replaced ten sample rows with one, 10 Dec).
+        const storedRows = (collection: string) => (h.db.prepare('SELECT row FROM app_data WHERE app_id = ? AND collection = ? AND is_sample = 1 ORDER BY created_at, id')
+          .pluck().all(c.row.app_id, collection) as string[]);
+        const sample = edit.ops.flatMap((op, i) => op.op === 'set_rows' ? [{ collection: op.collection, rows: op.rows, provided: true, path: `ops.${i}` }]
+          : op.op === 'add_rows' ? [{ collection: op.collection, rows: [...storedRows(op.collection), ...op.rows], provided: true, path: `ops.${i}` }] : []);
         if (sameDesign && !sample.length) {
           if (!retriedNoChange && h.canRepair(c, task)) {
             retriedNoChange = true;
@@ -217,6 +212,14 @@ export async function runChange(h: Harness, c: JobContext) {
         }
         const draft = h.prepareDraftRows(c, candidate, sample);
         if (sameDesign && !Object.keys(draft.replacements).length) { answerOnly(); return; }
+        // A worked example without its own rows reads the app's rows, so its expected value was worked out for the OLD
+        // rows. When this edit replaces rows, it tests stale data, not the formula ("add erx 57" failed on it): drop it.
+        if (Object.keys(draft.replacements).length) for (const l of candidate.logic) {
+          const kept = l.examples.filter(e => Object.hasOwn(e.ctx ?? {}, 'rows'));
+          if (kept.length === l.examples.length) continue;
+          c.fixes.push({ where: `logic.${l.id}.examples`, before: 'worked out on the old rows', after: '', rule: 'rows replaced' });
+          l.examples = kept;
+        }
         const checked = await h.checked(c, candidate);
         problems = checked.problems;
         if (!problems.length) { c.note = edit.note; await h.hold(c, checked, draft, sameDesign); return; }

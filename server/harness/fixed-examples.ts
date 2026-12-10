@@ -22,7 +22,12 @@ function matchesRow(input: unknown, { collection, rows }: SuppliedRows): boolean
  *  outrank a checked formula; an expected value the planner worked out from their inputs can be its own arithmetic slip. */
 export function expectFromPerson(example: Example, requests: string[]): boolean {
   const numericTokens = /(?<![\p{L}\p{N}_])[-+]?(?:(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?|\.\d+)(?:e[-+]?\d+)?(?![\p{L}\p{N}_])/giu;
-  const requestNumbers = new Set(requests.flatMap(request => [...request.replaceAll('−', '-').matchAll(numericTokens)]
+  // Only numbers the person wrote in prose ("net should be 55"). Pasted rows (lines with tabs, pipes or several commas)
+  // and dates are data the planner computes FROM, so its count or total matching one of them is a coincidence (10 Dec).
+  const prose = (request: string) => request.split('\n').filter(line => !/\t|\|/.test(line) && (line.match(/,/g) ?? []).length < 3).join('\n')
+    .replace(/\b\d{1,4}[-/.]\d{1,2}[-/.]\d{1,4}\b/g, ' ')
+    .replace(/\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s+\d{1,2}\b|\b\d{1,2}\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*/gi, ' ');
+  const requestNumbers = new Set(requests.flatMap(request => [...prose(request).replaceAll('−', '-').matchAll(numericTokens)]
     .map(([token]) => Number(token.replaceAll(',', '')))));
   return numbers(example.expect).some(value => requestNumbers.has(value));
 }

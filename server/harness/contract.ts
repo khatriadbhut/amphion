@@ -131,6 +131,7 @@ export const EditOpSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('resize_piece'), id, size: z.enum(['small', 'medium', 'large', 'full']) }).strict(),
   z.object({ op: z.literal('set_collection'), collection: jsonOf(CollectionSchema, 'collection', 'A JSON-encoded collection object with permanent field ids.') }).strict(),
   z.object({ op: z.literal('set_rows'), collection: id, rows: seedRows }).strict(),
+  z.object({ op: z.literal('add_rows'), collection: id, rows: seedRows }).strict(), // appends; existing draft rows stay
   z.object({ op: z.literal('add_logic'), logic: LogicSchema.omit({ examples: true }) }).strict(),
   z.object({ op: z.literal('remove_logic'), id }).strict(),
   z.object({ op: z.literal('set_title'), title: line(80), subtitle: z.string().max(200).optional() }).strict(),
