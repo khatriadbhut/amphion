@@ -214,7 +214,7 @@ npm run test:e2e
 npm run usage
 ```
 
-- **563 unit & integration tests** (`npm test`): layout geometry, reflow and arrange rules, deterministic code generation, syntax highlighting and piece mapping, permissions, Origin guards, data-fit checks, seed scanning, AI spend ledger, version ring state, group sharing and frozen prospect snapshots, the connection proxy (address checks, redirects, quotas, kill switch), held sends, and connections inside generated apps.
+- **564 unit & integration tests** (`npm test`): layout geometry, reflow and arrange rules, deterministic code generation, syntax highlighting and piece mapping, permissions, Origin guards, data-fit checks, seed scanning, AI spend ledger, version ring state, group sharing and frozen prospect snapshots, the connection proxy (address checks, redirects, quotas, kill switch), held sends, and connections inside generated apps.
 - **67 Playwright browser & security tests** (`npm run test:e2e -- --workers=1`): full builder lifecycle, direct arranging, sections, top-centre Dynamic Island and built-in toast notifications, hover/typing conversation history, full-screen preview, Code/Data split hover sync, Dark (Smoked glass) / Light (Schematic) live corner and colour morph, press-and-hold version ring, group sharing, signed-out prospect links, admin connections, held-send confirmation (hand-written and kit-generated apps), and all 46 sealed-frame escape probes. Runs against an isolated fixture server on ports `4520` / `4521` (install Chromium once with `npx playwright install chromium` if needed).
 
 ### Build from an evaluation case
@@ -366,4 +366,4 @@ Earlier spoiled runs, kept but not counted, are in [evaluation-runs/spoiled/](ev
 | `server/` | Dual-origin HTTP servers, SQLite storage, access control, deterministic generator, esbuild compiler, AI ledger |
 | `sessions/` | Exported agent conversations and manifest |
 | `shared/` | App & bridge contracts, 12-column dot-grid layout & arrange engine, example apps |
-| `tests/` | 563 unit & integration tests (Vitest) + 67 browser & security tests (Playwright) |
+| `tests/` | 564 unit & integration tests (Vitest) + 67 browser & security tests (Playwright) |

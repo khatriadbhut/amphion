@@ -97,7 +97,8 @@ export class Harness {
     const c = this.live.get(id); if (!c) throw new JobError(409, 'This job is no longer running.'); return c;
   }
   start(kind: 'create' | 'change', request: string, personId: string, appId?: string, confirmed = false): JobRow {
-    if (!this.options.provider) throw new JobError(503, "AI isn't set up");
+    // Either key is enough (README: GEMINI_API_KEY and/or ANTHROPIC_API_KEY).
+    if (!this.options.provider && !this.options.claude) throw new JobError(503, "AI isn't set up");
     if (!request.trim() || request.length > 12000) throw new JobError(400, 'Enter a request of 1–12000 characters.');
     const app = appId ? getApp(this.db, appId) : undefined;
     if (kind === 'change' && (!app || !app.draft_version_id)) throw new JobError(404, 'No draft app.');
@@ -117,7 +118,9 @@ export class Harness {
     const row = this.get(id);
     const c: JobContext = { row, budget: new RequestBudget({ kind: kind === 'create' ? 'create' : 'edit', ...this.options.budget }), controller: new AbortController(), fixes: [], tasks: [] };
     const wanted = choiceOf(this.db, row.created_by);
-    c.choice = MODELS[wanted].provider === 'anthropic' && !this.options.claude ? 'gemini' : wanted;
+    // A chosen model whose key isn't set falls back to the provider that is.
+    c.choice = MODELS[wanted].provider === 'anthropic' && !this.options.claude ? 'gemini'
+      : MODELS[wanted].provider === 'gemini' && !this.options.provider ? 'claude-haiku' : wanted;
     this.live.set(id, c);
     if (kind === 'change') {
       c.messageId = newId('msg');
@@ -250,8 +253,8 @@ export class Harness {
     for (let attempt = 0; ; attempt++) {
       if (!this.alive(c)) throw new Error('expired');
       const chosen = MODELS[c.choice ?? 'gemini'];
-      const model = this.options.provider!.offline ? 'fixture-offline' : task.purpose === 'keeper' ? chosen.keeper : chosen.main;
-      const provider = model.startsWith('claude-') ? this.options.claude! : this.options.provider!;
+      const model = (this.options.provider ?? this.options.claude)!.offline ? 'fixture-offline' : task.purpose === 'keeper' ? chosen.keeper : chosen.main;
+      const provider = model.startsWith('claude-') || !this.options.provider ? this.options.claude! : this.options.provider;
       await this.limiter.acquire(model, c.budget, c.controller.signal);
       if (repair && !retry && !this.canRepair(c, task)) throw new SpecError(['Not enough time remains after queuing the repair']);
       let original = task.prompt;

@@ -1230,6 +1230,17 @@ it('a message asking for a change is edited even when the keeper calls it a pref
   expect(fixture.calls.map(c => c.purpose)).toEqual(['keeper', 'build']);
 });
 
+it('builds with only an Anthropic key: a Gemini choice falls back to Claude Haiku (fresh clone, 10 Dec)', async () => {
+  const db = openBuilderDb(':memory:'); seedPeople(db);
+  const fixture = new FixtureAiProvider({ steps: [ok(plan()), ok(build())] });
+  const claude = new MeasuredAiProvider({ provider: fixture, ledger: new SpendLedger(db), requireOfflineProvider: true });
+  const h = new Harness(db, { claude }); resources.push({ db, h });
+  const j = h.start('create', 'A note', 'usr_maya');
+  await until(h, j.id, 'checking');
+  expect(h.context(j.id).choice).toBe('claude-haiku');
+  expect(fixture.calls.map(c => c.purpose)).toEqual(['plan', 'build']);
+});
+
 it('a small keeper question before the 3rd attempt becomes a default the edit states, not a stall (10 Dec)', async () => {
   const { db, h, fixture } = setup([ok(keeper({ ask: 'What discount percentage?', attempts: 0 })), ok(edit([{ op: 'set_title', title: 'Annual prepay' }]))]);
   const { app } = storedApp(db);
