@@ -85,6 +85,6 @@ K.Input, K.Select options, K.Field label, K.Fields groups, K.InlineBar value, K.
 value max label, K.Tabs). Style only with the kit's variables: var(--ink), var(--muted), var(--rule),
 var(--well), var(--accent), var(--s-done), var(--s-waiting), var(--s-blocked), var(--s-info), var(--gap),
 var(--pad), var(--r-ctl). No colour codes, no fonts, no outer border or title (the piece frame provides them).
-Every Recharts component is available as K.Charts.<Name> (wrap charts in K.Charts.ResponsiveContainer); for
+Every Recharts component is available as K.Charts.<Name> (wrap charts in K.Charts.ResponsiveContainer with a pixel height, e.g. height={260}; never a percentage height, the piece grows to fit its content); for
 anything Recharts doesn't draw, use plain SVG or divs. Use the kit's status variables for statuses. Other chart series use
 var(--chart-series-1), var(--chart-series-2), var(--chart-series-3), var(--chart-series-4), var(--chart-series-5).`;

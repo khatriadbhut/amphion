@@ -5,7 +5,17 @@ import React, { useCallback, useEffect, useMemo, useRef, useState, type ReactNod
 import { ResponsiveContainer, ComposedChart, Area, Line, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ReferenceLine, ReferenceDot } from 'recharts';
 import { icons } from './icons.js';
 
-export * as Charts from 'recharts';
+import * as RechartsAll from 'recharts';
+
+// Custom pieces get every Recharts component as K.Charts. A ResponsiveContainer sized as a percentage of its box
+// grows forever inside Amphion's pieces (the box grows to fit its content, the chart grows with the box: a pie went
+// 15,500 px tall, 10 Dec). Percentage or missing heights get a fixed chart height instead; pixel heights are kept.
+function PieceResponsiveContainer(props: React.ComponentProps<typeof ResponsiveContainer>) {
+  const h = props.height;
+  const fixed = typeof h === 'number' ? h : Math.max(220, typeof props.minHeight === 'number' ? props.minHeight : 0, 260);
+  return <ResponsiveContainer {...props} height={fixed} />;
+}
+export const Charts = { ...RechartsAll, ResponsiveContainer: PieceResponsiveContainer };
 
 const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ');
 const fmt = (n: unknown, digits?: number) =>
