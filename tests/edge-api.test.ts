@@ -175,3 +175,16 @@ it('A5.27 a build interrupted by a server restart does not stay stuck', async ()
   const state = s.db.prepare('SELECT state FROM jobs WHERE id = ?').pluck().get(jobId);
   expect(['failed', 'cancelled']).toContain(state);
 });
+
+
+it('B3.36 builds waiting on the person (open questions) do not count toward the running limit', async () => {
+  const questions = [{ id: 'who', header: 'Audience', question: 'Who sees it?', options: [{ label: 'Harmony', description: 'Staff.' }, { label: 'Prospects', description: 'Outside.' }], guess: 0 }];
+  const s = setup(Array.from({ length: 4 }, () => ok({ ...plan, questions }))); const maya = await s.login();
+  const ids: string[] = [];
+  for (let i = 0; i < 4; i++) {
+    const res = await s.call('/api/build', 'POST', { request: `Note with a question ${i}` }, maya);
+    expect(res.status).toBeLessThan(300); ids.push(res.body.jobId);
+    await until(s.h, res.body.jobId, ['waiting_for_answers']);
+  }
+  expect(new Set(ids).size).toBe(4);
+});
