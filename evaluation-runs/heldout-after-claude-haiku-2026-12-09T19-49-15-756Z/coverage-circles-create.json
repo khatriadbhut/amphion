@@ -1,0 +1,61 @@
+{
+  "schema": 1,
+  "title": "Weekend cover",
+  "subtitle": "Who can cover phones and chat on weekends. Staff who can do both are counted once.",
+  "capabilities": {
+    "collections": [],
+    "queries": [],
+    "actions": [],
+    "connections": [],
+    "files": false
+  },
+  "collections": [],
+  "pieces": [
+    {
+      "id": "coverage_venn",
+      "size": "large",
+      "title": "Phones and chat cover",
+      "icon": "people",
+      "hero": true,
+      "kind": "custom",
+      "purpose": "Draws two overlapping circles labelled Phones and Chat, with editable counts for phones only, chat only and both (counted once in the shared middle), plus the total staff covering weekends.",
+      "minW": 6,
+      "minH": 4
+    }
+  ],
+  "logic": [],
+  "custom": {
+    "coverage_venn": "function Piece({ ctx, inputs, setInputs }) { const phonesOnly = 6; const chatOnly = 4; const both = 3; const total = phonesOnly + chatOnly + both; const onPhones = phonesOnly + both; const onChat = chatOnly + both; return (<div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--gap)', padding: 'var(--pad)' }}><svg viewBox='0 0 400 260' style={{ width: '100%', height: 'auto' }} role='img' aria-label={`Weekend cover: ${phonesOnly} phones only, ${chatOnly} chat only, ${both} both, ${total} in total`}><circle cx='140' cy='130' r='90' fill='var(--chart-series-1)' fillOpacity='0.16' stroke='var(--chart-series-1)' strokeWidth='2' /><circle cx='260' cy='130' r='90' fill='var(--chart-series-2)' fillOpacity='0.16' stroke='var(--chart-series-2)' strokeWidth='2' /><text x='110' y='28' textAnchor='middle' fill='var(--ink)' fontSize='14' fontWeight='600'>Phones</text><text x='290' y='28' textAnchor='middle' fill='var(--ink)' fontSize='14' fontWeight='600'>Chat</text><text x='105' y='128' textAnchor='middle' fill='var(--ink)' fontSize='26' fontWeight='600'>{phonesOnly}</text><text x='105' y='150' textAnchor='middle' fill='var(--muted)' fontSize='12'>Phones only</text><text x='200' y='128' textAnchor='middle' fill='var(--ink)' fontSize='26' fontWeight='600'>{both}</text><text x='200' y='150' textAnchor='middle' fill='var(--muted)' fontSize='12'>Both</text><text x='295' y='128' textAnchor='middle' fill='var(--ink)' fontSize='26' fontWeight='600'>{chatOnly}</text><text x='295' y='150' textAnchor='middle' fill='var(--muted)' fontSize='12'>Chat only</text></svg><div style={{ color: 'var(--ink)' }}><strong>{total}</strong> staff cover weekends. {onPhones} can take phones and {onChat} can take chat; {both} can do either and are counted once.</div></div>); }"
+  },
+  "layout": {
+    "order": [
+      "coverage_venn"
+    ],
+    "placed": {
+      "coverage_venn": {
+        "id": "coverage_venn",
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 8,
+        "pinned": false
+      }
+    },
+    "pieces": {
+      "coverage_venn": {
+        "id": "coverage_venn",
+        "kind": "custom",
+        "size": "large"
+      }
+    }
+  },
+  "brief": {
+    "purpose": [
+      "Show who can cover phones and chat on weekends, with the shared staff counted once."
+    ],
+    "askedFor": [
+      "A Venn diagram for weekend coverage: 6 staff cover phones only, 4 cover chat only, and 3 cover either, shown with the three counted once in the overlap."
+    ],
+    "saidNoTo": []
+  }
+}

@@ -1,0 +1,259 @@
+{
+  "schema": 1,
+  "title": "Daily intake log",
+  "subtitle": "Demo data: the first 18 days are sample figures, not real intake. Add each new day with the form.",
+  "capabilities": {
+    "collections": [
+      "intake_days"
+    ],
+    "queries": [],
+    "actions": [],
+    "connections": [],
+    "files": false
+  },
+  "collections": [
+    {
+      "id": "intake_days",
+      "label": "Intake days",
+      "fields": [
+        {
+          "id": "day",
+          "label": "Day",
+          "type": "date",
+          "required": true,
+          "sampleHint": "day"
+        },
+        {
+          "id": "faxes",
+          "label": "Faxes",
+          "type": "number",
+          "required": true,
+          "sampleHint": "count"
+        },
+        {
+          "id": "portal_referrals",
+          "label": "Portal referrals",
+          "type": "number",
+          "required": true,
+          "sampleHint": "count"
+        },
+        {
+          "id": "screened",
+          "label": "Screened",
+          "type": "number",
+          "required": true,
+          "sampleHint": "count"
+        },
+        {
+          "id": "accepted",
+          "label": "Accepted",
+          "type": "number",
+          "required": true,
+          "sampleHint": "count"
+        },
+        {
+          "id": "avg_wait_minutes",
+          "label": "Average wait, minutes",
+          "type": "number",
+          "required": true,
+          "sampleHint": "minutes"
+        }
+      ],
+      "sampleRows": 18
+    }
+  ],
+  "pieces": [
+    {
+      "id": "days",
+      "size": "full",
+      "title": "Daily intake",
+      "icon": "calendar",
+      "hero": true,
+      "status": "Newest day first. Demo rows are the first 18 days.",
+      "kind": "table",
+      "source": {
+        "collection": "intake_days"
+      },
+      "columns": [
+        {
+          "field": "day",
+          "label": "Day",
+          "format": "date"
+        },
+        {
+          "field": "faxes",
+          "label": "Faxes",
+          "format": "number"
+        },
+        {
+          "field": "portal_referrals",
+          "label": "Portal referrals",
+          "format": "number"
+        },
+        {
+          "field": "screened",
+          "label": "Screened",
+          "format": "number"
+        },
+        {
+          "field": "accepted",
+          "label": "Accepted",
+          "format": "number"
+        },
+        {
+          "field": "avg_wait_minutes",
+          "label": "Average wait, minutes",
+          "format": "number"
+        }
+      ],
+      "searchable": true,
+      "sort": {
+        "field": "day",
+        "dir": "desc"
+      }
+    },
+    {
+      "id": "funnel_stages",
+      "size": "medium",
+      "title": "Intake funnel",
+      "kind": "custom",
+      "purpose": "Show total received, screened and accepted across all days as a three-step funnel, with the share that passes each step."
+    },
+    {
+      "id": "daily_channel_split",
+      "size": "large",
+      "title": "Daily intake by channel",
+      "kind": "custom",
+      "purpose": "Show a stacked bar for each intake day, with faxes and portal referrals stacked in each bar."
+    },
+    {
+      "id": "volume_vs_wait",
+      "size": "medium",
+      "title": "Volume against wait",
+      "kind": "custom",
+      "purpose": "Show a scatter plot with one dot per day, daily volume on the horizontal axis and average wait in minutes on the vertical axis."
+    },
+    {
+      "id": "add_day",
+      "size": "medium",
+      "title": "Add a day",
+      "icon": "plus",
+      "kind": "form",
+      "collection": "intake_days",
+      "shape": "page",
+      "groups": [
+        {
+          "title": "New day",
+          "fields": [
+            "day",
+            "faxes",
+            "portal_referrals",
+            "screened",
+            "accepted",
+            "avg_wait_minutes"
+          ]
+        }
+      ],
+      "submitLabel": "Save day"
+    }
+  ],
+  "logic": [],
+  "custom": {
+    "daily_channel_split": "function Piece({ ctx }) { const rows = (ctx.rows.intake_days || []).filter((r) => r.day).slice().sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0)).map((r) => ({ label: new Date(r.day + 'T00:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }), Faxes: Number(r.faxes) || 0, 'Portal referrals': Number(r.portal_referrals) || 0 })); if (rows.length === 0) return <div style={{ color: 'var(--muted)' }}>No intake days recorded yet.</div>; const C = K.Charts; return <C.ResponsiveContainer width='100%' height='100%'><C.BarChart data={rows} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}><C.CartesianGrid vertical={false} stroke='var(--rule)' /><C.XAxis dataKey='label' tick={{ fill: 'var(--muted)', fontSize: 12 }} axisLine={false} tickLine={false} /><C.YAxis tick={{ fill: 'var(--muted)', fontSize: 12 }} axisLine={false} tickLine={false} allowDecimals={false} /><C.Tooltip /><C.Legend /><C.Bar dataKey='Faxes' stackId='a' fill='var(--chart-series-1)' /><C.Bar dataKey='Portal referrals' stackId='a' fill='var(--chart-series-2)' radius={[4, 4, 0, 0]} /></C.BarChart></C.ResponsiveContainer>; }",
+    "volume_vs_wait": "function Piece({ ctx }) { const C = K.Charts; const data = (ctx.rows.intake_days || []).filter((r) => r.day && r.avg_wait_minutes !== null && r.avg_wait_minutes !== undefined && r.avg_wait_minutes !== '').map((r) => ({ volume: (Number(r.faxes) || 0) + (Number(r.portal_referrals) || 0), wait: Number(r.avg_wait_minutes), day: r.day })); if (data.length === 0) return (<div style={{ color: 'var(--muted)' }}>No days with a wait time yet. Add a day to see each one as a dot.</div>); const tick = { fill: 'var(--muted)', fontSize: 12 }; return (<C.ResponsiveContainer width='100%' height={280}><C.ScatterChart margin={{ top: 10, right: 16, bottom: 28, left: 8 }}><C.CartesianGrid stroke='var(--rule)' /><C.XAxis type='number' dataKey='volume' name='Referrals a day' tick={tick} label={{ value: 'Referrals a day', position: 'insideBottom', offset: -14, fill: 'var(--muted)', fontSize: 12 }} /><C.YAxis type='number' dataKey='wait' name='Average wait' unit=' min' tick={tick} width={56} /><C.Tooltip cursor={{ strokeDasharray: '3 3' }} /><C.Scatter name='Days' data={data} fill='var(--chart-series-1)' /></C.ScatterChart></C.ResponsiveContainer>); }",
+    "funnel_stages": "function Piece({ ctx }) { const rows = (ctx.rows.intake_days || []); const num = (v) => (typeof v === 'number' && isFinite(v) ? v : 0); const received = rows.reduce((s, r) => s + num(r.faxes) + num(r.portal_referrals), 0); const screened = rows.reduce((s, r) => s + num(r.screened), 0); const accepted = rows.reduce((s, r) => s + num(r.accepted), 0); const stages = [{ label: 'Received', value: received }, { label: 'Screened', value: screened }, { label: 'Accepted', value: accepted }]; const pct = (a, b) => (b > 0 ? Math.round((a / b) * 1000) / 10 : null); if (received === 0) { return <div style={{ color: 'var(--muted)' }}>No intake days recorded yet.</div>; } const max = Math.max(received, 1); return (<div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--gap)' }}>{stages.map((s, i) => { const prev = i > 0 ? stages[i - 1] : null; const share = prev ? pct(s.value, prev.value) : null; return (<div key={s.label}><div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}><span style={{ color: 'var(--ink)' }}>{s.label}</span><span style={{ color: 'var(--ink)', fontVariantNumeric: 'tabular-nums' }}>{s.value.toLocaleString()}</span></div><div style={{ height: 14, background: 'var(--well)', borderRadius: 'var(--r-ctl)', overflow: 'hidden' }}><div style={{ height: '100%', width: (s.value / max * 100) + '%', background: 'var(--chart-series-1)', borderRadius: 'var(--r-ctl)' }} /></div>{prev && <div style={{ color: 'var(--muted)', marginTop: 4 }}>{share === null ? '—' : share + '% pass from ' + prev.label.toLowerCase()}</div>}</div>); })}</div>); }"
+  },
+  "layout": {
+    "order": [
+      "days",
+      "funnel_stages",
+      "daily_channel_split",
+      "volume_vs_wait",
+      "add_day"
+    ],
+    "placed": {
+      "days": {
+        "id": "days",
+        "x": 0,
+        "y": 4,
+        "w": 48,
+        "h": 12,
+        "pinned": true
+      },
+      "funnel_stages": {
+        "id": "funnel_stages",
+        "x": 0,
+        "y": 24,
+        "w": 48,
+        "h": 8,
+        "pinned": false
+      },
+      "daily_channel_split": {
+        "id": "daily_channel_split",
+        "x": 0,
+        "y": 32,
+        "w": 48,
+        "h": 8,
+        "pinned": false
+      },
+      "add_day": {
+        "id": "add_day",
+        "x": 0,
+        "y": 16,
+        "w": 48,
+        "h": 8,
+        "pinned": true
+      },
+      "volume_vs_wait": {
+        "id": "volume_vs_wait",
+        "x": 0,
+        "y": 40,
+        "w": 48,
+        "h": 8,
+        "pinned": false
+      }
+    },
+    "pieces": {
+      "days": {
+        "id": "days",
+        "kind": "table",
+        "size": "full"
+      },
+      "funnel_stages": {
+        "id": "funnel_stages",
+        "kind": "custom",
+        "size": "medium"
+      },
+      "daily_channel_split": {
+        "id": "daily_channel_split",
+        "kind": "custom",
+        "size": "large"
+      },
+      "volume_vs_wait": {
+        "id": "volume_vs_wait",
+        "kind": "custom",
+        "size": "medium"
+      },
+      "add_day": {
+        "id": "add_day",
+        "kind": "form",
+        "size": "medium"
+      }
+    },
+    "aiPlaced": [
+      "funnel_stages",
+      "daily_channel_split",
+      "volume_vs_wait"
+    ]
+  },
+  "brief": {
+    "purpose": [
+      "Keep a daily record of intake volume and wait times for finance."
+    ],
+    "askedFor": [
+      "A daily intake table for finance with 18 sample days, where finance types in each day's fax count, portal count, screened count, accepted count and average wait in minutes.",
+      "funnel from received to screened to accepted, stacked daily bar of fax vs portal, scatter of daily volume vs wait, all alongside the daily intake table"
+    ],
+    "saidNoTo": []
+  }
+}

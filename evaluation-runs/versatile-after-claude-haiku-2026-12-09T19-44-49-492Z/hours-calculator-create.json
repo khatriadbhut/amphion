@@ -1,0 +1,124 @@
+{
+  "schema": 1,
+  "title": "Intake hours saved",
+  "subtitle": "For a sales call. Enter referrals a month and minutes saved per referral.",
+  "capabilities": {
+    "collections": [],
+    "queries": [],
+    "actions": [],
+    "connections": [],
+    "files": false
+  },
+  "collections": [],
+  "pieces": [
+    {
+      "id": "inputs",
+      "size": "medium",
+      "title": "Their numbers",
+      "icon": "calculator",
+      "kind": "inputs",
+      "fields": [
+        {
+          "id": "referrals_month",
+          "label": "Referrals a month",
+          "type": "number",
+          "initial": 120
+        },
+        {
+          "id": "minutes_saved",
+          "label": "Minutes saved per referral",
+          "type": "number",
+          "initial": 5
+        }
+      ]
+    },
+    {
+      "id": "saved",
+      "size": "medium",
+      "title": "Hours saved a month",
+      "icon": "timer",
+      "hero": true,
+      "kind": "result",
+      "logic": "hours_saved",
+      "unit": "hours a month",
+      "digits": 1,
+      "sentence": "{inputs.referrals_month} referrals at {inputs.minutes_saved} minutes each.",
+      "assumptions": [
+        "Minutes saved are the time gained on each referral"
+      ]
+    }
+  ],
+  "logic": [
+    {
+      "id": "hours_saved",
+      "body": "const n = Number(ctx.inputs.referrals_month), m = Number(ctx.inputs.minutes_saved);\nif (!(n > 0) || !(m > 0)) return null;\nreturn (n * m) / 60;",
+      "returns": "number",
+      "examples": [
+        {
+          "ctx": {
+            "inputs": {
+              "referrals_month": 120,
+              "minutes_saved": 5
+            }
+          },
+          "expect": 10
+        },
+        {
+          "ctx": {
+            "inputs": {
+              "referrals_month": 0,
+              "minutes_saved": 5
+            }
+          },
+          "expect": null
+        }
+      ]
+    }
+  ],
+  "custom": {},
+  "layout": {
+    "order": [
+      "inputs",
+      "saved"
+    ],
+    "placed": {
+      "inputs": {
+        "id": "inputs",
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 8,
+        "pinned": false
+      },
+      "saved": {
+        "id": "saved",
+        "x": 24,
+        "y": 0,
+        "w": 24,
+        "h": 8,
+        "pinned": false
+      }
+    },
+    "pieces": {
+      "inputs": {
+        "id": "inputs",
+        "kind": "form",
+        "size": "medium"
+      },
+      "saved": {
+        "id": "saved",
+        "kind": "result",
+        "size": "medium"
+      }
+    }
+  },
+  "brief": {
+    "purpose": [
+      "Show a prospect how many intake hours a month they would save per referral minutes saved."
+    ],
+    "askedFor": [
+      "A calculator for a sales call: you type referral count and minutes saved per referral, and it shows monthly intake hours saved (count × minutes ÷ 60), starting at 120 referrals and 5 minutes."
+    ],
+    "saidNoTo": []
+  }
+}

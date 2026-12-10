@@ -1,0 +1,145 @@
+{
+  "schema": 1,
+  "title": "Internal mail runs",
+  "subtitle": "The internal mail runs for the front desk, with departure time, cost and bags.",
+  "capabilities": {
+    "collections": [
+      "mail_runs"
+    ],
+    "queries": [],
+    "actions": [],
+    "connections": [],
+    "files": false
+  },
+  "collections": [
+    {
+      "id": "mail_runs",
+      "label": "Mail runs",
+      "fields": [
+        {
+          "id": "run",
+          "label": "Run",
+          "type": "text",
+          "sampleHint": "run name"
+        },
+        {
+          "id": "departs",
+          "label": "Leaves at",
+          "type": "text",
+          "sampleHint": "time"
+        },
+        {
+          "id": "cost",
+          "label": "Cost",
+          "type": "money",
+          "sampleHint": "cost"
+        },
+        {
+          "id": "bags",
+          "label": "Bags it takes",
+          "type": "number",
+          "sampleHint": "count"
+        }
+      ],
+      "sampleRows": 2
+    }
+  ],
+  "pieces": [
+    {
+      "id": "runs",
+      "size": "full",
+      "title": "Mail runs",
+      "icon": "delivery",
+      "hero": true,
+      "kind": "table",
+      "source": {
+        "collection": "mail_runs"
+      },
+      "columns": [
+        {
+          "field": "run",
+          "label": "Run"
+        },
+        {
+          "field": "departs",
+          "label": "Leaves at"
+        },
+        {
+          "field": "cost",
+          "label": "Cost",
+          "format": "money"
+        },
+        {
+          "field": "bags",
+          "label": "Bags it takes",
+          "format": "number"
+        }
+      ],
+      "searchable": false,
+      "sort": {
+        "field": "departs",
+        "dir": "asc"
+      }
+    },
+    {
+      "id": "run_compare",
+      "size": "full",
+      "title": "Compare the runs",
+      "kind": "custom",
+      "purpose": "Show each internal mail run as its own card, side by side, with leaving time, cost and bags it takes lined up in the same rows."
+    }
+  ],
+  "logic": [],
+  "custom": {
+    "run_compare": "function Piece({ ctx }) { const runs = (ctx.rows && ctx.rows.mail_runs) || []; if (runs.length === 0) return <div style={{color:'var(--muted)', fontSize:14}}>No mail runs yet.</div>; const val = (v) => (v === null || v === undefined || v === '') ? '—' : String(v); const money = (v) => (v === null || v === undefined || v === '' || isNaN(Number(v))) ? '—' : '$' + Number(v).toFixed(2); const lines = [ { label: 'Leaves at', get: (r) => val(r.departs) }, { label: 'Cost', get: (r) => money(r.cost) }, { label: 'Bags', get: (r) => val(r.bags) } ]; const cols = '110px ' + runs.map(() => 'minmax(140px, 1fr)').join(' '); const cell = { padding: '10px 12px', borderTop: '1px solid var(--rule)', color: 'var(--ink)', fontSize: 14, display: 'flex', alignItems: 'center' }; const labelCell = Object.assign({}, cell, { color: 'var(--muted)' }); return ( <div style={{ display: 'grid', gridTemplateColumns: cols, gap: 'var(--gap)', alignItems: 'stretch' }}> <div /> {runs.map((r, i) => ( <div key={'head' + i} style={{ background: 'var(--well)', border: '1px solid var(--rule)', borderRadius: 'var(--r-ctl)', padding: '12px', fontWeight: 600, color: 'var(--ink)', fontSize: 15 }}>{val(r.run)}</div> ))} {lines.map((line) => ( <div key={line.label} style={{ display: 'contents' }}> <div style={labelCell}>{line.label}</div> {runs.map((r, i) => ( <div key={line.label + i} style={cell}>{line.get(r)}</div> ))} </div> ))} </div> ); }"
+  },
+  "layout": {
+    "order": [
+      "runs",
+      "run_compare"
+    ],
+    "placed": {
+      "runs": {
+        "id": "runs",
+        "x": 0,
+        "y": 4,
+        "w": 48,
+        "h": 12,
+        "pinned": true
+      },
+      "run_compare": {
+        "id": "run_compare",
+        "x": 0,
+        "y": 16,
+        "w": 48,
+        "h": 8,
+        "pinned": false
+      }
+    },
+    "pieces": {
+      "runs": {
+        "id": "runs",
+        "kind": "table",
+        "size": "full"
+      },
+      "run_compare": {
+        "id": "run_compare",
+        "kind": "custom",
+        "size": "full"
+      }
+    },
+    "aiPlaced": [
+      "run_compare"
+    ]
+  },
+  "brief": {
+    "purpose": [
+      "Give the front desk a single list of the internal mail runs with departure time, cost and bags."
+    ],
+    "askedFor": [
+      "A table of the two internal mail runs for the front desk: Spruce leaves at 4 pm, costs $12, takes one bag; Birch leaves at 5 pm, costs $18, takes three.",
+      "two comparison cards side by side, one per mail run, showing departure, price and bag limit aligned"
+    ],
+    "saidNoTo": []
+  }
+}

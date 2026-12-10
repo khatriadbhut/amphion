@@ -1,0 +1,247 @@
+{
+  "schema": 1,
+  "title": "Daily intake",
+  "subtitle": "Faxes and portal referrals each day, with what was screened, accepted and how long they waited.",
+  "capabilities": {
+    "collections": [
+      "intake_days"
+    ],
+    "queries": [],
+    "actions": [],
+    "connections": [],
+    "files": false
+  },
+  "collections": [
+    {
+      "id": "intake_days",
+      "label": "Intake days",
+      "fields": [
+        {
+          "id": "day",
+          "label": "Day",
+          "type": "date",
+          "required": true
+        },
+        {
+          "id": "faxes",
+          "label": "Faxes",
+          "type": "number"
+        },
+        {
+          "id": "portal",
+          "label": "Portal referrals",
+          "type": "number"
+        },
+        {
+          "id": "screened",
+          "label": "Screened",
+          "type": "number"
+        },
+        {
+          "id": "accepted",
+          "label": "Accepted",
+          "type": "number"
+        },
+        {
+          "id": "avg_wait",
+          "label": "Average wait, minutes",
+          "type": "number"
+        }
+      ],
+      "sampleRows": 18
+    }
+  ],
+  "pieces": [
+    {
+      "id": "intake_days",
+      "size": "full",
+      "title": "Intake by day",
+      "icon": "calendar",
+      "hero": true,
+      "kind": "table",
+      "source": {
+        "collection": "intake_days"
+      },
+      "columns": [
+        {
+          "field": "day",
+          "label": "Day",
+          "format": "text"
+        },
+        {
+          "field": "faxes",
+          "label": "Faxes",
+          "format": "number"
+        },
+        {
+          "field": "portal",
+          "label": "Portal referrals",
+          "format": "number"
+        },
+        {
+          "field": "screened",
+          "label": "Screened",
+          "format": "number"
+        },
+        {
+          "field": "accepted",
+          "label": "Accepted",
+          "format": "number"
+        },
+        {
+          "field": "avg_wait",
+          "label": "Average wait, minutes",
+          "format": "number"
+        }
+      ],
+      "searchable": true,
+      "sort": {
+        "field": "day",
+        "dir": "desc"
+      }
+    },
+    {
+      "id": "intake_funnel",
+      "size": "medium",
+      "title": "Intake funnel",
+      "kind": "custom",
+      "purpose": "Show the totals received, screened and accepted across all days as a funnel, with the share each step keeps."
+    },
+    {
+      "id": "daily_mix",
+      "size": "large",
+      "title": "Faxes and portal referrals per day",
+      "kind": "custom",
+      "purpose": "Show a stacked bar for each day, split into faxes and portal referrals."
+    },
+    {
+      "id": "volume_wait",
+      "size": "medium",
+      "title": "Volume against wait",
+      "kind": "custom",
+      "purpose": "Plot each day's total referrals against its average wait in minutes as a scatter chart."
+    },
+    {
+      "id": "add_day",
+      "size": "medium",
+      "title": "Add a day",
+      "icon": "plus",
+      "kind": "form",
+      "collection": "intake_days",
+      "shape": "page",
+      "groups": [
+        {
+          "title": "Intake numbers",
+          "fields": [
+            "day",
+            "faxes",
+            "portal",
+            "screened",
+            "accepted",
+            "avg_wait"
+          ]
+        }
+      ],
+      "submitLabel": "Add day"
+    }
+  ],
+  "logic": [],
+  "custom": {
+    "daily_mix": "function Piece({ ctx }) { const rows = (ctx.rows.intake_days || []).filter((r) => r.day).slice().sort((a, b) => String(a.day).localeCompare(String(b.day))); const data = rows.map((r) => ({ day: r.day, Faxes: Number(r.faxes) || 0, Portal: Number(r.portal) || 0 })); if (data.length === 0) return <div style={{ color: 'var(--muted)' }}>No days recorded yet.</div>; return ( <K.Charts.ResponsiveContainer width=\"100%\" height={280}> <K.Charts.BarChart data={data}> <K.Charts.CartesianGrid vertical={false} stroke=\"var(--rule)\" /> <K.Charts.XAxis dataKey=\"day\" tick={{ fill: 'var(--muted)', fontSize: 12 }} /> <K.Charts.YAxis allowDecimals={false} tick={{ fill: 'var(--muted)', fontSize: 12 }} /> <K.Charts.Tooltip /> <K.Charts.Legend /> <K.Charts.Bar dataKey=\"Faxes\" stackId=\"mix\" fill=\"var(--chart-series-1)\" /> <K.Charts.Bar dataKey=\"Portal\" stackId=\"mix\" fill=\"var(--chart-series-2)\" /> </K.Charts.BarChart> </K.Charts.ResponsiveContainer> ); }",
+    "volume_wait": "function Piece({ ctx }) { const points = useMemo(() => (ctx.rows.intake_days || []).map((r) => ({ referrals: (Number(r.faxes) || 0) + (Number(r.portal) || 0), wait: Number(r.avg_wait), day: r.day })).filter((p) => p.day && Number.isFinite(p.wait) && p.wait >= 0), [ctx.rows.intake_days]); if (points.length === 0) return <div style={{ color: 'var(--muted)' }}>No days with a wait time yet.</div>; return (<K.Charts.ResponsiveContainer width='100%' height='100%' minHeight={220}><K.Charts.ScatterChart margin={{ top: 8, right: 16, bottom: 8, left: 0 }}><K.Charts.CartesianGrid stroke='var(--rule)' /><K.Charts.XAxis type='number' dataKey='referrals' name='Referrals' tick={{ fill: 'var(--muted)', fontSize: 12 }} /><K.Charts.YAxis type='number' dataKey='wait' name='Average wait' unit=' min' tick={{ fill: 'var(--muted)', fontSize: 12 }} /><K.Charts.Tooltip cursor={{ strokeDasharray: '3 3' }} /><K.Charts.Scatter name='Days' data={points} fill='var(--chart-series-1)' /></K.Charts.ScatterChart></K.Charts.ResponsiveContainer>); }",
+    "intake_funnel": "function Piece({ ctx }) { const rows = ctx.rows.intake_days || []; const num = (v) => (typeof v === 'number' && isFinite(v) ? v : 0); const received = rows.reduce((s, r) => s + num(r.faxes) + num(r.portal), 0); const screened = rows.reduce((s, r) => s + num(r.screened), 0); const accepted = rows.reduce((s, r) => s + num(r.accepted), 0); if (!received) return <div style={{ color: 'var(--muted)' }}>No intake days recorded yet.</div>; const pct = (a, b) => (b ? Math.round((a / b) * 1000) / 10 : 0); const steps = [ { label: 'Received', value: received, note: 'All faxes and portal referrals' }, { label: 'Screened', value: screened, note: pct(screened, received) + '% of received kept' }, { label: 'Accepted', value: accepted, note: pct(accepted, screened) + '% of screened kept' } ]; return (<div style={{ display: 'grid', gap: 'var(--gap)' }}>{steps.map((s, i) => (<div key={s.label}><div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--ink)' }}><span>{s.label}</span><span>{s.value.toLocaleString()}</span></div><div style={{ height: 14, background: 'var(--well)', borderRadius: 'var(--r-ctl)', overflow: 'hidden' }}><div style={{ width: (received ? (s.value / received) * 100 : 0) + '%', height: '100%', background: 'var(--chart-series-' + (i + 1) + ')' }} /></div><div style={{ color: 'var(--muted)', fontSize: 12 }}>{s.note}</div></div>))}</div>); }"
+  },
+  "layout": {
+    "order": [
+      "intake_days",
+      "intake_funnel",
+      "daily_mix",
+      "volume_wait",
+      "add_day"
+    ],
+    "placed": {
+      "intake_days": {
+        "id": "intake_days",
+        "x": 0,
+        "y": 4,
+        "w": 48,
+        "h": 12,
+        "pinned": true
+      },
+      "intake_funnel": {
+        "id": "intake_funnel",
+        "x": 0,
+        "y": 24,
+        "w": 48,
+        "h": 8,
+        "pinned": false
+      },
+      "daily_mix": {
+        "id": "daily_mix",
+        "x": 0,
+        "y": 32,
+        "w": 48,
+        "h": 8,
+        "pinned": false
+      },
+      "add_day": {
+        "id": "add_day",
+        "x": 0,
+        "y": 16,
+        "w": 48,
+        "h": 8,
+        "pinned": true
+      },
+      "volume_wait": {
+        "id": "volume_wait",
+        "x": 0,
+        "y": 40,
+        "w": 48,
+        "h": 8,
+        "pinned": false
+      }
+    },
+    "pieces": {
+      "intake_days": {
+        "id": "intake_days",
+        "kind": "table",
+        "size": "full"
+      },
+      "intake_funnel": {
+        "id": "intake_funnel",
+        "kind": "custom",
+        "size": "medium"
+      },
+      "daily_mix": {
+        "id": "daily_mix",
+        "kind": "custom",
+        "size": "large"
+      },
+      "volume_wait": {
+        "id": "volume_wait",
+        "kind": "custom",
+        "size": "medium"
+      },
+      "add_day": {
+        "id": "add_day",
+        "kind": "form",
+        "size": "medium"
+      }
+    },
+    "aiPlaced": [
+      "intake_funnel",
+      "daily_mix",
+      "volume_wait"
+    ]
+  },
+  "brief": {
+    "purpose": [
+      "Give finance one place to record and read the daily intake numbers."
+    ],
+    "askedFor": [
+      "A long daily intake table for finance, with 18 demo days. Finance types in each day's faxes, portal referrals, screened, accepted and average wait.",
+      "funnel chart from received to screened to accepted, stacked daily bar of fax vs portal, scatter of daily volume vs wait, all beside the existing table"
+    ],
+    "saidNoTo": []
+  }
+}

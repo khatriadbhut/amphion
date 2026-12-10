@@ -1,0 +1,143 @@
+{
+  "schema": 1,
+  "title": "Intake vocabulary",
+  "subtitle": "The words used in referrals and payer paperwork, in plain language.",
+  "capabilities": {
+    "collections": [
+      "terms"
+    ],
+    "queries": [],
+    "actions": [],
+    "connections": [],
+    "files": false
+  },
+  "collections": [
+    {
+      "id": "terms",
+      "label": "Terms",
+      "fields": [
+        {
+          "id": "term",
+          "label": "Term",
+          "type": "text",
+          "required": true,
+          "sampleHint": "term"
+        },
+        {
+          "id": "meaning",
+          "label": "Plain meaning",
+          "type": "longtext",
+          "required": true,
+          "sampleHint": "meaning"
+        },
+        {
+          "id": "where_it_shows_up",
+          "label": "Where it shows up",
+          "type": "text",
+          "sampleHint": "where it appears"
+        }
+      ],
+      "sampleRows": 12
+    }
+  ],
+  "pieces": [
+    {
+      "id": "terms",
+      "size": "full",
+      "title": "Intake terms",
+      "icon": "document",
+      "hero": true,
+      "status": "Search any word, or add a new one below.",
+      "kind": "table",
+      "source": {
+        "collection": "terms"
+      },
+      "columns": [
+        {
+          "field": "term",
+          "label": "Term"
+        },
+        {
+          "field": "meaning",
+          "label": "Plain meaning"
+        },
+        {
+          "field": "where_it_shows_up",
+          "label": "Where it shows up"
+        }
+      ],
+      "searchable": true,
+      "sort": {
+        "field": "term",
+        "dir": "asc"
+      }
+    },
+    {
+      "id": "add_term",
+      "size": "medium",
+      "title": "Add a term",
+      "icon": "plus",
+      "kind": "form",
+      "collection": "terms",
+      "shape": "page",
+      "groups": [
+        {
+          "title": "New term",
+          "fields": [
+            "term",
+            "meaning",
+            "where_it_shows_up"
+          ]
+        }
+      ],
+      "submitLabel": "Add term"
+    }
+  ],
+  "logic": [],
+  "custom": {},
+  "layout": {
+    "order": [
+      "terms",
+      "add_term"
+    ],
+    "placed": {
+      "terms": {
+        "id": "terms",
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 12,
+        "pinned": false
+      },
+      "add_term": {
+        "id": "add_term",
+        "x": 0,
+        "y": 12,
+        "w": 48,
+        "h": 8,
+        "pinned": false
+      }
+    },
+    "pieces": {
+      "terms": {
+        "id": "terms",
+        "kind": "table",
+        "size": "full"
+      },
+      "add_term": {
+        "id": "add_term",
+        "kind": "form",
+        "size": "medium"
+      }
+    }
+  },
+  "brief": {
+    "purpose": [
+      "Teach new staff the intake words used in referrals and payer paperwork."
+    ],
+    "askedFor": [
+      "A table of intake vocabulary terms and their meanings, for teaching new staff: fax, rider, manifest and similar words."
+    ],
+    "saidNoTo": []
+  }
+}

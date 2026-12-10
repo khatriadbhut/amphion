@@ -1,0 +1,123 @@
+{
+  "schema": 1,
+  "title": "Referral sources",
+  "subtitle": "Where the demo referrals came in, by channel.",
+  "capabilities": {
+    "collections": [
+      "referral_sources"
+    ],
+    "queries": [],
+    "actions": [],
+    "connections": [],
+    "files": false
+  },
+  "collections": [
+    {
+      "id": "referral_sources",
+      "label": "Referral sources",
+      "fields": [
+        {
+          "id": "source",
+          "label": "Source",
+          "type": "select",
+          "options": [
+            "Fax",
+            "Portal",
+            "Phone"
+          ],
+          "sampleHint": "channel"
+        },
+        {
+          "id": "count",
+          "label": "Referrals",
+          "type": "number",
+          "sampleHint": "count"
+        }
+      ],
+      "sampleRows": 3
+    }
+  ],
+  "pieces": [
+    {
+      "id": "source_donut",
+      "size": "medium",
+      "title": "Referrals by source",
+      "icon": "percent",
+      "hero": true,
+      "kind": "custom",
+      "purpose": "Draws a donut of referrals by source from the referral_sources rows, with the total referrals shown in the centre."
+    }
+  ],
+  "logic": [
+    {
+      "id": "total_referrals",
+      "body": "return ctx.rows.referral_sources.reduce((sum, r) => sum + (Number(r.count) || 0), 0);",
+      "returns": "number",
+      "examples": [
+        {
+          "ctx": {
+            "rows": {
+              "referral_sources": [
+                {
+                  "source": "Fax",
+                  "count": 14
+                },
+                {
+                  "source": "Portal",
+                  "count": 9
+                },
+                {
+                  "source": "Phone",
+                  "count": 7
+                }
+              ]
+            }
+          },
+          "expect": 30
+        },
+        {
+          "ctx": {
+            "rows": {
+              "referral_sources": []
+            }
+          },
+          "expect": 0
+        }
+      ]
+    }
+  ],
+  "custom": {
+    "source_donut": "function Piece({ ctx }) { const rows = ctx.rows.referral_sources || []; const data = rows.map((r) => ({ name: r.source, value: Number(r.count) || 0 })).filter((d) => d.value > 0); const total = data.reduce((s, d) => s + d.value, 0); const colors = ['var(--chart-series-1)', 'var(--chart-series-2)', 'var(--chart-series-3)', 'var(--chart-series-4)', 'var(--chart-series-5)']; if (total === 0) return <div style={{ color: 'var(--muted)' }}>No referrals logged yet.</div>; return (<div><div style={{ position: 'relative', height: 240 }}><K.Charts.ResponsiveContainer width='100%' height='100%'><K.Charts.PieChart><K.Charts.Tooltip /><K.Charts.Pie data={data} dataKey='value' nameKey='name' innerRadius='60%' outerRadius='85%' stroke='none' isAnimationActive={false}>{data.map((d, i) => <K.Charts.Cell key={d.name} fill={colors[i % colors.length]} />)}</K.Charts.Pie></K.Charts.PieChart></K.Charts.ResponsiveContainer><div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', pointerEvents: 'none' }}><div style={{ fontSize: 28, fontWeight: 600, color: 'var(--ink)' }}>{total}</div><div style={{ fontSize: 12, color: 'var(--muted)' }}>referrals</div></div></div><div style={{ display: 'flex', gap: 'var(--gap)', flexWrap: 'wrap', marginTop: 'var(--gap)' }}>{data.map((d, i) => <div key={d.name} style={{ display: 'flex', alignItems: 'center', gap: 6, color: 'var(--ink)' }}><span style={{ width: 10, height: 10, borderRadius: 5, background: colors[i % colors.length] }} /><span>{d.name}</span><span style={{ color: 'var(--muted)' }}>{d.value}</span></div>)}</div></div>); }"
+  },
+  "layout": {
+    "order": [
+      "source_donut"
+    ],
+    "placed": {
+      "source_donut": {
+        "id": "source_donut",
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 8,
+        "pinned": false
+      }
+    },
+    "pieces": {
+      "source_donut": {
+        "id": "source_donut",
+        "kind": "custom",
+        "size": "medium"
+      }
+    }
+  },
+  "brief": {
+    "purpose": [
+      "Show the demo audience where referrals come from, with the total."
+    ],
+    "askedFor": [
+      "A donut chart of referrals by source (fax, portal, phone) for the demo sales review, with the total in the middle."
+    ],
+    "saidNoTo": []
+  }
+}

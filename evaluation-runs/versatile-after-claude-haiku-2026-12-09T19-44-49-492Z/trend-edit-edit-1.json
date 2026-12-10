@@ -1,0 +1,160 @@
+{
+  "schema": 1,
+  "title": "Demo clinic referrals",
+  "subtitle": "Weekly referral counts for demo intake clinics, typed in by hand.",
+  "capabilities": {
+    "collections": [
+      "demo_clinics"
+    ],
+    "queries": [],
+    "actions": [],
+    "connections": [],
+    "files": false
+  },
+  "collections": [
+    {
+      "id": "demo_clinics",
+      "label": "Demo clinics",
+      "fields": [
+        {
+          "id": "clinic_name",
+          "label": "Clinic",
+          "type": "text",
+          "required": true,
+          "sampleHint": "clinic"
+        },
+        {
+          "id": "wk_nov09",
+          "label": "Week of 9 Nov",
+          "type": "number",
+          "hint": "Referrals received in the week starting Monday 9 November"
+        },
+        {
+          "id": "wk_nov16",
+          "label": "Week of 16 Nov",
+          "type": "number",
+          "hint": "Referrals received in the week starting Monday 16 November"
+        },
+        {
+          "id": "wk_nov23",
+          "label": "Week of 23 Nov",
+          "type": "number",
+          "hint": "Referrals received in the week starting Monday 23 November"
+        },
+        {
+          "id": "wk_nov30",
+          "label": "Week of 30 Nov",
+          "type": "number",
+          "hint": "Referrals received in the week starting Monday 30 November"
+        }
+      ],
+      "sampleRows": 10
+    }
+  ],
+  "pieces": [
+    {
+      "id": "clinics",
+      "size": "full",
+      "title": "Referrals by week",
+      "icon": "building",
+      "scope": "Last 4 weeks, weeks start Monday",
+      "kind": "table",
+      "source": {
+        "collection": "demo_clinics"
+      },
+      "columns": [
+        {
+          "field": "clinic_name",
+          "label": "Clinic"
+        },
+        {
+          "field": "wk_nov09",
+          "label": "Week of 9 Nov",
+          "format": "number"
+        },
+        {
+          "field": "wk_nov16",
+          "label": "Week of 16 Nov",
+          "format": "number"
+        },
+        {
+          "field": "wk_nov23",
+          "label": "Week of 23 Nov",
+          "format": "number"
+        },
+        {
+          "field": "wk_nov30",
+          "label": "Week of 30 Nov",
+          "format": "number"
+        }
+      ],
+      "searchable": true,
+      "sort": {
+        "field": "clinic_name",
+        "dir": "asc"
+      },
+      "editable": true
+    },
+    {
+      "id": "clinic_sparklines",
+      "size": "full",
+      "title": "Weekly trend by clinic",
+      "scope": "Last 4 weeks",
+      "kind": "custom",
+      "purpose": "Draw one small line sparkline per clinic from its four weekly referral counts, with the latest count beside it."
+    }
+  ],
+  "logic": [],
+  "custom": {
+    "clinic_sparklines": "function Piece({ ctx }) { const rows = ctx.rows.demo_clinics || []; if (rows.length === 0) return <div style={{ color: 'var(--muted)' }}>No clinics yet.</div>; const keys = ['wk_nov09', 'wk_nov16', 'wk_nov23', 'wk_nov30']; const all = rows.flatMap((r) => keys.map((k) => Number(r[k]) || 0)); const max = Math.max(1, ...all); const W = 120, H = 32; return (<div style={{ display: 'grid', gap: 'var(--gap)' }}>{rows.map((r, i) => { const vals = keys.map((k) => Number(r[k]) || 0); const pts = vals.map((v, j) => [j * (W / 3), H - (v / max) * (H - 4) - 2]); const d = pts.map((p, j) => (j === 0 ? 'M' : 'L') + p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' '); const last = vals[vals.length - 1]; return (<div key={i} style={{ display: 'flex', alignItems: 'center', gap: 'var(--gap)' }}><div style={{ flex: 1, minWidth: 0, color: 'var(--ink)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.clinic_name}</div><svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} aria-hidden='true'><path d={d} fill='none' stroke='var(--accent)' strokeWidth='2' strokeLinejoin='round' strokeLinecap='round' /></svg><div style={{ width: 40, textAlign: 'right', fontVariantNumeric: 'tabular-nums', color: 'var(--ink)' }}>{last}</div></div>); })}</div>); }"
+  },
+  "layout": {
+    "order": [
+      "clinics",
+      "clinic_sparklines"
+    ],
+    "placed": {
+      "clinics": {
+        "id": "clinics",
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 12,
+        "pinned": false
+      },
+      "clinic_sparklines": {
+        "id": "clinic_sparklines",
+        "x": 0,
+        "y": 12,
+        "w": 48,
+        "h": 8,
+        "pinned": false
+      }
+    },
+    "pieces": {
+      "clinics": {
+        "id": "clinics",
+        "kind": "table",
+        "size": "full"
+      },
+      "clinic_sparklines": {
+        "id": "clinic_sparklines",
+        "kind": "custom",
+        "size": "full"
+      }
+    },
+    "aiPlaced": [
+      "clinic_sparklines"
+    ]
+  },
+  "brief": {
+    "purpose": [
+      "Track weekly referral counts for demo intake clinics so customer success can compare them."
+    ],
+    "askedFor": [
+      "A customer success table of demo intake clinics with four columns for the last four weeks of referral counts, which the team types in by hand.",
+      "tiny sparkline per clinic row showing the four-week referral trend"
+    ],
+    "saidNoTo": []
+  }
+}

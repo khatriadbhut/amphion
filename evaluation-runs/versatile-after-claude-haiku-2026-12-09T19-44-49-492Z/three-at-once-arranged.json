@@ -1,0 +1,187 @@
+{
+  "schema": 1,
+  "title": "Daily intake log",
+  "subtitle": "Demo data: the first 18 days are sample figures, not real intake. Add each new day with the form.",
+  "capabilities": {
+    "collections": [
+      "intake_days"
+    ],
+    "queries": [],
+    "actions": [],
+    "connections": [],
+    "files": false
+  },
+  "collections": [
+    {
+      "id": "intake_days",
+      "label": "Intake days",
+      "fields": [
+        {
+          "id": "day",
+          "label": "Day",
+          "type": "date",
+          "required": true,
+          "sampleHint": "day"
+        },
+        {
+          "id": "faxes",
+          "label": "Faxes",
+          "type": "number",
+          "required": true,
+          "sampleHint": "count"
+        },
+        {
+          "id": "portal_referrals",
+          "label": "Portal referrals",
+          "type": "number",
+          "required": true,
+          "sampleHint": "count"
+        },
+        {
+          "id": "screened",
+          "label": "Screened",
+          "type": "number",
+          "required": true,
+          "sampleHint": "count"
+        },
+        {
+          "id": "accepted",
+          "label": "Accepted",
+          "type": "number",
+          "required": true,
+          "sampleHint": "count"
+        },
+        {
+          "id": "avg_wait_minutes",
+          "label": "Average wait, minutes",
+          "type": "number",
+          "required": true,
+          "sampleHint": "minutes"
+        }
+      ],
+      "sampleRows": 18
+    }
+  ],
+  "pieces": [
+    {
+      "id": "days",
+      "size": "full",
+      "title": "Daily intake",
+      "icon": "calendar",
+      "hero": true,
+      "status": "Newest day first. Demo rows are the first 18 days.",
+      "kind": "table",
+      "source": {
+        "collection": "intake_days"
+      },
+      "columns": [
+        {
+          "field": "day",
+          "label": "Day",
+          "format": "date"
+        },
+        {
+          "field": "faxes",
+          "label": "Faxes",
+          "format": "number"
+        },
+        {
+          "field": "portal_referrals",
+          "label": "Portal referrals",
+          "format": "number"
+        },
+        {
+          "field": "screened",
+          "label": "Screened",
+          "format": "number"
+        },
+        {
+          "field": "accepted",
+          "label": "Accepted",
+          "format": "number"
+        },
+        {
+          "field": "avg_wait_minutes",
+          "label": "Average wait, minutes",
+          "format": "number"
+        }
+      ],
+      "searchable": true,
+      "sort": {
+        "field": "day",
+        "dir": "desc"
+      }
+    },
+    {
+      "id": "add_day",
+      "size": "medium",
+      "title": "Add a day",
+      "icon": "plus",
+      "kind": "form",
+      "collection": "intake_days",
+      "shape": "page",
+      "groups": [
+        {
+          "title": "New day",
+          "fields": [
+            "day",
+            "faxes",
+            "portal_referrals",
+            "screened",
+            "accepted",
+            "avg_wait_minutes"
+          ]
+        }
+      ],
+      "submitLabel": "Save day"
+    }
+  ],
+  "logic": [],
+  "custom": {},
+  "layout": {
+    "order": [
+      "days",
+      "add_day"
+    ],
+    "placed": {
+      "days": {
+        "id": "days",
+        "x": 0,
+        "y": 4,
+        "w": 48,
+        "h": 12,
+        "pinned": true
+      },
+      "add_day": {
+        "id": "add_day",
+        "x": 0,
+        "y": 16,
+        "w": 48,
+        "h": 8,
+        "pinned": true
+      }
+    },
+    "pieces": {
+      "days": {
+        "id": "days",
+        "kind": "table",
+        "size": "full"
+      },
+      "add_day": {
+        "id": "add_day",
+        "kind": "form",
+        "size": "medium"
+      }
+    },
+    "aiPlaced": []
+  },
+  "brief": {
+    "purpose": [
+      "Keep a daily record of intake volume and wait times for finance."
+    ],
+    "askedFor": [
+      "A daily intake table for finance with 18 sample days, where finance types in each day's fax count, portal count, screened count, accepted count and average wait in minutes."
+    ],
+    "saidNoTo": []
+  }
+}

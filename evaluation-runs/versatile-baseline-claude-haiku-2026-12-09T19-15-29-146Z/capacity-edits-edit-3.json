@@ -1,0 +1,178 @@
+{
+  "schema": 1,
+  "title": "Daily intake log",
+  "subtitle": "Referrals cleared and average intake minutes for each day. Sample rows around the Nov 9 pilot.",
+  "capabilities": {
+    "collections": [
+      "intake_log"
+    ],
+    "queries": [],
+    "actions": [],
+    "connections": [],
+    "files": false
+  },
+  "collections": [
+    {
+      "id": "intake_log",
+      "label": "Intake log",
+      "fields": [
+        {
+          "id": "day",
+          "label": "Day",
+          "type": "date",
+          "required": true,
+          "sampleHint": "date"
+        },
+        {
+          "id": "cleared",
+          "label": "Referrals cleared",
+          "type": "number",
+          "required": true,
+          "sampleHint": "count"
+        },
+        {
+          "id": "minutes",
+          "label": "Average intake minutes",
+          "type": "number",
+          "required": true,
+          "sampleHint": "minutes"
+        }
+      ],
+      "sampleRows": 12
+    }
+  ],
+  "pieces": [
+    {
+      "id": "log",
+      "size": "medium",
+      "title": "Log a day",
+      "icon": "edit",
+      "kind": "form",
+      "collection": "intake_log",
+      "shape": "page",
+      "groups": [
+        {
+          "title": "Day",
+          "fields": [
+            "day",
+            "cleared",
+            "minutes"
+          ]
+        }
+      ],
+      "submitLabel": "Save day"
+    },
+    {
+      "id": "days",
+      "size": "large",
+      "title": "Logged days",
+      "icon": "clipboard",
+      "hero": true,
+      "status": "Average intake {logic:average_minutes} minutes across all logged days.",
+      "kind": "table",
+      "source": {
+        "collection": "intake_log"
+      },
+      "columns": [
+        {
+          "field": "day",
+          "label": "Day",
+          "format": "date"
+        },
+        {
+          "field": "cleared",
+          "label": "Referrals cleared",
+          "format": "number"
+        },
+        {
+          "field": "minutes",
+          "label": "Average intake minutes",
+          "format": "number"
+        }
+      ],
+      "searchable": false,
+      "sort": {
+        "field": "day",
+        "dir": "desc"
+      }
+    }
+  ],
+  "logic": [
+    {
+      "id": "average_minutes",
+      "body": "const rows = ctx.rows.intake_log.filter((r) => r.minutes !== \"\" && r.minutes !== null && r.minutes !== undefined && !isNaN(Number(r.minutes)));\nif (rows.length === 0) return null;\nconst avg = rows.reduce((s, r) => s + Number(r.minutes), 0) / rows.length;\nreturn Math.round(avg * 10) / 10;",
+      "returns": "number",
+      "examples": [
+        {
+          "ctx": {
+            "rows": {
+              "intake_log": [
+                {
+                  "minutes": 20
+                },
+                {
+                  "minutes": 10
+                }
+              ]
+            }
+          },
+          "expect": 15
+        },
+        {
+          "ctx": {
+            "rows": {
+              "intake_log": []
+            }
+          },
+          "expect": null
+        }
+      ]
+    }
+  ],
+  "custom": {},
+  "layout": {
+    "order": [
+      "log",
+      "days"
+    ],
+    "placed": {
+      "log": {
+        "id": "log",
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 8,
+        "pinned": false
+      },
+      "days": {
+        "id": "days",
+        "x": 0,
+        "y": 8,
+        "w": 48,
+        "h": 12,
+        "pinned": false
+      }
+    },
+    "pieces": {
+      "log": {
+        "id": "log",
+        "kind": "form",
+        "size": "medium"
+      },
+      "days": {
+        "id": "days",
+        "kind": "table",
+        "size": "large"
+      }
+    }
+  },
+  "brief": {
+    "purpose": [
+      "Record how many referrals were cleared each day and the average intake minutes, to compare before and after the Nov 9 pilot."
+    ],
+    "askedFor": [
+      "A daily intake log where ops enters the day, number of referrals cleared and average intake minutes, with sample rows from the week before and after the Nov 9 pilot."
+    ],
+    "saidNoTo": []
+  }
+}

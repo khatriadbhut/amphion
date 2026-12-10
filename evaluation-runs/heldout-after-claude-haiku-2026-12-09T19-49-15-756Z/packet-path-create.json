@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "title": "Practice packet steps",
+  "subtitle": "Click the step you are on. New hires start with check pages.",
+  "capabilities": {
+    "collections": [],
+    "queries": [],
+    "actions": [],
+    "connections": [],
+    "files": false
+  },
+  "collections": [],
+  "pieces": [
+    {
+      "id": "packet_steps",
+      "size": "full",
+      "title": "Where you are in the packet",
+      "icon": "layers",
+      "hero": true,
+      "kind": "custom",
+      "purpose": "Shows four large arrow-shaped steps in order (receive, check pages, index, file). Clicking a step lights it up as the current step, starting on check pages."
+    }
+  ],
+  "logic": [],
+  "custom": {
+    "packet_steps": "function Piece({ ctx, inputs, setInputs }) { const steps = [\"Receive\", \"Check pages\", \"Index\", \"File\"]; const [current, setCurrent] = useState(1); return (<div style={{ display: \"flex\", alignItems: \"stretch\", width: \"100%\", gap: 0 }}>{steps.map((label, i) => { const active = i === current; const done = i < current; const background = active ? \"var(--accent)\" : done ? \"var(--well)\" : \"var(--well)\"; const color = active ? \"#fff\" : \"var(--ink)\"; return (<button key={label} onClick={() => setCurrent(i)} style={{ flex: 1, minHeight: 120, border: \"none\", cursor: \"pointer\", background, color, fontWeight: 600, fontSize: 18, display: \"flex\", flexDirection: \"column\", alignItems: \"center\", justifyContent: \"center\", gap: 6, clipPath: i === 0 ? \"polygon(0 0, calc(100% - 28px) 0, 100% 50%, calc(100% - 28px) 100%, 0 100%)\" : i === steps.length - 1 ? \"polygon(0 0, 100% 0, 100% 100%, 0 100%, 28px 50%)\" : \"polygon(0 0, calc(100% - 28px) 0, 100% 50%, calc(100% - 28px) 100%, 0 100%, 28px 50%)\", marginLeft: i === 0 ? 0 : -14, paddingLeft: i === 0 ? 16 : 40, paddingRight: 28 }}><span style={{ fontSize: 13, opacity: 0.8 }}>Step {i + 1}</span><span>{label}</span></button>); })}</div>); }"
+  },
+  "layout": {
+    "order": [
+      "packet_steps"
+    ],
+    "placed": {
+      "packet_steps": {
+        "id": "packet_steps",
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 8,
+        "pinned": false
+      }
+    },
+    "pieces": {
+      "packet_steps": {
+        "id": "packet_steps",
+        "kind": "custom",
+        "size": "full"
+      }
+    }
+  },
+  "brief": {
+    "purpose": [
+      "Help new hires see which step of the practice packet they are on."
+    ],
+    "askedFor": [
+      "A four-step onboarding view for new hires working through the practice packet: receive, check pages, index, file, with the current step highlighted and starting on check pages."
+    ],
+    "saidNoTo": []
+  }
+}

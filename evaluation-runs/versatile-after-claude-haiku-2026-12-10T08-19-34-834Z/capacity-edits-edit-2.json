@@ -1,0 +1,289 @@
+{
+  "schema": 1,
+  "title": "Daily intake log",
+  "subtitle": "Referrals cleared and average intake minutes per day, with demo rows either side of the Nov 9 pilot.",
+  "capabilities": {
+    "collections": [
+      "intake_days"
+    ],
+    "queries": [],
+    "actions": [],
+    "connections": [],
+    "files": false
+  },
+  "collections": [
+    {
+      "id": "intake_days",
+      "label": "Intake days",
+      "fields": [
+        {
+          "id": "day",
+          "label": "Day",
+          "type": "date",
+          "required": true,
+          "sampleHint": "day"
+        },
+        {
+          "id": "cleared",
+          "label": "Referrals cleared",
+          "type": "number",
+          "required": true,
+          "sampleHint": "count"
+        },
+        {
+          "id": "minutes",
+          "label": "Average intake minutes",
+          "type": "number",
+          "required": true,
+          "sampleHint": "minutes"
+        },
+        {
+          "id": "record",
+          "label": "Record",
+          "type": "select",
+          "options": [
+            "Demo",
+            "Entered"
+          ],
+          "sampleHint": "record"
+        }
+      ],
+      "sampleRows": 14
+    }
+  ],
+  "pieces": [
+    {
+      "id": "days",
+      "size": "full",
+      "title": "Intake by day",
+      "icon": "calendar",
+      "hero": true,
+      "status": "Add a day with the form in the table. Demo rows can be replaced with real entries.",
+      "kind": "table",
+      "source": {
+        "collection": "intake_days"
+      },
+      "columns": [
+        {
+          "field": "day",
+          "label": "Day",
+          "format": "date"
+        },
+        {
+          "field": "cleared",
+          "label": "Referrals cleared",
+          "format": "number"
+        },
+        {
+          "field": "minutes",
+          "label": "Average intake minutes",
+          "format": "number"
+        },
+        {
+          "field": "record",
+          "label": "Record",
+          "format": "text"
+        }
+      ],
+      "searchable": false,
+      "sort": {
+        "field": "day",
+        "dir": "desc"
+      },
+      "editable": true
+    },
+    {
+      "id": "clearing_heatmap",
+      "size": "full",
+      "title": "Referrals cleared by day",
+      "kind": "custom",
+      "purpose": "Show one cell per day from the intake log, shaded darker the more referrals were cleared that day, with the count shown in each cell. Days with no entry stay blank."
+    },
+    {
+      "id": "clearing_gauge",
+      "size": "medium",
+      "title": "Latest day against target",
+      "kind": "custom",
+      "purpose": "Show the referrals cleared on the latest logged day from the intake log as a dial gauge with a needle, against a daily target of 40."
+    },
+    {
+      "id": "summary",
+      "size": "full",
+      "title": "Before and after the pilot",
+      "icon": "lineChart",
+      "kind": "stats",
+      "items": [
+        {
+          "label": "Average minutes before Nov 9",
+          "logic": "avg_minutes_before",
+          "digits": 0
+        },
+        {
+          "label": "Average minutes from Nov 9",
+          "logic": "avg_minutes_after",
+          "digits": 0
+        },
+        {
+          "label": "Referrals cleared, all days",
+          "logic": "cleared_total",
+          "digits": 0
+        }
+      ]
+    }
+  ],
+  "logic": [
+    {
+      "id": "avg_minutes_before",
+      "body": "const rows = ctx.rows.intake_days.filter((r) => r.day && r.day < \"2026-11-09\" && typeof r.minutes === \"number\");\nif (rows.length === 0) return null;\nreturn rows.reduce((s, r) => s + r.minutes, 0) / rows.length;",
+      "returns": "number",
+      "examples": [
+        {
+          "ctx": {
+            "rows": {
+              "intake_days": [
+                {
+                  "day": "2026-11-08",
+                  "minutes": 30
+                },
+                {
+                  "day": "2026-11-09",
+                  "minutes": 20
+                }
+              ]
+            }
+          },
+          "expect": 30
+        }
+      ]
+    },
+    {
+      "id": "avg_minutes_after",
+      "body": "const rows = ctx.rows.intake_days.filter((r) => r.day && r.day >= \"2026-11-09\" && typeof r.minutes === \"number\");\nif (rows.length === 0) return null;\nreturn rows.reduce((s, r) => s + r.minutes, 0) / rows.length;",
+      "returns": "number",
+      "examples": [
+        {
+          "ctx": {
+            "rows": {
+              "intake_days": [
+                {
+                  "day": "2026-11-08",
+                  "minutes": 30
+                },
+                {
+                  "day": "2026-11-10",
+                  "minutes": 18
+                }
+              ]
+            }
+          },
+          "expect": 18
+        }
+      ]
+    },
+    {
+      "id": "cleared_total",
+      "body": "return ctx.rows.intake_days.reduce((s, r) => s + (typeof r.cleared === \"number\" ? r.cleared : 0), 0);",
+      "returns": "number",
+      "examples": [
+        {
+          "ctx": {
+            "rows": {
+              "intake_days": [
+                {
+                  "cleared": 40
+                },
+                {
+                  "cleared": 35
+                }
+              ]
+            }
+          },
+          "expect": 75
+        }
+      ]
+    }
+  ],
+  "custom": {
+    "clearing_heatmap": "function Piece({ ctx }) { const rows = (ctx.rows.intake_days || []).slice().sort((a, b) => String(a.day).localeCompare(String(b.day))); if (rows.length === 0) return <div style={{ color: 'var(--muted)' }}>No days logged yet.</div>; const vals = rows.map((r) => (typeof r.cleared === 'number' ? r.cleared : null)); const max = Math.max(1, ...vals.filter((v) => v !== null)); const fmt = (d) => { const dt = new Date(String(d).slice(0, 10) + 'T00:00:00'); return isNaN(dt) ? String(d) : dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }); }; return (<div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(72px, 1fr))', gap: 'var(--gap)' }}>{rows.map((r, i) => { const v = vals[i]; return (<div key={i} style={{ position: 'relative', borderRadius: 'var(--r-ctl)', border: '1px solid var(--rule)', padding: 'var(--gap)', minHeight: 56, overflow: 'hidden' }}>{v !== null && <div style={{ position: 'absolute', inset: 0, background: 'var(--accent)', opacity: 0.1 + 0.8 * (v / max) }} />}<div style={{ position: 'relative', color: 'var(--muted)', fontSize: 12 }}>{fmt(r.day)}</div>{v !== null && <div style={{ position: 'relative', color: 'var(--ink)', fontWeight: 600 }}>{v}</div>}</div>); })}</div>); }",
+    "clearing_gauge": "function Piece({ ctx }) { const target = 40; const max = 60; const rows = (ctx.rows.intake_days || []).filter((r) => r && r.day); const latest = rows.slice().sort((a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : 0))[0]; if (!latest) return <div style={{ color: 'var(--muted)' }}>No days logged yet.</div>; const value = Number(latest.cleared) || 0; const frac = Math.min(Math.max(value / max, 0), 1); const cx = 110, cy = 100, r = 85; const pt = (f, rad) => [cx + rad * Math.cos(Math.PI * (1 - f)), cy - rad * Math.sin(Math.PI * (1 - f))]; const [bx, by] = pt(0, r); const [ex, ey] = pt(frac, r); const [nx, ny] = pt(frac, r - 12); const [t1x, t1y] = pt(target / max, r - 16); const [t2x, t2y] = pt(target / max, r + 4); const color = value >= target ? 'var(--s-done)' : 'var(--s-waiting)'; return (<div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 'var(--gap)' }}><svg viewBox='0 0 220 140' width='100%' style={{ maxWidth: 260 }}><path d={`M ${bx} ${by} A ${r} ${r} 0 0 1 ${cx + r} ${cy}`} fill='none' stroke='var(--well)' strokeWidth='14' strokeLinecap='round' /><path d={`M ${bx} ${by} A ${r} ${r} 0 0 1 ${ex} ${ey}`} fill='none' stroke={color} strokeWidth='14' strokeLinecap='round' /><line x1={t1x} y1={t1y} x2={t2x} y2={t2y} stroke='var(--ink)' strokeWidth='2' /><line x1={cx} y1={cy} x2={nx} y2={ny} stroke='var(--ink)' strokeWidth='3' strokeLinecap='round' /><circle cx={cx} cy={cy} r='5' fill='var(--ink)' /><text x={cx} y='130' textAnchor='middle' fontSize='24' fontWeight='600' fill='var(--ink)'>{value}</text></svg><div style={{ textAlign: 'center', color: 'var(--muted)' }}>Cleared on {String(latest.day).slice(0, 10)}. Daily target {target}.</div></div>); }"
+  },
+  "layout": {
+    "order": [
+      "days",
+      "clearing_heatmap",
+      "clearing_gauge",
+      "summary"
+    ],
+    "placed": {
+      "clearing_heatmap": {
+        "id": "clearing_heatmap",
+        "x": 0,
+        "y": 12,
+        "w": 48,
+        "h": 8,
+        "pinned": false
+      },
+      "days": {
+        "id": "days",
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 12,
+        "pinned": false
+      },
+      "clearing_gauge": {
+        "id": "clearing_gauge",
+        "x": 0,
+        "y": 20,
+        "w": 48,
+        "h": 8,
+        "pinned": false
+      },
+      "summary": {
+        "id": "summary",
+        "x": 0,
+        "y": 28,
+        "w": 48,
+        "h": 4,
+        "pinned": false
+      }
+    },
+    "pieces": {
+      "days": {
+        "id": "days",
+        "kind": "table",
+        "size": "full"
+      },
+      "clearing_heatmap": {
+        "id": "clearing_heatmap",
+        "kind": "custom",
+        "size": "full"
+      },
+      "clearing_gauge": {
+        "id": "clearing_gauge",
+        "kind": "custom",
+        "size": "medium"
+      },
+      "summary": {
+        "id": "summary",
+        "kind": "number",
+        "size": "full"
+      }
+    },
+    "aiPlaced": [
+      "clearing_heatmap",
+      "clearing_gauge"
+    ]
+  },
+  "brief": {
+    "purpose": [
+      "Log the daily intake numbers so ops can compare the weeks before and after the Nov 9 pilot."
+    ],
+    "askedFor": [
+      "A daily intake table with day, number cleared and average intake minutes, seeded with demo rows for the week before and the week after the Nov 9 pilot.",
+      "calendar heatmap, one cell per day shaded by the cleared count",
+      "dial gauge of latest cleared count against daily target of 40"
+    ],
+    "saidNoTo": []
+  }
+}

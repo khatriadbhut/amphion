@@ -1,0 +1,146 @@
+{
+  "schema": 1,
+  "title": "Demo clinics",
+  "subtitle": "Weekly referral counts for demo intake clinics, typed in by the team.",
+  "capabilities": {
+    "collections": [
+      "clinics"
+    ],
+    "queries": [],
+    "actions": [],
+    "connections": [],
+    "files": false
+  },
+  "collections": [
+    {
+      "id": "clinics",
+      "label": "Demo clinics",
+      "fields": [
+        {
+          "id": "clinic_name",
+          "label": "Clinic",
+          "type": "text",
+          "sampleHint": "clinic"
+        },
+        {
+          "id": "clinic_type",
+          "label": "Type",
+          "type": "select",
+          "options": [
+            "DME/HME",
+            "Infusion"
+          ],
+          "sampleHint": "category"
+        },
+        {
+          "id": "weeks_ago_4",
+          "label": "Four weeks ago",
+          "type": "number",
+          "sampleHint": "count"
+        },
+        {
+          "id": "weeks_ago_3",
+          "label": "Three weeks ago",
+          "type": "number",
+          "sampleHint": "count"
+        },
+        {
+          "id": "weeks_ago_2",
+          "label": "Two weeks ago",
+          "type": "number",
+          "sampleHint": "count"
+        },
+        {
+          "id": "last_week",
+          "label": "Last week",
+          "type": "number",
+          "sampleHint": "count"
+        }
+      ],
+      "sampleRows": 10
+    }
+  ],
+  "pieces": [
+    {
+      "id": "clinics",
+      "size": "full",
+      "title": "Referrals by demo clinic",
+      "icon": "building",
+      "scope": "Last 4 weeks",
+      "status": "Click a count to change it. Counts are saved as you type.",
+      "kind": "table",
+      "source": {
+        "collection": "clinics"
+      },
+      "columns": [
+        {
+          "field": "clinic_name",
+          "label": "Clinic"
+        },
+        {
+          "field": "clinic_type",
+          "label": "Type"
+        },
+        {
+          "field": "weeks_ago_4",
+          "label": "Four weeks ago",
+          "format": "number"
+        },
+        {
+          "field": "weeks_ago_3",
+          "label": "Three weeks ago",
+          "format": "number"
+        },
+        {
+          "field": "weeks_ago_2",
+          "label": "Two weeks ago",
+          "format": "number"
+        },
+        {
+          "field": "last_week",
+          "label": "Last week",
+          "format": "number"
+        }
+      ],
+      "searchable": true,
+      "sort": {
+        "field": "clinic_name",
+        "dir": "asc"
+      },
+      "editable": true
+    }
+  ],
+  "logic": [],
+  "custom": {},
+  "layout": {
+    "order": [
+      "clinics"
+    ],
+    "placed": {
+      "clinics": {
+        "id": "clinics",
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 12,
+        "pinned": false
+      }
+    },
+    "pieces": {
+      "clinics": {
+        "id": "clinics",
+        "kind": "table",
+        "size": "full"
+      }
+    }
+  },
+  "brief": {
+    "purpose": [
+      "Track weekly referral counts for demo intake clinics so customer success can follow them."
+    ],
+    "askedFor": [
+      "A table of demo intake clinics with referral counts for each of the last four weeks, which the team types in by hand."
+    ],
+    "saidNoTo": []
+  }
+}

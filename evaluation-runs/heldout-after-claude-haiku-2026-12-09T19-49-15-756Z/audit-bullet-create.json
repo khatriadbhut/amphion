@@ -1,0 +1,84 @@
+{
+  "schema": 1,
+  "title": "Packet audit score",
+  "subtitle": "Packet audit score against its goal, for the one-pager.",
+  "capabilities": {
+    "collections": [],
+    "queries": [],
+    "actions": [],
+    "connections": [],
+    "files": false
+  },
+  "collections": [],
+  "pieces": [
+    {
+      "id": "bullet",
+      "size": "large",
+      "title": "Score against goal",
+      "icon": "target",
+      "hero": true,
+      "kind": "custom",
+      "purpose": "Draws a horizontal bullet chart on a 0 to 100 scale with three shaded ranges ending at 60, 80 and 100, a narrow bar at 76 for the score, and a short upright goal stroke at 85.",
+      "minW": 6,
+      "minH": 3
+    }
+  ],
+  "logic": [
+    {
+      "id": "score_value",
+      "body": "return 76;",
+      "returns": "number",
+      "examples": [
+        {
+          "ctx": {},
+          "expect": 76
+        }
+      ]
+    },
+    {
+      "id": "goal_value",
+      "body": "return 85;",
+      "returns": "number",
+      "examples": [
+        {
+          "ctx": {},
+          "expect": 85
+        }
+      ]
+    }
+  ],
+  "custom": {
+    "bullet": "function Piece({ ctx, inputs, setInputs }) { const score = 76; const goal = 85; const W = 600; const H = 90; const pad = 20; const x = (v) => pad + (v / 100) * (W - 2 * pad); const ranges = [{ from: 0, to: 60, fill: 'var(--rule)' }, { from: 60, to: 80, fill: 'var(--well)' }, { from: 80, to: 100, fill: 'var(--rule)' }]; return (<div style={{ width: '100%' }}><svg viewBox={`0 0 ${W} ${H}`} width='100%' role='img' aria-label={`Score ${score} of 100, goal ${goal}`}>{ranges.map((r) => (<rect key={r.to} x={x(r.from)} y={20} width={x(r.to) - x(r.from)} height={40} fill={r.fill} />))}<rect x={x(0)} y={34} width={x(score) - x(0)} height={12} fill='var(--ink)' rx={2} /><line x1={x(goal)} y1={14} x2={x(goal)} y2={66} stroke='var(--accent)' strokeWidth={3} /><text x={x(0)} y={80} fontSize={11} fill='var(--muted)'>0</text><text x={x(50)} y={80} fontSize={11} fill='var(--muted)' textAnchor='middle'>50</text><text x={x(100)} y={80} fontSize={11} fill='var(--muted)' textAnchor='end'>100</text></svg><div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--muted)', fontSize: 13 }}><span>Score {score}</span><span>Goal {goal}</span></div></div>); }"
+  },
+  "layout": {
+    "order": [
+      "bullet"
+    ],
+    "placed": {
+      "bullet": {
+        "id": "bullet",
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 8,
+        "pinned": false
+      }
+    },
+    "pieces": {
+      "bullet": {
+        "id": "bullet",
+        "kind": "custom",
+        "size": "large"
+      }
+    }
+  },
+  "brief": {
+    "purpose": [
+      "Show the packet audit score of 76 against the goal of 85 on a bullet chart for a one-pager."
+    ],
+    "askedFor": [
+      "A bullet chart on a 0 to 100 scale with three shaded ranges ending at 60, 80 and 100, a narrow bar at the score of 76, and a goal marker at 85, for the packet audit one-pager."
+    ],
+    "saidNoTo": []
+  }
+}

@@ -1,0 +1,58 @@
+{
+  "schema": 1,
+  "title": "Referral funnel",
+  "subtitle": "Demo figures for a sales talk, from referrals received to booked.",
+  "capabilities": {
+    "collections": [],
+    "queries": [],
+    "actions": [],
+    "connections": [],
+    "files": false
+  },
+  "collections": [],
+  "pieces": [
+    {
+      "id": "funnel",
+      "size": "full",
+      "title": "Referrals from received to booked",
+      "icon": "layers",
+      "kind": "custom",
+      "purpose": "Shows a funnel of 120 demo referrals received, 90 screened, 54 accepted and 36 booked, with each stage as a bar narrowing top to bottom and its percent of those received."
+    }
+  ],
+  "logic": [],
+  "custom": {
+    "funnel": "function Piece({ ctx, inputs, setInputs }) { const stages = [{ label: 'Received', value: 120 }, { label: 'Screened', value: 90 }, { label: 'Accepted', value: 54 }, { label: 'Booked', value: 36 }]; const total = stages[0].value; return (<div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--gap)', padding: 'var(--pad)' }}>{stages.map((s) => { const pct = Math.round((s.value / total) * 1000) / 10; return (<div key={s.label} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}><div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--ink)' }}><span>{s.label}</span><span style={{ color: 'var(--muted)' }}>{s.value} demo referrals · {pct}% of received</span></div><div style={{ width: '100%', background: 'var(--well)', borderRadius: 'var(--r-ctl)' }}><div style={{ width: pct + '%', margin: '0 auto', height: 28, background: 'var(--accent)', borderRadius: 'var(--r-ctl)' }} /></div></div>); })}</div>); }"
+  },
+  "layout": {
+    "order": [
+      "funnel"
+    ],
+    "placed": {
+      "funnel": {
+        "id": "funnel",
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 8,
+        "pinned": false
+      }
+    },
+    "pieces": {
+      "funnel": {
+        "id": "funnel",
+        "kind": "custom",
+        "size": "full"
+      }
+    }
+  },
+  "brief": {
+    "purpose": [
+      "Show the sales team a referral funnel from received to booked, using demo numbers."
+    ],
+    "askedFor": [
+      "A wide-to-narrow funnel slide showing 120 demo referrals received, 90 screened, 54 accepted and 36 booked."
+    ],
+    "saidNoTo": []
+  }
+}

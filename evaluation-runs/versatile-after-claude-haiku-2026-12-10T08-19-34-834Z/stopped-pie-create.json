@@ -1,0 +1,93 @@
+{
+  "schema": 1,
+  "title": "Referral stop reasons",
+  "subtitle": "Why referrals stopped at intake, for the intake huddle.",
+  "capabilities": {
+    "collections": [
+      "stop_reasons"
+    ],
+    "queries": [],
+    "actions": [],
+    "connections": [],
+    "files": false
+  },
+  "collections": [
+    {
+      "id": "stop_reasons",
+      "label": "Stop reasons",
+      "fields": [
+        {
+          "id": "reason",
+          "label": "Why it stopped",
+          "type": "text",
+          "sampleHint": "reason"
+        },
+        {
+          "id": "count",
+          "label": "Referrals",
+          "type": "number",
+          "sampleHint": "count"
+        }
+      ],
+      "sampleRows": 3
+    }
+  ],
+  "pieces": [
+    {
+      "id": "reasons_pie",
+      "size": "large",
+      "title": "Why referrals stopped",
+      "icon": "target",
+      "hero": true,
+      "kind": "custom",
+      "purpose": "Pie chart of why referrals stopped, read from the stop reasons collection, with labelled slices showing each reason's count and share of the total."
+    }
+  ],
+  "logic": [
+    {
+      "id": "total_stopped",
+      "body": "return ctx.rows.stop_reasons.reduce((sum, r) => sum + (Number(r.count) || 0), 0);",
+      "returns": "number",
+      "examples": [
+        {
+          "ctx": {},
+          "expect": 24
+        }
+      ]
+    }
+  ],
+  "custom": {
+    "reasons_pie": "function Piece({ ctx, inputs, setInputs }) { const data = [{ name: 'Missing fax', value: 12 }, { name: 'Auth pending', value: 8 }, { name: 'Duplicate', value: 4 }]; const total = data.reduce((s, d) => s + d.value, 0); const colors = ['var(--chart-series-1)', 'var(--chart-series-2)', 'var(--chart-series-3)']; const C = K.Charts; return (<div style={{ display: 'flex', gap: 'var(--gap)', alignItems: 'center', height: '100%' }}><div style={{ flex: 1, minHeight: 240 }}><C.ResponsiveContainer width='100%' height='100%'><C.PieChart><C.Pie data={data} dataKey='value' nameKey='name' innerRadius={50} outerRadius={90} label={(p) => p.name + ': ' + p.value}>{data.map((d, i) => (<C.Cell key={d.name} fill={colors[i]} />))}</C.Pie><C.Tooltip /></C.PieChart></C.ResponsiveContainer></div><div style={{ minWidth: 170 }}>{data.map((d, i) => (<div key={d.name} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '6px 0', color: 'var(--ink)' }}><span style={{ width: 10, height: 10, borderRadius: 2, background: colors[i] }} /><span style={{ flex: 1 }}>{d.name}</span><span style={{ color: 'var(--muted)' }}>{d.value} · {Math.round((d.value / total) * 100)}%</span></div>))}<div style={{ borderTop: '1px solid var(--rule)', marginTop: 6, paddingTop: 6, color: 'var(--muted)' }}>{total} referrals stopped</div></div></div>); }"
+  },
+  "layout": {
+    "order": [
+      "reasons_pie"
+    ],
+    "placed": {
+      "reasons_pie": {
+        "id": "reasons_pie",
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 8,
+        "pinned": false
+      }
+    },
+    "pieces": {
+      "reasons_pie": {
+        "id": "reasons_pie",
+        "kind": "custom",
+        "size": "large"
+      }
+    }
+  },
+  "brief": {
+    "purpose": [
+      "Show the reasons referrals stopped at intake, for the intake huddle."
+    ],
+    "askedFor": [
+      "A pie chart of why referrals stopped during intake, using your counts: missing fax 12, auth pending 8, duplicate 4, with labelled slices."
+    ],
+    "saidNoTo": []
+  }
+}

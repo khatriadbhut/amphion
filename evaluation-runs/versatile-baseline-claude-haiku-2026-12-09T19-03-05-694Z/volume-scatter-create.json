@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "title": "Clinic referral scatter",
+  "subtitle": "Referrals per day against minutes to intake, one dot per demo clinic, for the CS review.",
+  "capabilities": {
+    "collections": [],
+    "queries": [],
+    "actions": [],
+    "connections": [],
+    "files": false
+  },
+  "collections": [],
+  "pieces": [
+    {
+      "id": "clinic_scatter",
+      "size": "large",
+      "title": "Referrals per day and minutes to intake",
+      "icon": "target",
+      "hero": true,
+      "kind": "custom",
+      "purpose": "Draws a scatter plot with referrals per day on the x-axis and minutes to intake on the y-axis, with one labelled dot each for demo clinics A (10, 25), B (30, 18), C (20, 35) and D (40, 30)."
+    }
+  ],
+  "logic": [],
+  "custom": {
+    "clinic_scatter": "function Piece({ ctx, inputs, setInputs }) { const points = [{ name: 'A', x: 10, y: 25 }, { name: 'B', x: 30, y: 18 }, { name: 'C', x: 20, y: 35 }, { name: 'D', x: 40, y: 30 }]; const W = 400, H = 260, L = 44, R = 16, T = 12, B = 40; const maxX = 50, maxY = 40; const sx = (v) => L + (v / maxX) * (W - L - R); const sy = (v) => T + (1 - v / maxY) * (H - T - B); const xTicks = [0, 10, 20, 30, 40, 50]; const yTicks = [0, 10, 20, 30, 40]; return (<div style={{ width: '100%' }}><svg viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', height: 'auto', display: 'block' }} role='img' aria-label='Scatter plot of referrals per day against minutes to intake'>{yTicks.map((t) => (<g key={'y' + t}><line x1={L} x2={W - R} y1={sy(t)} y2={sy(t)} stroke='var(--rule)' /><text x={L - 8} y={sy(t) + 4} textAnchor='end' fontSize='11' fill='var(--muted)'>{t}</text></g>))}{xTicks.map((t) => (<text key={'x' + t} x={sx(t)} y={H - B + 16} textAnchor='middle' fontSize='11' fill='var(--muted)'>{t}</text>))}<line x1={L} x2={L} y1={T} y2={H - B} stroke='var(--rule)' /><line x1={L} x2={W - R} y1={H - B} y2={H - B} stroke='var(--rule)' /><text x={(L + W - R) / 2} y={H - 4} textAnchor='middle' fontSize='12' fill='var(--ink)'>Referrals per day</text><text transform={'translate(12 ' + ((T + H - B) / 2) + ') rotate(-90)'} textAnchor='middle' fontSize='12' fill='var(--ink)'>Minutes to intake</text>{points.map((p) => (<g key={p.name}><circle cx={sx(p.x)} cy={sy(p.y)} r='6' fill='var(--accent)' /><text x={sx(p.x) + 10} y={sy(p.y) + 4} fontSize='12' fill='var(--ink)'>Clinic {p.name}</text></g>))}</svg></div>); }"
+  },
+  "layout": {
+    "order": [
+      "clinic_scatter"
+    ],
+    "placed": {
+      "clinic_scatter": {
+        "id": "clinic_scatter",
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 8,
+        "pinned": false
+      }
+    },
+    "pieces": {
+      "clinic_scatter": {
+        "id": "clinic_scatter",
+        "kind": "custom",
+        "size": "large"
+      }
+    }
+  },
+  "brief": {
+    "purpose": [
+      "Compare referral volume per day with minutes to intake across the demo clinics for a CS review."
+    ],
+    "askedFor": [
+      "A scatter plot for your CS review: referrals per day on the x-axis against minutes to intake on the y-axis, with one labelled dot for each demo clinic (A, B, C, D)."
+    ],
+    "saidNoTo": []
+  }
+}

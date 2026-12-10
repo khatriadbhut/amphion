@@ -1,0 +1,89 @@
+{
+  "schema": 1,
+  "title": "Intake volume",
+  "subtitle": "Weekly referrals from fax and portal, using the demo volumes for finance.",
+  "capabilities": {
+    "collections": [],
+    "queries": [],
+    "actions": [],
+    "connections": [],
+    "files": false
+  },
+  "collections": [],
+  "pieces": [
+    {
+      "id": "volume",
+      "size": "large",
+      "title": "Referrals by week",
+      "icon": "barChart",
+      "scope": "Demo figures",
+      "hero": true,
+      "kind": "chart",
+      "chart": "bar",
+      "logic": "weekly_volume",
+      "unit": "cases",
+      "legend": [
+        "Fax",
+        "Portal"
+      ]
+    }
+  ],
+  "logic": [
+    {
+      "id": "weekly_volume",
+      "body": "return [\n  { x: \"W1\", y: 18, compare: 9 },\n  { x: \"W2\", y: 14, compare: 16 }\n];",
+      "returns": "list",
+      "examples": [
+        {
+          "ctx": {
+            "rows": {}
+          },
+          "expect": [
+            {
+              "x": "W1",
+              "y": 18,
+              "compare": 9
+            },
+            {
+              "x": "W2",
+              "y": 14,
+              "compare": 16
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "custom": {},
+  "layout": {
+    "order": [
+      "volume"
+    ],
+    "placed": {
+      "volume": {
+        "id": "volume",
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 10,
+        "pinned": false
+      }
+    },
+    "pieces": {
+      "volume": {
+        "id": "volume",
+        "kind": "chart",
+        "size": "large"
+      }
+    }
+  },
+  "brief": {
+    "purpose": [
+      "Show finance how weekly referral volume splits between fax and portal."
+    ],
+    "askedFor": [
+      "A plan for a stacked bar chart of weekly intake volume for finance, split into fax and portal, using the demo volumes given for W1 and W2."
+    ],
+    "saidNoTo": []
+  }
+}

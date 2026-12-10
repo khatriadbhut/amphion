@@ -1,0 +1,238 @@
+{
+  "schema": 1,
+  "title": "Daily intake log",
+  "subtitle": "Referrals cleared and average intake minutes per day, with demo rows either side of the Nov 9 pilot.",
+  "capabilities": {
+    "collections": [
+      "intake_days"
+    ],
+    "queries": [],
+    "actions": [],
+    "connections": [],
+    "files": false
+  },
+  "collections": [
+    {
+      "id": "intake_days",
+      "label": "Intake days",
+      "fields": [
+        {
+          "id": "day",
+          "label": "Day",
+          "type": "date",
+          "required": true,
+          "sampleHint": "day"
+        },
+        {
+          "id": "cleared",
+          "label": "Referrals cleared",
+          "type": "number",
+          "required": true,
+          "sampleHint": "count"
+        },
+        {
+          "id": "minutes",
+          "label": "Average intake minutes",
+          "type": "number",
+          "required": true,
+          "sampleHint": "minutes"
+        },
+        {
+          "id": "record",
+          "label": "Record",
+          "type": "select",
+          "options": [
+            "Demo",
+            "Entered"
+          ],
+          "sampleHint": "record"
+        }
+      ],
+      "sampleRows": 14
+    }
+  ],
+  "pieces": [
+    {
+      "id": "days",
+      "size": "full",
+      "title": "Intake by day",
+      "icon": "calendar",
+      "hero": true,
+      "status": "Add a day with the form in the table. Demo rows can be replaced with real entries.",
+      "kind": "table",
+      "source": {
+        "collection": "intake_days"
+      },
+      "columns": [
+        {
+          "field": "day",
+          "label": "Day",
+          "format": "date"
+        },
+        {
+          "field": "cleared",
+          "label": "Referrals cleared",
+          "format": "number"
+        },
+        {
+          "field": "minutes",
+          "label": "Average intake minutes",
+          "format": "number"
+        },
+        {
+          "field": "record",
+          "label": "Record",
+          "format": "text"
+        }
+      ],
+      "searchable": false,
+      "sort": {
+        "field": "day",
+        "dir": "desc"
+      },
+      "editable": true
+    },
+    {
+      "id": "summary",
+      "size": "full",
+      "title": "Before and after the pilot",
+      "icon": "lineChart",
+      "kind": "stats",
+      "items": [
+        {
+          "label": "Average minutes before Nov 9",
+          "logic": "avg_minutes_before",
+          "digits": 0
+        },
+        {
+          "label": "Average minutes from Nov 9",
+          "logic": "avg_minutes_after",
+          "digits": 0
+        },
+        {
+          "label": "Referrals cleared, all days",
+          "logic": "cleared_total",
+          "digits": 0
+        }
+      ]
+    }
+  ],
+  "logic": [
+    {
+      "id": "avg_minutes_before",
+      "body": "const rows = ctx.rows.intake_days.filter((r) => r.day && r.day < \"2026-11-09\" && typeof r.minutes === \"number\");\nif (rows.length === 0) return null;\nreturn rows.reduce((s, r) => s + r.minutes, 0) / rows.length;",
+      "returns": "number",
+      "examples": [
+        {
+          "ctx": {
+            "rows": {
+              "intake_days": [
+                {
+                  "day": "2026-11-08",
+                  "minutes": 30
+                },
+                {
+                  "day": "2026-11-09",
+                  "minutes": 20
+                }
+              ]
+            }
+          },
+          "expect": 30
+        }
+      ]
+    },
+    {
+      "id": "avg_minutes_after",
+      "body": "const rows = ctx.rows.intake_days.filter((r) => r.day && r.day >= \"2026-11-09\" && typeof r.minutes === \"number\");\nif (rows.length === 0) return null;\nreturn rows.reduce((s, r) => s + r.minutes, 0) / rows.length;",
+      "returns": "number",
+      "examples": [
+        {
+          "ctx": {
+            "rows": {
+              "intake_days": [
+                {
+                  "day": "2026-11-08",
+                  "minutes": 30
+                },
+                {
+                  "day": "2026-11-10",
+                  "minutes": 18
+                }
+              ]
+            }
+          },
+          "expect": 18
+        }
+      ]
+    },
+    {
+      "id": "cleared_total",
+      "body": "return ctx.rows.intake_days.reduce((s, r) => s + (typeof r.cleared === \"number\" ? r.cleared : 0), 0);",
+      "returns": "number",
+      "examples": [
+        {
+          "ctx": {
+            "rows": {
+              "intake_days": [
+                {
+                  "cleared": 40
+                },
+                {
+                  "cleared": 35
+                }
+              ]
+            }
+          },
+          "expect": 75
+        }
+      ]
+    }
+  ],
+  "custom": {},
+  "layout": {
+    "order": [
+      "days",
+      "summary"
+    ],
+    "placed": {
+      "days": {
+        "id": "days",
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 12,
+        "pinned": false
+      },
+      "summary": {
+        "id": "summary",
+        "x": 0,
+        "y": 12,
+        "w": 48,
+        "h": 4,
+        "pinned": false
+      }
+    },
+    "pieces": {
+      "days": {
+        "id": "days",
+        "kind": "table",
+        "size": "full"
+      },
+      "summary": {
+        "id": "summary",
+        "kind": "number",
+        "size": "full"
+      }
+    }
+  },
+  "brief": {
+    "purpose": [
+      "Log the daily intake numbers so ops can compare the weeks before and after the Nov 9 pilot."
+    ],
+    "askedFor": [
+      "A daily intake table with day, number cleared and average intake minutes, seeded with demo rows for the week before and the week after the Nov 9 pilot."
+    ],
+    "saidNoTo": []
+  }
+}

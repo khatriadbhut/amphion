@@ -1,0 +1,61 @@
+{
+  "schema": 1,
+  "title": "Crew practice scores",
+  "subtitle": "Morning and evening crew scores on four practice skills, out of five, for the coaching session.",
+  "capabilities": {
+    "collections": [],
+    "queries": [],
+    "actions": [],
+    "connections": [],
+    "files": false
+  },
+  "collections": [],
+  "pieces": [
+    {
+      "id": "scores",
+      "size": "large",
+      "title": "Scores by skill",
+      "icon": "target",
+      "hero": true,
+      "kind": "custom",
+      "purpose": "Draws a radar chart of the morning crew (4, 5, 2, 3) and evening crew (3, 4, 5, 2) on four spokes (greeting, listening, explanation, wrap-up) scored 0 to 5, with both outlines and a legend.",
+      "minW": 6,
+      "minH": 4
+    }
+  ],
+  "logic": [],
+  "custom": {
+    "scores": "function Piece({ ctx, inputs, setInputs }) {\n  const C = K.Charts;\n  const data = [\n    { spoke: 'Greeting', morning: 4, evening: 3 },\n    { spoke: 'Listening', morning: 5, evening: 4 },\n    { spoke: 'Explanation', morning: 2, evening: 5 },\n    { spoke: 'Wrap-up', morning: 3, evening: 2 }\n  ];\n  return (\n    <div style={{ width: '100%', height: '100%', minHeight: 300 }}>\n      <C.ResponsiveContainer width='100%' height='100%'>\n        <C.RadarChart data={data} outerRadius='70%'>\n          <C.PolarGrid stroke='var(--rule)' />\n          <C.PolarAngleAxis dataKey='spoke' tick={{ fill: 'var(--ink)', fontSize: 12 }} />\n          <C.PolarRadiusAxis domain={[0, 5]} tickCount={6} tick={{ fill: 'var(--muted)', fontSize: 10 }} />\n          <C.Radar name='Morning crew' dataKey='morning' stroke='var(--chart-series-1)' fill='var(--chart-series-1)' fillOpacity={0.15} strokeWidth={2} />\n          <C.Radar name='Evening crew' dataKey='evening' stroke='var(--chart-series-2)' fill='var(--chart-series-2)' fillOpacity={0.15} strokeWidth={2} />\n          <C.Legend />\n          <C.Tooltip />\n        </C.RadarChart>\n      </C.ResponsiveContainer>\n    </div>\n  );\n}"
+  },
+  "layout": {
+    "order": [
+      "scores"
+    ],
+    "placed": {
+      "scores": {
+        "id": "scores",
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 8,
+        "pinned": false
+      }
+    },
+    "pieces": {
+      "scores": {
+        "id": "scores",
+        "kind": "custom",
+        "size": "large"
+      }
+    }
+  },
+  "brief": {
+    "purpose": [
+      "Compare the morning and evening crews' practice scores in the coaching session."
+    ],
+    "askedFor": [
+      "A spider (radar) chart comparing the morning and evening crews across four scored spokes: greeting, listening, explanation and wrap-up, each out of five."
+    ],
+    "saidNoTo": []
+  }
+}

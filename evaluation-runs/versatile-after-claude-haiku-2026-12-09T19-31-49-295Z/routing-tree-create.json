@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "title": "Intake routing",
+  "subtitle": "How DEMO Network referrals are routed to the East and West teams, by channel.",
+  "capabilities": {
+    "collections": [],
+    "queries": [],
+    "actions": [],
+    "connections": [],
+    "files": false
+  },
+  "collections": [],
+  "pieces": [
+    {
+      "id": "routing_tree",
+      "size": "full",
+      "title": "Routing tree",
+      "icon": "layers",
+      "hero": true,
+      "kind": "custom",
+      "purpose": "Draws the DEMO Network intake routing as a tree: DEMO Network as the parent, East and West as child branches, East with fax and portal teams and West with fax only.",
+      "minH": 56
+    }
+  ],
+  "logic": [],
+  "custom": {
+    "routing_tree": "function Piece() { const Box = ({ label, root, leaf }) => (<div style={{ border: '1px solid var(--rule)', borderRadius: 'var(--r-ctl)', background: root ? 'var(--ink)' : 'var(--well)', color: root ? 'var(--well)' : 'var(--ink)', padding: leaf ? '6px 12px' : '8px 16px', fontSize: leaf ? 12 : 13, fontWeight: root || !leaf ? 600 : 500, textAlign: 'center', minWidth: 130 }}>{label}</div>); const Stem = () => <div style={{ width: 1, height: 16, background: 'var(--rule)' }} />; const Branch = ({ label, teams }) => (<div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}><Stem /><Box label={label} />{teams.map((t) => (<div key={t} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}><Stem /><Box label={t} leaf /></div>))}</div>); return (<div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', padding: 'var(--pad)', color: 'var(--ink)', overflow: 'auto' }}><Box label='DEMO Network' root /><Stem /><div style={{ display: 'flex', gap: 32, alignItems: 'flex-start' }}><Branch label='East' teams={['Fax team', 'Portal team']} /><Branch label='West' teams={['Fax team']} /></div></div>); }"
+  },
+  "layout": {
+    "order": [
+      "routing_tree"
+    ],
+    "placed": {
+      "routing_tree": {
+        "id": "routing_tree",
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 8,
+        "pinned": false
+      }
+    },
+    "pieces": {
+      "routing_tree": {
+        "id": "routing_tree",
+        "kind": "custom",
+        "size": "full"
+      }
+    }
+  },
+  "brief": {
+    "purpose": [
+      "Show how DEMO Network intake referrals are routed to the East and West teams, and by which channel."
+    ],
+    "askedFor": [
+      "A plan for a simple intake routing tree for CS: DEMO Network at the top, branching to East and West, with East splitting into fax and portal teams and West taking fax only."
+    ],
+    "saidNoTo": []
+  }
+}

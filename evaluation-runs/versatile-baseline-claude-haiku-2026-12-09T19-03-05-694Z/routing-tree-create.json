@@ -1,0 +1,199 @@
+{
+  "schema": 1,
+  "title": "Intake routing",
+  "subtitle": "Where each referral goes, from the network down to each team.",
+  "capabilities": {
+    "collections": [
+      "routes"
+    ],
+    "queries": [],
+    "actions": [],
+    "connections": [],
+    "files": false
+  },
+  "collections": [
+    {
+      "id": "routes",
+      "label": "Routes",
+      "fields": [
+        {
+          "id": "route",
+          "label": "Route",
+          "type": "text",
+          "sampleHint": "route"
+        },
+        {
+          "id": "parent",
+          "label": "Under",
+          "type": "text",
+          "sampleHint": "parent route"
+        },
+        {
+          "id": "level",
+          "label": "Level",
+          "type": "select",
+          "options": [
+            "Network",
+            "Region",
+            "Team"
+          ]
+        },
+        {
+          "id": "channel",
+          "label": "Channel",
+          "type": "select",
+          "options": [
+            "Fax",
+            "Portal",
+            "Fax and portal"
+          ]
+        },
+        {
+          "id": "notes",
+          "label": "Notes",
+          "type": "longtext",
+          "sampleHint": "note"
+        }
+      ],
+      "sampleRows": 8
+    }
+  ],
+  "pieces": [
+    {
+      "id": "routes",
+      "size": "full",
+      "title": "Routing tree",
+      "icon": "layers",
+      "hero": true,
+      "status": "{logic:route_count} routes, {logic:endpoint_count} teams take referrals directly.",
+      "kind": "table",
+      "source": {
+        "collection": "routes"
+      },
+      "columns": [
+        {
+          "field": "route",
+          "label": "Route"
+        },
+        {
+          "field": "parent",
+          "label": "Under"
+        },
+        {
+          "field": "level",
+          "label": "Level",
+          "format": "text"
+        },
+        {
+          "field": "channel",
+          "label": "Channel",
+          "format": "text"
+        },
+        {
+          "field": "notes",
+          "label": "Notes"
+        }
+      ],
+      "searchable": true
+    }
+  ],
+  "logic": [
+    {
+      "id": "route_count",
+      "body": "return ctx.rows.routes.length;",
+      "returns": "number",
+      "examples": [
+        {
+          "ctx": {
+            "rows": {
+              "routes": [
+                {
+                  "route": "DEMO Network"
+                },
+                {
+                  "route": "East"
+                },
+                {
+                  "route": "West"
+                }
+              ]
+            }
+          },
+          "expect": 3
+        },
+        {
+          "ctx": {
+            "rows": {
+              "routes": []
+            }
+          },
+          "expect": 0
+        }
+      ]
+    },
+    {
+      "id": "endpoint_count",
+      "body": "return ctx.rows.routes.filter((r) => r.level === \"Team\").length;",
+      "returns": "number",
+      "examples": [
+        {
+          "ctx": {
+            "rows": {
+              "routes": [
+                {
+                  "route": "DEMO Network",
+                  "level": "Network"
+                },
+                {
+                  "route": "East fax",
+                  "level": "Team"
+                },
+                {
+                  "route": "East portal",
+                  "level": "Team"
+                },
+                {
+                  "route": "West fax",
+                  "level": "Team"
+                }
+              ]
+            }
+          },
+          "expect": 3
+        }
+      ]
+    }
+  ],
+  "custom": {},
+  "layout": {
+    "order": [
+      "routes"
+    ],
+    "placed": {
+      "routes": {
+        "id": "routes",
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 12,
+        "pinned": false
+      }
+    },
+    "pieces": {
+      "routes": {
+        "id": "routes",
+        "kind": "table",
+        "size": "full"
+      }
+    }
+  },
+  "brief": {
+    "purpose": [
+      "Show how intake routes branch from the network down to each team, so customer success can see where a referral goes."
+    ],
+    "askedFor": [
+      "A simple intake routing tree for customer success: DEMO Network at the top, branching to East and West, with East splitting into fax and portal teams and West taking fax only, shown as parent-child ro"
+    ],
+    "saidNoTo": []
+  }
+}

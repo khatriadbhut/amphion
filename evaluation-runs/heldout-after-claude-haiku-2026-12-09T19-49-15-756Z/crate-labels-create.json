@@ -1,0 +1,184 @@
+{
+  "schema": 1,
+  "title": "Roadshow crates",
+  "subtitle": "Which crate holds which cables and demo headsets, and which workshop it goes to.",
+  "capabilities": {
+    "collections": [
+      "crates"
+    ],
+    "queries": [],
+    "actions": [],
+    "connections": [],
+    "files": false
+  },
+  "collections": [
+    {
+      "id": "crates",
+      "label": "Crates",
+      "fields": [
+        {
+          "id": "crate_code",
+          "label": "Crate code",
+          "type": "text",
+          "sampleHint": "crate code"
+        },
+        {
+          "id": "workshop",
+          "label": "Goes to",
+          "type": "select",
+          "options": [
+            "Austin workshop",
+            "Denver workshop",
+            "Chicago workshop"
+          ],
+          "sampleHint": "destination"
+        },
+        {
+          "id": "contents",
+          "label": "Contents",
+          "type": "select",
+          "options": [
+            "Cables",
+            "Demo headsets",
+            "Cables and demo headsets"
+          ],
+          "sampleHint": "contents"
+        },
+        {
+          "id": "status",
+          "label": "Status",
+          "type": "select",
+          "options": [
+            "Packing",
+            "Packed",
+            "Sent"
+          ],
+          "tones": {
+            "Packing": "waiting",
+            "Packed": "done",
+            "Sent": "info"
+          },
+          "sampleHint": "status"
+        },
+        {
+          "id": "notes",
+          "label": "Notes",
+          "type": "longtext",
+          "sampleHint": "note"
+        }
+      ],
+      "sampleRows": 9
+    }
+  ],
+  "pieces": [
+    {
+      "id": "crates",
+      "size": "full",
+      "title": "Crates",
+      "icon": "package",
+      "hero": true,
+      "kind": "table",
+      "source": {
+        "collection": "crates"
+      },
+      "columns": [
+        {
+          "field": "crate_code",
+          "label": "Crate code",
+          "format": "mono"
+        },
+        {
+          "field": "workshop",
+          "label": "Goes to"
+        },
+        {
+          "field": "contents",
+          "label": "Contents"
+        },
+        {
+          "field": "status",
+          "label": "Status",
+          "format": "status"
+        },
+        {
+          "field": "notes",
+          "label": "Notes"
+        }
+      ],
+      "searchable": true,
+      "sort": {
+        "field": "crate_code",
+        "dir": "asc"
+      }
+    },
+    {
+      "id": "new_crate",
+      "size": "medium",
+      "title": "Add a crate",
+      "icon": "plus",
+      "kind": "form",
+      "collection": "crates",
+      "shape": "page",
+      "groups": [
+        {
+          "title": "Crate",
+          "fields": [
+            "crate_code",
+            "workshop",
+            "contents",
+            "status",
+            "notes"
+          ]
+        }
+      ],
+      "submitLabel": "Add crate"
+    }
+  ],
+  "logic": [],
+  "custom": {},
+  "layout": {
+    "order": [
+      "crates",
+      "new_crate"
+    ],
+    "placed": {
+      "crates": {
+        "id": "crates",
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 12,
+        "pinned": false
+      },
+      "new_crate": {
+        "id": "new_crate",
+        "x": 0,
+        "y": 12,
+        "w": 48,
+        "h": 8,
+        "pinned": false
+      }
+    },
+    "pieces": {
+      "crates": {
+        "id": "crates",
+        "kind": "table",
+        "size": "full"
+      },
+      "new_crate": {
+        "id": "new_crate",
+        "kind": "form",
+        "size": "medium"
+      }
+    }
+  },
+  "brief": {
+    "purpose": [
+      "Track which roadshow crates hold which cables and demo headsets, and which workshop each goes to."
+    ],
+    "askedFor": [
+      "A small tracker for roadshow crates: enter a crate code, its destination workshop and contents, then see what each crate holds, starting with cables and demo headsets."
+    ],
+    "saidNoTo": []
+  }
+}

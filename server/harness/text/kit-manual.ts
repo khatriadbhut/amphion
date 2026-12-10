@@ -79,7 +79,7 @@ ink, Inter type, bright status dots. You never choose colours, fonts or spacing;
 
 ## Custom piece code (only when asked to write one)
 Write \`function Piece({ ctx, inputs, setInputs }) { … }\` returning JSX. ctx.rows.<id> are the app's rows,
-ctx.today is the date, ctx.days and ctx.daysAgo are the calendar helpers, and inputs/setInputs are the calculator values. No imports: React's useState, useEffect,
+ctx.today is the date, ctx.days and ctx.daysAgo are the calendar helpers, and inputs/setInputs are the calculator values. No imports: React (React.Fragment, React.useRef…) and its useState, useEffect,
 useMemo and useCallback are in scope, and the kit is K (K.Pill tone, K.Button kind="primary" | "secondary",
 K.Input, K.Select options, K.Field label, K.Fields groups, K.InlineBar value, K.Icon name, K.Progress
 value max label, K.Tabs). Style only with the kit's variables: var(--ink), var(--muted), var(--rule),

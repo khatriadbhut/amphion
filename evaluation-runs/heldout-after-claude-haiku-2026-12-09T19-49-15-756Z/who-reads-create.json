@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "title": "Fax reader spin",
+  "subtitle": "Spin the wheel to pick which team reads the practice fax out loud.",
+  "capabilities": {
+    "collections": [],
+    "queries": [],
+    "actions": [],
+    "connections": [],
+    "files": false
+  },
+  "collections": [],
+  "pieces": [
+    {
+      "id": "wheel",
+      "size": "medium",
+      "title": "Who reads the fax",
+      "icon": "shield",
+      "hero": true,
+      "kind": "custom",
+      "purpose": "Shows a wheel with the teams Oak, Ash, Elm and Yew; tapping it spins the wheel and displays the team it lands on."
+    }
+  ],
+  "logic": [],
+  "custom": {
+    "wheel": "function Piece() { const teams = ['Oak', 'Ash', 'Elm', 'Yew']; const seg = 360 / teams.length; const [angle, setAngle] = useState(0); const [spinning, setSpinning] = useState(false); const [result, setResult] = useState(null); const spin = () => { if (spinning) return; const pick = Math.floor(Math.random() * teams.length); const base = Math.ceil(angle / 360) * 360 + 1800; const next = base + 360 - (pick * seg + seg / 2); setSpinning(true); setResult(null); setAngle(next); setTimeout(() => { setSpinning(false); setResult(teams[pick]); }, 3000); }; const bg = 'conic-gradient(var(--chart-series-1) 0 25%, var(--chart-series-2) 25% 50%, var(--chart-series-3) 50% 75%, var(--chart-series-4) 75% 100%)'; return (<div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 'var(--gap)', padding: 'var(--pad)' }}><div style={{ position: 'relative', width: 200, height: 200 }}><div style={{ position: 'absolute', top: -10, left: '50%', marginLeft: -10, width: 0, height: 0, borderLeft: '10px solid transparent', borderRight: '10px solid transparent', borderTop: '16px solid var(--ink)', zIndex: 2 }} /><div style={{ width: 200, height: 200, borderRadius: '50%', background: bg, transform: `rotate(${angle}deg)`, transition: 'transform 3s ease-out', position: 'relative' }}>{teams.map((t, i) => <div key={t} style={{ position: 'absolute', inset: 0, transform: `rotate(${i * seg + seg / 2}deg)` }}><div style={{ position: 'absolute', top: 16, left: 0, right: 0, textAlign: 'center', color: 'var(--ink)', fontWeight: 600, fontSize: 14 }}>{t}</div></div>)}</div></div><div style={{ color: 'var(--ink)', fontWeight: 600, minHeight: 24, textAlign: 'center' }}>{spinning ? 'Spinning…' : result ? `Lands on ${result}` : 'Tap spin to pick a team'}</div><K.Button kind=\"primary\" onClick={spin} disabled={spinning}>Spin</K.Button></div>); }"
+  },
+  "layout": {
+    "order": [
+      "wheel"
+    ],
+    "placed": {
+      "wheel": {
+        "id": "wheel",
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 8,
+        "pinned": false
+      }
+    },
+    "pieces": {
+      "wheel": {
+        "id": "wheel",
+        "kind": "custom",
+        "size": "medium"
+      }
+    }
+  },
+  "brief": {
+    "purpose": [
+      "Pick which team reads the practice fax out loud each time."
+    ],
+    "askedFor": [
+      "A spinning wheel with the teams Oak, Ash, Elm and Yew. Tap to spin, and it shows which team it lands on to read the practice fax."
+    ],
+    "saidNoTo": []
+  }
+}

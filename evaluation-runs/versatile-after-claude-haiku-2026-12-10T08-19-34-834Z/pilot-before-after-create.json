@@ -1,0 +1,92 @@
+{
+  "schema": 1,
+  "title": "Pilot readout",
+  "subtitle": "Intake minutes per referral before and after Harmony at each pilot clinic.",
+  "capabilities": {
+    "collections": [
+      "clinics"
+    ],
+    "queries": [],
+    "actions": [],
+    "connections": [],
+    "files": false
+  },
+  "collections": [
+    {
+      "id": "clinics",
+      "label": "Pilot clinics",
+      "fields": [
+        {
+          "id": "clinic",
+          "label": "Clinic",
+          "type": "text",
+          "sampleHint": "clinic"
+        },
+        {
+          "id": "before_minutes",
+          "label": "Minutes before",
+          "type": "number"
+        },
+        {
+          "id": "after_minutes",
+          "label": "Minutes after",
+          "type": "number"
+        }
+      ],
+      "sampleRows": 2
+    }
+  ],
+  "pieces": [
+    {
+      "id": "pilot_dots",
+      "size": "large",
+      "title": "Intake minutes before and after",
+      "icon": "clock",
+      "hero": true,
+      "kind": "custom",
+      "purpose": "Plots before and after intake minutes per referral for each pilot clinic as paired dots, joined by a line per clinic."
+    }
+  ],
+  "logic": [
+    {
+      "id": "minutes_drop",
+      "body": "const rows = ctx.rows.clinics || [];\nconst east = rows.find((r) => r.clinic === \"DEMO East\");\nif (!east || east.before_minutes === \"\" || east.after_minutes === \"\") return null;\nreturn Number(east.before_minutes) - Number(east.after_minutes);",
+      "returns": "number",
+      "examples": []
+    }
+  ],
+  "custom": {
+    "pilot_dots": "function Piece({ ctx }) { const rows = (ctx.rows.pilot_minutes || []).filter((r) => Number.isFinite(Number(r.minutes_before)) && Number.isFinite(Number(r.minutes_after))); if (!rows.length) return <div style={{ color: \"var(--muted)\" }}>No clinic minutes yet.</div>; const W = 560, H = 300, top = 28, bottom = 44, xBefore = 200, xAfter = 400; const all = rows.flatMap((r) => [Number(r.minutes_before), Number(r.minutes_after)]); const max = Math.max(10, Math.ceil(Math.max(...all) / 10) * 10); const y = (v) => top + (1 - v / max) * (H - top - bottom); return (<svg viewBox={`0 0 ${W} ${H}`} width=\"100%\" role=\"img\" aria-label=\"Intake minutes before and after, per clinic\"><text x={xBefore} y={H - 14} textAnchor=\"middle\" fill=\"var(--muted)\" fontSize=\"13\">Before</text><text x={xAfter} y={H - 14} textAnchor=\"middle\" fill=\"var(--muted)\" fontSize=\"13\">After</text><line x1={xBefore} y1={top} x2={xBefore} y2={H - bottom} stroke=\"var(--rule)\" /><line x1={xAfter} y1={top} x2={xAfter} y2={H - bottom} stroke=\"var(--rule)\" />{rows.map((r, i) => { const c = `var(--chart-series-${(i % 5) + 1})`; const y1 = y(Number(r.minutes_before)); const y2 = y(Number(r.minutes_after)); return (<g key={i}><line x1={xBefore} y1={y1} x2={xAfter} y2={y2} stroke={c} strokeWidth=\"2\" /><circle cx={xBefore} cy={y1} r=\"6\" fill={c} /><circle cx={xAfter} cy={y2} r=\"6\" fill={c} /><text x={xBefore - 14} y={y1 + 4} textAnchor=\"end\" fontSize=\"13\" fill=\"var(--ink)\">{`${r.clinic}  ${Number(r.minutes_before)} min`}</text><text x={xAfter + 14} y={y2 + 4} textAnchor=\"start\" fontSize=\"13\" fill=\"var(--ink)\">{`${Number(r.minutes_after)} min  ${r.clinic}`}</text></g>); })}</svg>); }"
+  },
+  "layout": {
+    "order": [
+      "pilot_dots"
+    ],
+    "placed": {
+      "pilot_dots": {
+        "id": "pilot_dots",
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 8,
+        "pinned": false
+      }
+    },
+    "pieces": {
+      "pilot_dots": {
+        "id": "pilot_dots",
+        "kind": "custom",
+        "size": "large"
+      }
+    }
+  },
+  "brief": {
+    "purpose": [
+      "Show the pilot readout of intake minutes before and after Harmony at each clinic."
+    ],
+    "askedFor": [
+      "A before-and-after view of intake minutes per clinic for the pilot readout: paired dots joined by a line, using DEMO East (30 to 18) and DEMO West (25 to 21)."
+    ],
+    "saidNoTo": []
+  }
+}

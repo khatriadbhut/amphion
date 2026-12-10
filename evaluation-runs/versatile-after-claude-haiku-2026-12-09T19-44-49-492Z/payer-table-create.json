@@ -1,0 +1,179 @@
+{
+  "schema": 1,
+  "title": "Referral intake",
+  "subtitle": "Referrals entered by hand, with payer code, channel and turnaround in days.",
+  "capabilities": {
+    "collections": [
+      "referrals"
+    ],
+    "queries": [],
+    "actions": [],
+    "connections": [],
+    "files": false
+  },
+  "collections": [
+    {
+      "id": "referrals",
+      "label": "Referrals",
+      "fields": [
+        {
+          "id": "payer_code",
+          "label": "Payer code",
+          "type": "text",
+          "sampleHint": "payer"
+        },
+        {
+          "id": "channel",
+          "label": "Channel",
+          "type": "select",
+          "options": [
+            "Fax",
+            "Email",
+            "Portal"
+          ],
+          "sampleHint": "channel"
+        },
+        {
+          "id": "turnaround_days",
+          "label": "Turnaround in days",
+          "type": "number",
+          "sampleHint": "turnaround"
+        }
+      ],
+      "sampleRows": 10
+    }
+  ],
+  "pieces": [
+    {
+      "id": "entry",
+      "size": "medium",
+      "title": "Add a referral",
+      "icon": "plus",
+      "kind": "form",
+      "collection": "referrals",
+      "shape": "page",
+      "groups": [
+        {
+          "title": "Referral",
+          "fields": [
+            "payer_code",
+            "channel",
+            "turnaround_days"
+          ]
+        }
+      ],
+      "submitLabel": "Save referral"
+    },
+    {
+      "id": "intake",
+      "size": "large",
+      "title": "Referrals",
+      "icon": "clipboard",
+      "hero": true,
+      "status": "Average turnaround {logic:average_turnaround} days across saved referrals.",
+      "kind": "table",
+      "source": {
+        "collection": "referrals"
+      },
+      "columns": [
+        {
+          "field": "payer_code",
+          "label": "Payer code",
+          "format": "mono"
+        },
+        {
+          "field": "channel",
+          "label": "Channel"
+        },
+        {
+          "field": "turnaround_days",
+          "label": "Turnaround in days",
+          "format": "number"
+        }
+      ],
+      "searchable": true,
+      "sort": {
+        "field": "turnaround_days",
+        "dir": "desc"
+      }
+    }
+  ],
+  "logic": [
+    {
+      "id": "average_turnaround",
+      "body": "const rows = ctx.rows.referrals.filter((r) => r.turnaround_days !== \"\" && r.turnaround_days !== null && r.turnaround_days !== undefined && !isNaN(Number(r.turnaround_days)));\nif (rows.length === 0) return null;\nconst total = rows.reduce((s, r) => s + Number(r.turnaround_days), 0);\nreturn total / rows.length;",
+      "returns": "number",
+      "examples": [
+        {
+          "ctx": {
+            "rows": {
+              "referrals": [
+                {
+                  "turnaround_days": 2
+                },
+                {
+                  "turnaround_days": 4
+                }
+              ]
+            }
+          },
+          "expect": 3
+        },
+        {
+          "ctx": {
+            "rows": {
+              "referrals": []
+            }
+          },
+          "expect": null
+        }
+      ]
+    }
+  ],
+  "custom": {},
+  "layout": {
+    "order": [
+      "entry",
+      "intake"
+    ],
+    "placed": {
+      "entry": {
+        "id": "entry",
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 8,
+        "pinned": false
+      },
+      "intake": {
+        "id": "intake",
+        "x": 0,
+        "y": 8,
+        "w": 48,
+        "h": 12,
+        "pinned": false
+      }
+    },
+    "pieces": {
+      "entry": {
+        "id": "entry",
+        "kind": "form",
+        "size": "medium"
+      },
+      "intake": {
+        "id": "intake",
+        "kind": "table",
+        "size": "large"
+      }
+    }
+  },
+  "brief": {
+    "purpose": [
+      "Keep a searchable record of incoming referrals with payer code, channel and turnaround."
+    ],
+    "askedFor": [
+      "A searchable intake table of referrals with the payer code, referral channel and turnaround in days, for the team to enter and scan."
+    ],
+    "saidNoTo": []
+  }
+}

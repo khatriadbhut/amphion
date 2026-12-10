@@ -1,0 +1,120 @@
+{
+  "schema": 1,
+  "title": "Training room desks",
+  "subtitle": "Which desk to use for each training task, and where it sits.",
+  "capabilities": {
+    "collections": [
+      "desks"
+    ],
+    "queries": [],
+    "actions": [],
+    "connections": [],
+    "files": false
+  },
+  "collections": [
+    {
+      "id": "desks",
+      "label": "Desks",
+      "fields": [
+        {
+          "id": "desk",
+          "label": "Desk",
+          "type": "text",
+          "required": true,
+          "sampleHint": "desk letter"
+        },
+        {
+          "id": "location",
+          "label": "Location",
+          "type": "select",
+          "options": [
+            "By the windows",
+            "By the door"
+          ]
+        },
+        {
+          "id": "assignment",
+          "label": "Assignment",
+          "type": "select",
+          "options": [
+            "Fax",
+            "Indexing",
+            "Phones",
+            "Coaching"
+          ]
+        }
+      ],
+      "sampleRows": 4
+    }
+  ],
+  "pieces": [
+    {
+      "id": "desk_assignments",
+      "size": "full",
+      "title": "Desk assignments",
+      "icon": "building",
+      "hero": true,
+      "kind": "table",
+      "source": {
+        "collection": "desks"
+      },
+      "columns": [
+        {
+          "field": "desk",
+          "label": "Desk",
+          "format": "text"
+        },
+        {
+          "field": "location",
+          "label": "Location",
+          "format": "text"
+        },
+        {
+          "field": "assignment",
+          "label": "Assignment",
+          "format": "text"
+        }
+      ],
+      "searchable": false,
+      "sort": {
+        "field": "desk",
+        "dir": "asc"
+      },
+      "editable": true
+    }
+  ],
+  "logic": [],
+  "custom": {},
+  "layout": {
+    "order": [
+      "desk_assignments"
+    ],
+    "placed": {
+      "desk_assignments": {
+        "id": "desk_assignments",
+        "x": 0,
+        "y": 4,
+        "w": 48,
+        "h": 12,
+        "pinned": true
+      }
+    },
+    "pieces": {
+      "desk_assignments": {
+        "id": "desk_assignments",
+        "kind": "table",
+        "size": "full"
+      }
+    },
+    "aiPlaced": []
+  },
+  "brief": {
+    "purpose": [
+      "Show which training room desk is for which assignment, and where each desk sits."
+    ],
+    "askedFor": [
+      "A table of the training room desks, showing where each one sits and what it is assigned to: fax, indexing, phones or coaching."
+    ],
+    "saidNoTo": []
+  }
+}

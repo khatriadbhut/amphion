@@ -1,0 +1,90 @@
+{
+  "schema": 1,
+  "title": "DEMO referral handoffs",
+  "subtitle": "DEMO clinic referrals moving from intake to customer success.",
+  "capabilities": {
+    "collections": [
+      "referrals"
+    ],
+    "queries": [],
+    "actions": [],
+    "connections": [],
+    "files": false
+  },
+  "collections": [
+    {
+      "id": "referrals",
+      "label": "Referrals",
+      "fields": [
+        {
+          "id": "ticket_code",
+          "label": "Ticket code",
+          "type": "text",
+          "sampleHint": "ticket code"
+        },
+        {
+          "id": "stage",
+          "label": "Stage",
+          "type": "select",
+          "options": [
+            "New",
+            "Waiting on clinic",
+            "Ready"
+          ],
+          "tones": {
+            "New": "info",
+            "Waiting on clinic": "waiting",
+            "Ready": "done"
+          }
+        }
+      ],
+      "sampleRows": 10
+    }
+  ],
+  "pieces": [
+    {
+      "id": "handoff_board",
+      "size": "full",
+      "title": "Handoff board",
+      "icon": "clipboard",
+      "hero": true,
+      "kind": "custom",
+      "purpose": "Shows DEMO clinic referrals as cards in three columns (New, Waiting on clinic, Ready) by stage, with each card's ticket code, and lets a person move a card to another column, which saves its stage."
+    }
+  ],
+  "logic": [],
+  "custom": {
+    "handoff_board": "function Piece({ ctx }) { const stages = ['New', 'Waiting on clinic', 'Ready']; const rows = ctx.rows.referrals || []; const [moved, setMoved] = React.useState({}); const cards = rows.map((r, i) => { const key = String(i); const base = stages.indexOf(r.stage) >= 0 ? r.stage : 'New'; return { key, code: r.ticket_code || '', stage: moved[key] || base }; }); const move = (key, to) => setMoved({ ...moved, [key]: to }); return (<div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 'var(--gap)' }}>{stages.map((s) => { const inCol = cards.filter((c) => c.stage === s); return (<div key={s} style={{ background: 'var(--well)', borderRadius: 'var(--r-ctl)', padding: 'var(--pad)', minHeight: 160 }}><div style={{ color: 'var(--muted)', marginBottom: 8 }}>{s} ({inCol.length})</div>{inCol.length === 0 && <div style={{ color: 'var(--muted)' }}>No referrals</div>}{inCol.map((c) => (<div key={c.key} style={{ border: '1px solid var(--rule)', borderRadius: 'var(--r-ctl)', padding: 'var(--pad)', marginBottom: 8 }}><div style={{ color: 'var(--ink)', fontWeight: 600 }}>{c.code}</div><div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>{stages.filter((t) => t !== s).map((t) => (<K.Button key={t} kind=\"secondary\" onClick={() => move(c.key, t)}>{'Move to ' + t}</K.Button>))}</div></div>))}</div>); })}</div>); }"
+  },
+  "layout": {
+    "order": [
+      "handoff_board"
+    ],
+    "placed": {
+      "handoff_board": {
+        "id": "handoff_board",
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 8,
+        "pinned": false
+      }
+    },
+    "pieces": {
+      "handoff_board": {
+        "id": "handoff_board",
+        "kind": "custom",
+        "size": "full"
+      }
+    }
+  },
+  "brief": {
+    "purpose": [
+      "Track which DEMO clinic referrals are ready to hand off to customer success."
+    ],
+    "askedFor": [
+      "A kanban board for CS handoffs on DEMO clinic referrals, with columns for New, Waiting on clinic and Ready, and one card per referral showing its demo ticket code."
+    ],
+    "saidNoTo": []
+  }
+}

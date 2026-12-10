@@ -1,0 +1,90 @@
+{
+  "schema": 1,
+  "title": "Demo referral handoff",
+  "subtitle": "Demo clinic referrals, sorted by where each one stands in the handoff.",
+  "capabilities": {
+    "collections": [
+      "demo_referrals"
+    ],
+    "queries": [],
+    "actions": [],
+    "connections": [],
+    "files": false
+  },
+  "collections": [
+    {
+      "id": "demo_referrals",
+      "label": "Demo referrals",
+      "fields": [
+        {
+          "id": "ticket_code",
+          "label": "Ticket code",
+          "type": "text",
+          "sampleHint": "demo ticket code"
+        },
+        {
+          "id": "stage",
+          "label": "Stage",
+          "type": "select",
+          "options": [
+            "New",
+            "Waiting on clinic",
+            "Ready"
+          ],
+          "tones": {
+            "New": "info",
+            "Waiting on clinic": "waiting",
+            "Ready": "done"
+          }
+        }
+      ],
+      "sampleRows": 10
+    }
+  ],
+  "pieces": [
+    {
+      "id": "handoff_board",
+      "size": "full",
+      "title": "Handoff board",
+      "icon": "clipboard",
+      "hero": true,
+      "kind": "custom",
+      "purpose": "Shows demo referrals as cards in three columns, New, Waiting on clinic and Ready, each card showing its demo ticket code."
+    }
+  ],
+  "logic": [],
+  "custom": {
+    "handoff_board": "function Piece({ ctx }) { const rows = (ctx.rows && ctx.rows.demo_referrals) || []; const stages = ['New', 'Waiting on clinic', 'Ready']; return (<div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 'var(--gap)' }}>{stages.map((stage) => { const items = rows.filter((r) => r.stage === stage); return (<div key={stage} style={{ background: 'var(--well)', borderRadius: 'var(--r-ctl)', padding: 'var(--pad)', minHeight: 120 }}><div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--gap)', color: 'var(--ink)', fontWeight: 600 }}><span>{stage}</span><span style={{ color: 'var(--muted)', fontWeight: 400 }}>{items.length}</span></div>{items.length === 0 ? (<div style={{ color: 'var(--muted)' }}>No referrals</div>) : items.map((r, i) => (<div key={i} style={{ border: '1px solid var(--rule)', borderRadius: 'var(--r-ctl)', padding: '8px 10px', marginBottom: 'var(--gap)', color: 'var(--ink)' }}>{r.ticket_code}</div>))}</div>); })}</div>); }"
+  },
+  "layout": {
+    "order": [
+      "handoff_board"
+    ],
+    "placed": {
+      "handoff_board": {
+        "id": "handoff_board",
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 8,
+        "pinned": false
+      }
+    },
+    "pieces": {
+      "handoff_board": {
+        "id": "handoff_board",
+        "kind": "custom",
+        "size": "full"
+      }
+    }
+  },
+  "brief": {
+    "purpose": [
+      "Track demo clinic referrals through the customer success handoff."
+    ],
+    "askedFor": [
+      "A CS handoff board for demo clinic referrals: three columns (New, Waiting on clinic, Ready), with one card per referral showing its demo ticket code."
+    ],
+    "saidNoTo": []
+  }
+}

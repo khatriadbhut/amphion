@@ -1,0 +1,145 @@
+{
+  "schema": 1,
+  "title": "Referral clears",
+  "subtitle": "Referrals cleared today against the daily target, for the ops wall.",
+  "capabilities": {
+    "collections": [
+      "referral_clears"
+    ],
+    "queries": [],
+    "actions": [],
+    "connections": [],
+    "files": false
+  },
+  "collections": [
+    {
+      "id": "referral_clears",
+      "label": "Referral clears",
+      "fields": [
+        {
+          "id": "referral_id",
+          "label": "Referral ID",
+          "type": "text",
+          "sampleHint": "referral id"
+        },
+        {
+          "id": "cleared_at",
+          "label": "Cleared at",
+          "type": "datetime"
+        }
+      ],
+      "sampleRows": 14
+    }
+  ],
+  "pieces": [
+    {
+      "id": "target",
+      "size": "small",
+      "title": "Daily target",
+      "icon": "target",
+      "kind": "inputs",
+      "fields": [
+        {
+          "id": "daily_target",
+          "label": "Referrals to clear today",
+          "type": "number",
+          "initial": 40
+        }
+      ]
+    },
+    {
+      "id": "clearing_gauge",
+      "size": "medium",
+      "title": "Referrals cleared today",
+      "icon": "target",
+      "hero": true,
+      "kind": "custom",
+      "purpose": "Draws a half-circle dial showing referrals cleared today from the referral_clears records, with a needle at that count and a marked tick at the daily_target input."
+    }
+  ],
+  "logic": [
+    {
+      "id": "cleared_today",
+      "body": "const day = String(ctx.today).slice(0, 10);\nreturn ctx.rows.referral_clears.filter((r) => r.cleared_at && String(r.cleared_at).slice(0, 10) === day).length;",
+      "returns": "number",
+      "examples": [
+        {
+          "ctx": {
+            "today": "2026-12-04T17:00:00Z",
+            "rows": {
+              "referral_clears": [
+                {
+                  "cleared_at": "2026-12-04T09:30:00Z"
+                },
+                {
+                  "cleared_at": "2026-12-03T15:00:00Z"
+                },
+                {
+                  "cleared_at": "2026-12-04T13:10:00Z"
+                }
+              ]
+            }
+          },
+          "expect": 2
+        },
+        {
+          "ctx": {
+            "today": "2026-12-04T17:00:00Z",
+            "rows": {
+              "referral_clears": []
+            }
+          },
+          "expect": 0
+        }
+      ]
+    }
+  ],
+  "custom": {
+    "clearing_gauge": "function Piece({ ctx, inputs }) { const today = String(ctx.today || '').slice(0, 10); const rows = ctx.rows.referral_clears || []; const count = rows.filter((r) => r.cleared_at && String(r.cleared_at).slice(0, 10) === today).length; const typed = Number(inputs && inputs.daily_target); const target = typed > 0 ? typed : 40; const max = Math.max(target * 1.25, count, 1); const frac = (v) => Math.min(v / max, 1); const pt = (f, r) => { const t = Math.PI * (1 - f); return [100 + r * Math.cos(t), 100 - r * Math.sin(t)]; }; const [nx, ny] = pt(frac(count), 66); const [tx1, ty1] = pt(frac(target), 58); const [tx2, ty2] = pt(frac(target), 86); const [ex, ey] = pt(frac(count), 80); return (<div style={{display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 'var(--gap)', padding: 'var(--pad)'}}><svg viewBox='0 0 200 116' style={{width: '100%', maxWidth: 260}}><path d='M 20 100 A 80 80 0 0 1 180 100' fill='none' stroke='var(--rule)' strokeWidth='14' strokeLinecap='round' /><path d={'M 20 100 A 80 80 0 0 1 ' + ex + ' ' + ey} fill='none' stroke='var(--accent)' strokeWidth='14' strokeLinecap='round' /><line x1={tx1} y1={ty1} x2={tx2} y2={ty2} stroke='var(--ink)' strokeWidth='3' /><line x1='100' y1='100' x2={nx} y2={ny} stroke='var(--ink)' strokeWidth='3' strokeLinecap='round' /><circle cx='100' cy='100' r='5' fill='var(--ink)' /></svg><div style={{fontSize: 28, fontWeight: 600, color: 'var(--ink)'}}>{count}</div><div style={{color: 'var(--muted)'}}>Cleared today, target {target}</div></div>); }"
+  },
+  "layout": {
+    "order": [
+      "target",
+      "clearing_gauge"
+    ],
+    "placed": {
+      "target": {
+        "id": "target",
+        "x": 0,
+        "y": 0,
+        "w": 16,
+        "h": 8,
+        "pinned": false
+      },
+      "clearing_gauge": {
+        "id": "clearing_gauge",
+        "x": 16,
+        "y": 0,
+        "w": 32,
+        "h": 8,
+        "pinned": false
+      }
+    },
+    "pieces": {
+      "target": {
+        "id": "target",
+        "kind": "form",
+        "size": "small"
+      },
+      "clearing_gauge": {
+        "id": "clearing_gauge",
+        "kind": "custom",
+        "size": "medium"
+      }
+    }
+  },
+  "brief": {
+    "purpose": [
+      "Show the ops team how many referrals have been cleared today against the daily target."
+    ],
+    "askedFor": [
+      "A dial gauge for the ops wall showing referrals cleared today, with a needle and a target mark at 40."
+    ],
+    "saidNoTo": []
+  }
+}

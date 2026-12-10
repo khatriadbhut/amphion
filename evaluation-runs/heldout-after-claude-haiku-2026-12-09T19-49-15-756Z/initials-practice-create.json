@@ -1,0 +1,87 @@
+{
+  "schema": 1,
+  "title": "Loaner headset handover",
+  "subtitle": "Three checks a trainer makes before a loaner headset goes out.",
+  "capabilities": {
+    "collections": [
+      "handover_checks"
+    ],
+    "queries": [],
+    "actions": [],
+    "connections": [],
+    "files": false
+  },
+  "collections": [
+    {
+      "id": "handover_checks",
+      "label": "Handover checks",
+      "fields": [
+        {
+          "id": "label",
+          "label": "Check",
+          "type": "text",
+          "sampleHint": "task"
+        },
+        {
+          "id": "how",
+          "label": "How to check",
+          "type": "longtext",
+          "sampleHint": "note"
+        },
+        {
+          "id": "done",
+          "label": "Done",
+          "type": "boolean"
+        }
+      ],
+      "sampleRows": 3
+    }
+  ],
+  "pieces": [
+    {
+      "id": "handover",
+      "size": "medium",
+      "title": "Before handover",
+      "icon": "checklist",
+      "hero": true,
+      "kind": "checklist",
+      "collection": "handover_checks",
+      "labelField": "label",
+      "doneField": "done",
+      "subField": "how"
+    }
+  ],
+  "logic": [],
+  "custom": {},
+  "layout": {
+    "order": [
+      "handover"
+    ],
+    "placed": {
+      "handover": {
+        "id": "handover",
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 8,
+        "pinned": false
+      }
+    },
+    "pieces": {
+      "handover": {
+        "id": "handover",
+        "kind": "checklist",
+        "size": "medium"
+      }
+    }
+  },
+  "brief": {
+    "purpose": [
+      "Walk a trainer through the three checks before a loaner headset is handed over."
+    ],
+    "askedFor": [
+      "A short checklist for training staff on handing over a loaner headset: check the ear pads, test the mic, check the charger."
+    ],
+    "saidNoTo": []
+  }
+}

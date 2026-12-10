@@ -1,0 +1,106 @@
+{
+  "schema": 1,
+  "title": "Referral funnel",
+  "subtitle": "Demo numbers for a sales slide, from referrals received to booked.",
+  "capabilities": {
+    "collections": [],
+    "queries": [],
+    "actions": [],
+    "connections": [],
+    "files": false
+  },
+  "collections": [],
+  "pieces": [
+    {
+      "id": "stage_numbers",
+      "size": "medium",
+      "title": "Stage numbers",
+      "icon": "calculator",
+      "kind": "inputs",
+      "fields": [
+        {
+          "id": "referrals_received",
+          "label": "Referrals received",
+          "type": "number",
+          "initial": 120
+        },
+        {
+          "id": "referrals_screened",
+          "label": "Screened",
+          "type": "number",
+          "initial": 90
+        },
+        {
+          "id": "referrals_accepted",
+          "label": "Accepted",
+          "type": "number",
+          "initial": 54
+        },
+        {
+          "id": "referrals_booked",
+          "label": "Booked",
+          "type": "number",
+          "initial": 36
+        }
+      ]
+    },
+    {
+      "id": "funnel",
+      "size": "large",
+      "title": "Referral funnel",
+      "icon": "trendDown",
+      "hero": true,
+      "kind": "custom",
+      "purpose": "Draws a horizontal funnel of four stages, widest at the top, showing each stage's count and percent of the previous stage, from the typed-in stage numbers (referrals received, screened, accepted, booked)."
+    }
+  ],
+  "logic": [],
+  "custom": {
+    "funnel": "function Piece({ ctx, inputs, setInputs }) { const vals = Object.values(inputs || {}).slice(0, 4).map((v) => Number(v) || 0); const names = ['Stage 1', 'Stage 2', 'Stage 3', 'Stage 4']; const stages = names.map((name, i) => ({ name, count: vals[i] || 0 })); const top = stages[0].count; if (!(top > 0)) return <div style={{ color: 'var(--muted)' }}>Type a number for each stage to see the funnel.</div>; return <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--gap)' }}>{stages.map((s, i) => { const prev = i === 0 ? s.count : stages[i - 1].count; const pct = i === 0 || !prev ? null : Math.round((s.count / prev) * 1000) / 10; const width = Math.max(6, Math.round((s.count / top) * 100)); return <div key={s.name} style={{ display: 'grid', gridTemplateColumns: '7rem 1fr auto', alignItems: 'center', gap: 'var(--gap)' }}><div style={{ color: 'var(--ink)' }}>{s.name}</div><div style={{ background: 'var(--well)', borderRadius: 'var(--r-ctl)', height: '1.6rem' }}><div style={{ width: width + '%', height: '100%', background: 'var(--chart-series-1)', borderRadius: 'var(--r-ctl)' }} /></div><div style={{ color: 'var(--muted)', textAlign: 'right', whiteSpace: 'nowrap' }}><span style={{ color: 'var(--ink)' }}>{s.count}</span>{pct === null ? '' : ' · ' + pct + '% of previous'}</div></div>; })}</div>; }"
+  },
+  "layout": {
+    "order": [
+      "stage_numbers",
+      "funnel"
+    ],
+    "placed": {
+      "stage_numbers": {
+        "id": "stage_numbers",
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 8,
+        "pinned": false
+      },
+      "funnel": {
+        "id": "funnel",
+        "x": 0,
+        "y": 8,
+        "w": 48,
+        "h": 8,
+        "pinned": false
+      }
+    },
+    "pieces": {
+      "stage_numbers": {
+        "id": "stage_numbers",
+        "kind": "form",
+        "size": "medium"
+      },
+      "funnel": {
+        "id": "funnel",
+        "kind": "custom",
+        "size": "large"
+      }
+    }
+  },
+  "brief": {
+    "purpose": [
+      "Show sales a referral-to-booking funnel using demo numbers for a slide."
+    ],
+    "askedFor": [
+      "One funnel slide for sales: 120 demo referrals received, narrowing to 90 screened, 54 accepted and 36 booked, with each stage's share of the one before."
+    ],
+    "saidNoTo": []
+  }
+}

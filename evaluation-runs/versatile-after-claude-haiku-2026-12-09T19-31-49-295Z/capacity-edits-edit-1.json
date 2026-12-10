@@ -1,0 +1,203 @@
+{
+  "schema": 1,
+  "title": "Daily intake log",
+  "subtitle": "Referrals cleared and average intake minutes for each day, before and after the Nov 9 pilot.",
+  "capabilities": {
+    "collections": [
+      "intake_days"
+    ],
+    "queries": [],
+    "actions": [],
+    "connections": [],
+    "files": false
+  },
+  "collections": [
+    {
+      "id": "intake_days",
+      "label": "Intake days",
+      "fields": [
+        {
+          "id": "day",
+          "label": "Day",
+          "type": "date",
+          "required": true
+        },
+        {
+          "id": "referrals_cleared",
+          "label": "Referrals cleared",
+          "type": "number",
+          "required": true
+        },
+        {
+          "id": "avg_intake_minutes",
+          "label": "Average intake minutes",
+          "type": "number",
+          "required": true
+        }
+      ],
+      "sampleRows": 14
+    }
+  ],
+  "pieces": [
+    {
+      "id": "entry",
+      "size": "medium",
+      "title": "Add a day",
+      "icon": "plus",
+      "kind": "form",
+      "collection": "intake_days",
+      "shape": "page",
+      "groups": [
+        {
+          "title": "Day",
+          "fields": [
+            "day",
+            "referrals_cleared",
+            "avg_intake_minutes"
+          ]
+        }
+      ],
+      "submitLabel": "Add day"
+    },
+    {
+      "id": "daily",
+      "size": "large",
+      "title": "Logged days",
+      "icon": "calendar",
+      "hero": true,
+      "status": "{logic:days_logged} days logged.",
+      "kind": "table",
+      "source": {
+        "collection": "intake_days"
+      },
+      "columns": [
+        {
+          "field": "day",
+          "label": "Day",
+          "format": "date"
+        },
+        {
+          "field": "referrals_cleared",
+          "label": "Referrals cleared",
+          "format": "number"
+        },
+        {
+          "field": "avg_intake_minutes",
+          "label": "Average intake minutes",
+          "format": "number"
+        }
+      ],
+      "searchable": true,
+      "sort": {
+        "field": "day",
+        "dir": "desc"
+      }
+    },
+    {
+      "id": "calendar_heatmap",
+      "size": "large",
+      "title": "Referrals cleared by day",
+      "icon": "calendar",
+      "kind": "custom",
+      "purpose": "Show each logged intake day as a calendar cell, shaded by referrals cleared so busier days look darker."
+    }
+  ],
+  "logic": [
+    {
+      "id": "days_logged",
+      "body": "return ctx.rows.intake_days.length;",
+      "returns": "number",
+      "examples": [
+        {
+          "ctx": {
+            "rows": {
+              "intake_days": [
+                {
+                  "day": "2026-11-02"
+                },
+                {
+                  "day": "2026-11-03"
+                }
+              ]
+            }
+          },
+          "expect": 2
+        },
+        {
+          "ctx": {
+            "rows": {
+              "intake_days": []
+            }
+          },
+          "expect": 0
+        }
+      ]
+    }
+  ],
+  "custom": {
+    "calendar_heatmap": "function Piece({ ctx }) { const rows = (ctx.rows && ctx.rows.intake_days) || []; if (rows.length === 0) return <div style={{ color: 'var(--muted)', fontSize: 13 }}>No days logged yet.</div>; const today = new Date(ctx.today); const end = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate())); const toKey = (d) => d.toISOString().slice(0, 10); const byDay = {}; rows.forEach((r) => { if (!r.day) return; const k = String(r.day).slice(0, 10); byDay[k] = (byDay[k] || 0) + Number(r.referrals_cleared || 0); }); const days = []; for (let i = 34; i >= 0; i--) { const d = new Date(end.getTime() - i * 86400000); days.push({ key: toKey(d), day: d.getUTCDate() }); } const lead = (new Date(end.getTime() - 34 * 86400000).getUTCDay() + 6) % 7; const cells = [...Array(lead).fill(null), ...days]; const logCount = days.filter((d) => byDay[d.key] !== undefined).length; const max = Math.max(0, ...days.map((d) => byDay[d.key] || 0)); const names = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']; return (<div style={{ display: 'grid', gap: 'var(--gap)' }}><div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 4, fontSize: 11, color: 'var(--muted)', textAlign: 'center' }}>{names.map((n) => <div key={n}>{n}</div>)}</div><div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 4 }}>{cells.map((c, i) => { if (!c) return <div key={'pad' + i} />; const v = byDay[c.key]; const logged = v !== undefined; const pct = logged && max > 0 ? Math.max(10, Math.round((v / max) * 100)) : 0; return <div key={c.key} title={logged ? c.key + ': ' + v + ' referrals cleared' : c.key + ': not logged'} style={{ aspectRatio: '1', borderRadius: 'var(--r-ctl)', background: logged ? 'color-mix(in srgb, var(--accent) ' + pct + '%, var(--well))' : 'var(--well)', color: 'var(--ink)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12 }}>{c.day}</div>; })}</div><div style={{ fontSize: 12, color: 'var(--muted)' }}>{logCount} of 35 days logged. Darker days cleared more referrals{max ? ', up to ' + max : ''}.</div></div>); }"
+  },
+  "layout": {
+    "order": [
+      "entry",
+      "daily",
+      "calendar_heatmap"
+    ],
+    "placed": {
+      "entry": {
+        "id": "entry",
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 8,
+        "pinned": false
+      },
+      "daily": {
+        "id": "daily",
+        "x": 0,
+        "y": 8,
+        "w": 48,
+        "h": 12,
+        "pinned": false
+      },
+      "calendar_heatmap": {
+        "id": "calendar_heatmap",
+        "x": 0,
+        "y": 20,
+        "w": 48,
+        "h": 8,
+        "pinned": false
+      }
+    },
+    "pieces": {
+      "entry": {
+        "id": "entry",
+        "kind": "form",
+        "size": "medium"
+      },
+      "daily": {
+        "id": "daily",
+        "kind": "table",
+        "size": "large"
+      },
+      "calendar_heatmap": {
+        "id": "calendar_heatmap",
+        "kind": "custom",
+        "size": "large"
+      }
+    },
+    "aiPlaced": [
+      "calendar_heatmap"
+    ]
+  },
+  "brief": {
+    "purpose": [
+      "Record how many referrals were cleared each day and the average intake minutes, to compare before and after the Nov 9 pilot."
+    ],
+    "askedFor": [
+      "A daily intake table where ops enters the day, number of referrals cleared and average intake minutes, seeded with sample rows from the week before and after the Nov 9 pilot.",
+      "calendar heatmap, one cell per day shaded by the cleared count"
+    ],
+    "saidNoTo": []
+  }
+}

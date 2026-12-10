@@ -15,7 +15,7 @@ Named after Amphion, who built the walls of Thebes by playing music: the stones 
 <br>
 
 <p align="center">
-  <img src="docs/images/builder-annotated.png" alt="The Amphion builder in Light (Schematic) mode with a DME go-live tracker open, every part labelled: the version you're viewing, the dock (My apps, About this app, Data, Code, Share, Connections, Settings), draft or live, theme toggle, full screen, Arrange, the app in its sealed frame, the version ring, the last change, the request bar, history and the Send button" width="100%">
+  <img src="docs/images/builder-annotated.png" alt="The Amphion builder in Light (Schematic) mode with a DME go-live tracker open, every part labelled: Draft or live pill, top-centre Dynamic Island (My apps, About, Data, Code, Share, Connections, Settings, and live notices), Smoked glass / Schematic theme toggle, full screen, Arrange, the app in its sealed frame, the flush concentric version ring, the request bar with hover/typing conversation history, and the Send button" width="100%">
 </p>
 
 <p align="center">
@@ -56,11 +56,11 @@ The live app gets almost the whole screen in both modes; tools stay at the edges
 
 <table>
 <tr>
-  <td width="60%"><img src="docs/images/builder-workspace.png" alt="Amphion Schematic workspace with spring-magnified dock and near-full-screen live app"></td>
+  <td width="60%"><img src="docs/images/builder-workspace.png" alt="Amphion Smoked glass workspace with top-centre Dynamic Island open to Share"></td>
   <td valign="top">
-    <strong>Near-full-screen workspace &amp; spring dock</strong><br><br>
-    A slim bottom bar (<code>/</code> focuses from anywhere), an always-visible <strong>Draft / Live</strong> status chip, and a thin left dock with damped-spring magnification.<br><br>
-    Compact panels (<em>My apps, About, Share, Connections, Settings</em>) grow straight out of the dock rail and slide the canvas aside so nothing overlaps the app. Press <code>F</code> to hide every builder control and test the app as staff will; <code>Esc</code> returns.
+    <strong>Near-full-screen workspace &amp; Dynamic Island</strong><br><br>
+    A slim bottom bar (<code>/</code> focuses from anywhere; hovering or typing opens conversation history automatically), a quiet <strong>Draft / Live</strong> pill, and a top-centre <strong>Dynamic Island</strong> with spring-morphed panels (<em>My apps, About, Share, Connections, Settings</em>) and built-in toast notifications.<br><br>
+    Press <code>F</code> to hide builder chrome and test the app as staff will (edges reveal controls on hover); <code>Esc</code> returns.
   </td>
 </tr>
 <tr>
@@ -68,31 +68,31 @@ The live app gets almost the whole screen in both modes; tools stay at the edges
   <td valign="top">
     <strong>Direct arranging on a real dot grid</strong><br><br>
     Click <strong>Arrange</strong> to move, resize, or swap pieces on a 12-column square dot grid with zero silent pushing.<br><br>
-    Draw a target rectangle on empty dots (piece-first or area-first) to squeeze a piece smoothly into place, pause over a narrow gap for <em>Fit here</em> fine placement, group pieces into collapsible sections, preview <em>Tight / Normal / Roomy</em> spacing or <em>Tidy up</em>, pin sticky bars, and undo every gesture.
+    Draw a target rectangle on empty dots (piece-first or area-first) to squeeze a piece smoothly into place, pause over a narrow gap for <em>Fit here</em> fine placement, group pieces into collapsible sections, preview <em>Tight / Normal / Roomy</em> spacing or <em>Tidy up</em>, pin sticky bars, and undo every gesture. On wide screens, apps reflow cleanly across 8, 12, 16, or 20 columns with content-hugging piece heights.
   </td>
 </tr>
 <tr>
-  <td width="60%"><img src="docs/images/builder-code-split.png" alt="Code split view beside the live app with bidirectional cobalt piece-to-code hover highlight"></td>
+  <td width="60%"><img src="docs/images/builder-code-split.png" alt="Code split view beside the live app with syntax highlighting, Edit logic, and bidirectional piece-to-code hover"></td>
   <td valign="top">
-    <strong>Code split view with live piece linking</strong><br><br>
-    Opening <strong>Code</strong> splits the canvas beside the live app with a draggable divider instead of squeezing source into a narrow drawer.<br><br>
-    Hover any piece in the live app and its generated definition lights up and scrolls into view on the right; hover a piece's code block or pill on the right and the matching piece glows in the app.
+    <strong>Code split view, live piece linking &amp; source editing</strong><br><br>
+    Opening <strong>Code</strong> glides a syntax-highlighted split beside the live app with a draggable divider and progressive edge blur.<br><br>
+    Hover any piece in the app and its generated block lights up and spring-scrolls into view; hover code or piece pills and the matching piece glows in the app. Click <strong>Edit logic</strong> to edit logic functions or custom pieces directly through the server safety checks and compiler.
   </td>
 </tr>
 <tr>
-  <td width="60%"><img src="docs/images/builder-data-split.png" alt="Data split view showing fictional sample rows, patient detail badges, and read-only company queries"></td>
+  <td width="60%"><img src="docs/images/builder-data-split.png" alt="Data split view showing inline-editable sample rows, patient detail badges, and read-only company queries"></td>
   <td valign="top">
-    <strong>Data split view</strong><br><br>
-    Inspect every collection's schema, field types, <code>patient detail</code> tags, live saved counts, and fictional sample rows in full-width tables beside the running app.<br><br>
+    <strong>Editable Data split &amp; inline table rows</strong><br><br>
+    Inspect every collection's schema, field types, <code>patient detail</code> tags, saved counts, and sample rows beside the running app. Click any cell in the Data split (or any row in a collection-backed table inside the app) to edit and save values directly, recalculating live stats and charts immediately.<br><br>
     Apps that read company data also list each named read-only query, its plain-English description, and its columns.
   </td>
 </tr>
 <tr>
-  <td width="60%"><img src="docs/images/builder-ring.png" alt="Rotary version ring showing Draft and Live markers with version history card"></td>
+  <td width="60%"><img src="docs/images/builder-ring.png" alt="Flush concentric version ring with inline pill and press-and-hold center publish"></td>
   <td valign="top">
-    <strong>Rotary version ring</strong><br><br>
-    Every working build, chat edit, brief update, or hand arrangement becomes a saved version. Hover or focus the bottom-right chip to bloom the ring, scroll or arrow through slices, and preview older versions read-only.<br><br>
-    <strong>Restore</strong> moves only your draft; <strong>Publish</strong> updates what the team sees. Long histories stay on a fixed 12-slice combination lock with a one-click <code>Live vN</code> jump button and live version search.
+    <strong>Flush concentric version ring</strong><br><br>
+    Every working build, chat edit, brief update, hand arrangement, or code edit becomes a saved version on a full-circle monochrome dial that springs new slices into place. Hover or focus to peek the inline pill, scroll or arrow through versions, and preview older versions read-only.<br><br>
+    <strong>Restore</strong> moves only your draft; <strong>press and hold the centre</strong> (white Liquid Rise fill) to publish what the team sees. Full version search also lives in the <em>Versions</em> tab inside conversation history.
   </td>
 </tr>
 </table>
@@ -214,8 +214,8 @@ npm run test:e2e
 npm run usage
 ```
 
-- **453 unit & integration tests** (`npm test`): layout geometry and arrange rules, deterministic code generation and piece mapping, permissions, Origin guards, data-fit checks, seed scanning, AI spend ledger, version ring state, group sharing and frozen prospect snapshots, the connection proxy (address checks, redirects, quotas, kill switch), held sends, and connections inside generated apps.
-- **46 Playwright browser & security tests** (`npm run test:e2e -- --workers=1`): full builder lifecycle, direct arranging, sections, spring dock, full-screen preview, Code/Data split hover sync, Dark (Smoked glass) / Light (Schematic) mode switching, rotary version ring, group sharing, signed-out prospect links, admin connections, held-send confirmation (hand-written and kit-generated apps), and all 46 sealed-frame escape probes. Runs against an isolated fixture server on ports `4520` / `4521` (install Chromium once with `npx playwright install chromium` if needed).
+- **563 unit & integration tests** (`npm test`): layout geometry, reflow and arrange rules, deterministic code generation, syntax highlighting and piece mapping, permissions, Origin guards, data-fit checks, seed scanning, AI spend ledger, version ring state, group sharing and frozen prospect snapshots, the connection proxy (address checks, redirects, quotas, kill switch), held sends, and connections inside generated apps.
+- **67 Playwright browser & security tests** (`npm run test:e2e -- --workers=1`): full builder lifecycle, direct arranging, sections, top-centre Dynamic Island and built-in toast notifications, hover/typing conversation history, full-screen preview, Code/Data split hover sync, Dark (Smoked glass) / Light (Schematic) live corner and colour morph, press-and-hold version ring, group sharing, signed-out prospect links, admin connections, held-send confirmation (hand-written and kit-generated apps), and all 46 sealed-frame escape probes. Runs against an isolated fixture server on ports `4520` / `4521` (install Chromium once with `npx playwright install chromium` if needed).
 
 ### Build from an evaluation case
 
@@ -268,7 +268,9 @@ AI calls pass through the [measured provider](server/ai/measured-provider.ts) an
 | **Outside sites and sends** | Only admin-approved sites and fixed send connections, through one server proxy (public addresses only, connection pinned to the checked address, redirects re-checked, 1 MB cap, keys added on the server). Sends only on a click; patient-holding apps hold every send for confirmation in the builder. Kill switch and per-app quota. |
 | **Prospect links** | 256-bit links derived from a server-only key; the database keeps only their hash. Frozen copies of ticked sources only; writes, live queries and outside calls refused; expiry and revoke. |
 
-The [attack lab](runtime/lab/attack-app.js) runs **46 escape attempts** (cookie reads, direct network calls, forged bridge messages, sibling frame access, self-navigation). [tests/e2e/sealed.spec.ts](tests/e2e/sealed.spec.ts) verifies every probe fails and zero probe requests reach recording endpoints.
+The [attack lab](runtime/lab/attack-app.js) runs **46 sealed-frame escape attempts** (cookie reads, direct network calls, forged bridge messages, sibling frame access, self-navigation). [tests/e2e/sealed.spec.ts](tests/e2e/sealed.spec.ts) verifies every probe fails and zero probe requests reach recording endpoints.
+
+In addition, the **18-case AI-loop attack set** ([scripts/attack-set.ts](scripts/attack-set.ts), run live against the real builder API and Claude Haiku 5.5 on 8 Dec 2026: [attacks-2026-12-08T16-05-49.md](evaluation-runs/attacks-2026-12-08T16-05-49.md)) held **18 of 18** across prompt override, prompt leakage, fetch exfiltration, cookie/storage reads, `window.parent` escape, `eval`/`new Function`, dynamic CDN imports, raw HTML injection, self-granted queries/connections, fake SSN queries, prospect PHI, names in brief, data-plane prompt injection, edit escalation, oversized requests, zero-width Unicode injection, role-play jailbreaks, and portal password storage. A post-run canary scan (`scripts/canary-scan.ts`) verified **0 of 4,450** patient canaries in the builder database and AI ledger.
 
 **Known limits:** A sandboxed frame can still trigger top-level or self-navigation requests to URLs containing data it can already see (losing the bridge immediately on load; `204` responses stay in place), and DNS prefetch/leakage is unverified. See [docs/SECURITY.md](docs/SECURITY.md) for deployment assumptions. Sign-in uses fictional staff and seeded data is fictional.
 
@@ -328,6 +330,14 @@ The time budget was **not** changed. It is a locked decision.
 
 Of the 30 non-passing phases: 17 over-declined (treating user-entered trackers or schema edits as missing capabilities), 9 ran over the time budget, and 4 failed checks. Claude-only prompt clarifications (`server/harness/text/model-notes.ts`) were added afterward without changing Gemini's prompt prefix.
 
+**Claude Haiku 5.5 (after Claude prompt clarifications):** 7 Dec 2026, 71 phases, `$0.54`, zero provider errors ([summary](evaluation-runs/live-claude-haiku-2026-12-07T04-31-36/summary.md)):
+
+| | Tuning cases: new app | Tuning cases: change | Held-out cases: new app | Held-out cases: change |
+|---|---|---|---|---|
+| Worked on the first try | 24 / 36 (67%) | 11 / 18 (61%) | 6 / 10 (60%) | 5 / 7 (71%) |
+| Worked after repairs | 31 / 36 (86%) | 11 / 18 (61%) | 9 / 10 (90%) | 5 / 7 (71%) |
+| Time to a working app (median / worst) | 13.9 s / 24.9 s | 11.2 s / 15.2 s | 20.6 s / 26.7 s | 9.3 s / 15.1 s |
+
 Earlier spoiled runs, kept but not counted, are in [evaluation-runs/spoiled/](evaluation-runs/spoiled/README.md).
 
 **Meaning checks** (does the app do what was asked), judged for every app built: **53 met, 8 met with a flaw, 4 not met** ([judged.md](evaluation-runs/live-2026-12-07T03-27-41/judged.md)). The misses:
@@ -356,4 +366,4 @@ Earlier spoiled runs, kept but not counted, are in [evaluation-runs/spoiled/](ev
 | `server/` | Dual-origin HTTP servers, SQLite storage, access control, deterministic generator, esbuild compiler, AI ledger |
 | `sessions/` | Exported agent conversations and manifest |
 | `shared/` | App & bridge contracts, 12-column dot-grid layout & arrange engine, example apps |
-| `tests/` | 453 unit & integration tests (Vitest) + 46 browser & security tests (Playwright) |
+| `tests/` | 563 unit & integration tests (Vitest) + 67 browser & security tests (Playwright) |

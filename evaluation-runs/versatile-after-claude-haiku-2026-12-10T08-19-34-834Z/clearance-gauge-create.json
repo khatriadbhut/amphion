@@ -1,0 +1,137 @@
+{
+  "schema": 1,
+  "title": "Referrals cleared today",
+  "subtitle": "Ops wall gauge against today's referral target.",
+  "capabilities": {
+    "collections": [],
+    "queries": [],
+    "actions": [],
+    "connections": [],
+    "files": false
+  },
+  "collections": [],
+  "pieces": [
+    {
+      "id": "cleared_gauge",
+      "size": "medium",
+      "title": "Cleared today",
+      "icon": "target",
+      "hero": true,
+      "status": "{logic:cleared_today} referrals cleared of a daily target of {inputs.daily_target}.",
+      "kind": "custom",
+      "purpose": "Draws a half-circle dial showing referrals cleared today as a needle, with a target mark at the daily target and the count in the centre."
+    },
+    {
+      "id": "cleared_input",
+      "size": "small",
+      "title": "Today's numbers",
+      "icon": "calculator",
+      "kind": "inputs",
+      "fields": [
+        {
+          "id": "cleared_today",
+          "label": "Referrals cleared today",
+          "type": "number",
+          "initial": 32
+        },
+        {
+          "id": "daily_target",
+          "label": "Daily target",
+          "type": "number",
+          "initial": 40
+        }
+      ]
+    }
+  ],
+  "logic": [
+    {
+      "id": "cleared_today",
+      "body": "const n = Number(ctx.inputs.cleared_today);\nreturn Number.isFinite(n) ? n : null;",
+      "returns": "number",
+      "examples": [
+        {
+          "ctx": {
+            "inputs": {
+              "cleared_today": 32,
+              "daily_target": 40
+            }
+          },
+          "expect": 32
+        }
+      ]
+    },
+    {
+      "id": "percent_of_target",
+      "body": "const c = Number(ctx.inputs.cleared_today), t = Number(ctx.inputs.daily_target);\nif (!(t > 0) || !Number.isFinite(c)) return 0;\nreturn Math.min(100, (c / t) * 100);",
+      "returns": "number",
+      "examples": [
+        {
+          "ctx": {
+            "inputs": {
+              "cleared_today": 32,
+              "daily_target": 40
+            }
+          },
+          "expect": 80
+        },
+        {
+          "ctx": {
+            "inputs": {
+              "cleared_today": 50,
+              "daily_target": 40
+            }
+          },
+          "expect": 100
+        }
+      ]
+    }
+  ],
+  "custom": {
+    "cleared_gauge": "function Piece({ ctx, inputs, setInputs }) {\n  const cleared = Number(inputs && inputs.cleared_today != null ? inputs.cleared_today : 32) || 0;\n  const target = Number(inputs && inputs.daily_target != null ? inputs.daily_target : 40) || 0;\n  const max = Math.max(target * 1.25, cleared, 1);\n  const cx = 110, cy = 105, r = 85;\n  const clamp = (v) => Math.min(Math.max(v, 0), max);\n  const angle = (v) => Math.PI * (1 - clamp(v) / max);\n  const pt = (v, rad) => [cx + rad * Math.cos(angle(v)), cy - rad * Math.sin(angle(v))];\n  const arc = (from, to, rad) => {\n    const a = pt(from, rad), b = pt(to, rad);\n    return 'M ' + a[0] + ' ' + a[1] + ' A ' + rad + ' ' + rad + ' 0 0 1 ' + b[0] + ' ' + b[1];\n  };\n  const needle = pt(cleared, r - 12);\n  const mark0 = pt(target, r + 8);\n  const mark1 = pt(target, r - 16);\n  const pct = target > 0 ? Math.min(100, Math.round((cleared / target) * 100)) : 0;\n  return (\n    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 'var(--gap)', padding: 'var(--pad)' }}>\n      <svg viewBox='0 0 220 125' width='100%' style={{ maxWidth: 300 }}>\n        <path d={arc(0, max, r)} fill='none' stroke='var(--well)' strokeWidth='14' strokeLinecap='round' />\n        <path d={arc(0, cleared, r)} fill='none' stroke='var(--s-done)' strokeWidth='14' strokeLinecap='round' />\n        {target > 0 && <line x1={mark0[0]} y1={mark0[1]} x2={mark1[0]} y2={mark1[1]} stroke='var(--ink)' strokeWidth='3' />}\n        <line x1={cx} y1={cy} x2={needle[0]} y2={needle[1]} stroke='var(--ink)' strokeWidth='3' strokeLinecap='round' />\n        <circle cx={cx} cy={cy} r='5' fill='var(--ink)' />\n        <text x={cx} y={cy - 22} textAnchor='middle' fontSize='28' fontWeight='600' fill='var(--ink)'>{cleared}</text>\n        <text x={cx} y={cy + 14} textAnchor='middle' fontSize='11' fill='var(--muted)'>{'of ' + target + ' target, ' + pct + '%'}</text>\n      </svg>\n    </div>\n  );\n}"
+  },
+  "layout": {
+    "order": [
+      "cleared_gauge",
+      "cleared_input"
+    ],
+    "placed": {
+      "cleared_gauge": {
+        "id": "cleared_gauge",
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 8,
+        "pinned": false
+      },
+      "cleared_input": {
+        "id": "cleared_input",
+        "x": 24,
+        "y": 0,
+        "w": 24,
+        "h": 8,
+        "pinned": false
+      }
+    },
+    "pieces": {
+      "cleared_gauge": {
+        "id": "cleared_gauge",
+        "kind": "custom",
+        "size": "medium"
+      },
+      "cleared_input": {
+        "id": "cleared_input",
+        "kind": "form",
+        "size": "small"
+      }
+    }
+  },
+  "brief": {
+    "purpose": [
+      "Show the ops team how many referrals have been cleared today against the day's target."
+    ],
+    "askedFor": [
+      "A dial gauge showing referrals cleared today against a target of 40, with a needle and a target mark."
+    ],
+    "saidNoTo": []
+  }
+}

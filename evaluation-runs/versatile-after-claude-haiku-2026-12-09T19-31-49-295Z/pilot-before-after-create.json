@@ -1,0 +1,107 @@
+{
+  "schema": 1,
+  "title": "Pilot readout",
+  "subtitle": "Intake minutes per referral before and after Harmony at each demo clinic.",
+  "capabilities": {
+    "collections": [],
+    "queries": [],
+    "actions": [],
+    "connections": [],
+    "files": false
+  },
+  "collections": [],
+  "pieces": [
+    {
+      "id": "pilot_numbers",
+      "size": "medium",
+      "title": "Pilot numbers",
+      "icon": "calculator",
+      "kind": "inputs",
+      "fields": [
+        {
+          "id": "east_before",
+          "label": "DEMO East, minutes before",
+          "type": "number",
+          "initial": 30
+        },
+        {
+          "id": "east_after",
+          "label": "DEMO East, minutes after",
+          "type": "number",
+          "initial": 18
+        },
+        {
+          "id": "west_before",
+          "label": "DEMO West, minutes before",
+          "type": "number",
+          "initial": 25
+        },
+        {
+          "id": "west_after",
+          "label": "DEMO West, minutes after",
+          "type": "number",
+          "initial": 21
+        }
+      ]
+    },
+    {
+      "id": "paired_dots",
+      "size": "large",
+      "title": "Minutes per referral, before and after",
+      "icon": "lineChart",
+      "hero": true,
+      "kind": "custom",
+      "purpose": "Plots each clinic's intake minutes per referral as a before dot and an after dot joined by a line, so the change at each clinic reads at a glance.",
+      "minH": 3
+    }
+  ],
+  "logic": [],
+  "custom": {
+    "paired_dots": "function Piece({ ctx }) { const rows = (ctx.rows && ctx.rows.clinic_minutes) || []; const data = rows.filter((r) => r && typeof r.before === 'number' && typeof r.after === 'number'); if (data.length === 0) return <div style={{ color: 'var(--muted)', padding: 'var(--pad)' }}>No clinic has both a before and an after figure yet.</div>; const max = Math.max(1, ...data.map((r) => Math.max(r.before, r.after))); const W = 600, rowH = 40, left = 150, right = 24, top = 8; const H = top + data.length * rowH + 28; const x = (v) => left + (v / max) * (W - left - right); return (<div><svg viewBox={'0 0 ' + W + ' ' + H} style={{ width: '100%', height: 'auto', display: 'block' }}>{data.map((r, i) => { const y = top + i * rowH + rowH / 2; const improved = r.after <= r.before; return (<g key={i}><text x={left - 12} y={y + 4} textAnchor='end' fontSize='13' fill='var(--ink)'>{r.clinic}</text><line x1={x(r.before)} y1={y} x2={x(r.after)} y2={y} stroke='var(--muted)' strokeOpacity='0.5' strokeWidth='3' /><circle cx={x(r.before)} cy={y} r='6' fill='var(--muted)' /><circle cx={x(r.after)} cy={y} r='6' fill={improved ? 'var(--s-done)' : 'var(--s-blocked)'} /></g>); })}</svg><div style={{ color: 'var(--muted)', fontSize: '12px', padding: '0 var(--pad)' }}>Grey dot: minutes per referral before. Coloured dot: after. Green means faster.</div></div>); }"
+  },
+  "layout": {
+    "order": [
+      "pilot_numbers",
+      "paired_dots"
+    ],
+    "placed": {
+      "pilot_numbers": {
+        "id": "pilot_numbers",
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 8,
+        "pinned": false
+      },
+      "paired_dots": {
+        "id": "paired_dots",
+        "x": 0,
+        "y": 8,
+        "w": 48,
+        "h": 8,
+        "pinned": false
+      }
+    },
+    "pieces": {
+      "pilot_numbers": {
+        "id": "pilot_numbers",
+        "kind": "form",
+        "size": "medium"
+      },
+      "paired_dots": {
+        "id": "paired_dots",
+        "kind": "custom",
+        "size": "large"
+      }
+    }
+  },
+  "brief": {
+    "purpose": [
+      "Show the pilot's intake minutes per referral before and after Harmony at each demo clinic."
+    ],
+    "askedFor": [
+      "A paired dot chart for the pilot readout: each clinic's intake minutes before and after, joined by a line, for DEMO East and DEMO West."
+    ],
+    "saidNoTo": []
+  }
+}

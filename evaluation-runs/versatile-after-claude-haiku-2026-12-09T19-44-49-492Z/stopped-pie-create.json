@@ -1,0 +1,58 @@
+{
+  "schema": 1,
+  "title": "Intake stop reasons",
+  "subtitle": "Demo counts of why referrals stopped at intake, for the huddle.",
+  "capabilities": {
+    "collections": [],
+    "queries": [],
+    "actions": [],
+    "connections": [],
+    "files": false
+  },
+  "collections": [],
+  "pieces": [
+    {
+      "id": "stop_reasons",
+      "size": "large",
+      "title": "Why referrals stopped",
+      "hero": true,
+      "kind": "custom",
+      "purpose": "Draws a labelled pie chart of why referrals stopped at intake: missing fax 12, auth pending 8, duplicate 4, with each slice labelled by reason and count."
+    }
+  ],
+  "logic": [],
+  "custom": {
+    "stop_reasons": "function Piece({ ctx, inputs, setInputs }) { const data = [{ name: 'Missing fax', value: 12 }, { name: 'Auth pending', value: 8 }, { name: 'Duplicate', value: 4 }]; const colors = ['var(--chart-series-1)', 'var(--chart-series-2)', 'var(--chart-series-3)']; const total = data.reduce((s, d) => s + d.value, 0); return (<div style={{ width: '100%', height: '100%', minHeight: 280 }}><K.Charts.ResponsiveContainer width='100%' height={280}><K.Charts.PieChart><K.Charts.Pie data={data} dataKey='value' nameKey='name' cx='50%' cy='50%' outerRadius={95} label={(d) => d.name + ': ' + d.value}>{data.map((d, i) => <K.Charts.Cell key={d.name} fill={colors[i]} />)}</K.Charts.Pie><K.Charts.Tooltip formatter={(v) => v + ' of ' + total + ' stopped'} /></K.Charts.PieChart></K.Charts.ResponsiveContainer></div>); }"
+  },
+  "layout": {
+    "order": [
+      "stop_reasons"
+    ],
+    "placed": {
+      "stop_reasons": {
+        "id": "stop_reasons",
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 8,
+        "pinned": false
+      }
+    },
+    "pieces": {
+      "stop_reasons": {
+        "id": "stop_reasons",
+        "kind": "custom",
+        "size": "large"
+      }
+    }
+  },
+  "brief": {
+    "purpose": [
+      "Show the reasons referrals stopped at intake during the huddle."
+    ],
+    "askedFor": [
+      "A pie chart showing why referrals stopped at intake, using the typed counts: missing fax 12, auth pending 8, duplicate 4, with labelled slices for an intake huddle."
+    ],
+    "saidNoTo": []
+  }
+}

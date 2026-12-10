@@ -311,7 +311,8 @@ describe('create lifecycle', () => {
       const p = plan(), b = build();
       const row = { amount: 4 };
       const supplied = source === 'supplied rows';
-      const fixed = source === 'expected number in request' || supplied;
+      // Only an expected value the person wrote is protected; one the planner worked out from their rows can be dropped (10 Dec).
+      const fixed = source === 'expected number in request';
       const context = { inputs: { n: 4 }, rows: supplied ? { invoices: [row] } : {} };
       p.formulas = [{ id: 'total', inPlainWords: 'Double the input.', examples: [
         { ctx: JSON.stringify(context), expect: '12' },
@@ -360,6 +361,25 @@ describe('create lifecycle', () => {
       expect(h.get(j.id).meta).not.toContain('Formula returned');
     },
   );
+  it("tells the repair to load the person's values when their example reads made-up rows", async () => {
+    const p = plan(), b = build();
+    p.formulas = [{ id: 'total', inPlainWords: 'Net over budget across lines.', examples: [{ ctx: '{}', expect: '55' }] }];
+    b.collections = [{ id: 'lines', label: 'Lines', sampleRows: 0, fields: [{ id: 'over', label: 'Over budget', type: 'number' }] }];
+    b.sample = [{ collection: 'lines', rows: [JSON.stringify({ over: 1 }), JSON.stringify({ over: 2 })] }];
+    b.logic = [{ id: 'total', body: 'return (ctx.rows.lines ?? []).reduce((s, r) => s + (r.over ?? 0), 0);', returns: 'number' }];
+    const payloads: PromptParts[] = [];
+    const { h } = setup([], {}, (i, call) => { payloads.push(call.payload as PromptParts); return ok([p, b, b][i]); });
+    const j = h.start('create', 'Budget vs actual: postage 400 vs 460, labels 90 vs 85. Net over budget should be 55.', 'usr_maya');
+    await until(h, j.id, 'checking');
+    const pending = h.context(j.id).pending!;
+    const sum = (ctx: any) => (ctx.rows.lines ?? []).reduce((s: number, r: any) => s + (r.over ?? 0), 0);
+    const problems = checkLogicExamples(pending.spec.logic, { total: sum }, { inputs: {}, rows: pending.rows, today: '2026-12-04' });
+    expect(problems.join(' ')).toContain('fixed expected');
+    h.preview(j.id, pending.id, false, problems.join('\n'));
+    await vi.waitFor(() => expect(payloads.length).toBe(3));
+    expect(payloads[2].request).toContain('the rows in "lines" are made up');
+    expect(payloads[2].request).toContain('provided: true');
+  });
   it('stops at two repairs and never saves an invalid result', async () => {
     const bad = build(); bad.pieces[0].id = 'wrong';
     const { h, fixture, db } = setup([ok(plan()), ok(bad), ok({ ...bad, title: 'First try' }), ok({ ...bad, title: 'Second try' }), ok(build())]);
@@ -621,7 +641,8 @@ describe('guarded build seeds', () => {
     const { appId } = JSON.parse(h.get(build.id).result!);
     const change = h.start('change', 'Add an amount field', 'usr_maya', appId);
     await until(h, change.id, 'checking');
-    expect(payloads[3].untrusted!.data_shape).toEqual([expect.objectContaining({ sampleRows: 1, sampleExamples: [] })]);
+    expect(payloads[3].untrusted!.data_shape).toEqual([expect.objectContaining({ sampleRows: 1, sampleExamples: [],
+      providedRows: 1, providedExamples: [expect.objectContaining({ _ref: 0, task: 'MY_SUPPLIED_TASK' })] })]);
     expect(h.context(change.id).pending!.rows.tasks[0]).not.toHaveProperty('amount');
     ready(h, change.id);
     const stored = () => JSON.parse(db.prepare('SELECT row FROM app_data').pluck().get() as string);
@@ -629,6 +650,29 @@ describe('guarded build seeds', () => {
     const fill = h.start('change', 'Set the amount to 80 on my row', 'usr_maya', appId);
     await until(h, fill.id, 'checking'); ready(h, fill.id);
     expect(stored()).toMatchObject({ task: 'MY_SUPPLIED_TASK', amount: 80 });
+  });
+
+  it('masks sensitive values on the person’s rows and restores them by _ref when the edit re-sends the list', async () => {
+    const b = seededBuild();
+    b.sample = [{ collection: 'tasks', provided: true, rows: ['{"task":"Call back","person":"Priya"}', '{"task":"Send fax","person":"Omar"}'] }];
+    const payloads: PromptParts[] = [];
+    // Drop the first row, change the second, add a new one; the model only ever saw "[kept]".
+    const rows = ['{"_ref":1,"task":"Send fax today","person":"[kept]"}', '{"task":"New row","person":"[kept]"}'];
+    const responses = [plan(), b, keeper(), editAnswer([{ op: 'set_rows', collection: 'tasks', rows }])];
+    const { h } = setup([], {}, (i, call) => { payloads.push(call.payload as PromptParts); return ok(responses[i]); });
+    const build = h.start('create', 'A tracker', 'usr_maya');
+    await until(h, build.id, 'checking'); ready(h, build.id);
+    const change = h.start('change', 'Call back is done, drop it; send fax is today; add a new row', 'usr_maya', JSON.parse(h.get(build.id).result!).appId);
+    await until(h, change.id, 'checking');
+    const shape = (payloads[3].untrusted!.data_shape as any[])[0];
+    expect(shape.providedRows).toBe(2);
+    expect(shape.providedExamples.map((r: any) => [r._ref, r.task, r.person])).toEqual([[0, 'Call back', '[kept]'], [1, 'Send fax', '[kept]']]);
+    expect(JSON.stringify(payloads[3].untrusted)).not.toMatch(/Priya|Omar/);
+    // Draft person fields always hold made-up directory people (the seed guard), never "[kept]" or a real name.
+    const pending = h.context(change.id).pending!.rows.tasks as any[];
+    expect(pending.map(r => r.task)).toEqual(['Send fax today', 'New row']);
+    expect(JSON.stringify(pending)).not.toMatch(/\[kept\]|Priya"|Omar/);
+    expect(pending.some(r => '_ref' in r)).toBe(false);
   });
 
   it.each(['create', 'change'] as const)('shows the model’s sample disclosure in a successful %s reply', async kind => {
@@ -1134,9 +1178,11 @@ it('answers questions without allowing model-suggested changes or creating a ver
 });
 it.each([false, true])('an unchanged edit replies honestly and creates no version (explicit decline: %s)', async decline => {
   const response = decline ? { ...edit(), decline: { reason: 'Moved the totals strip.' } } : edit([{ op: 'set_title', title: 'Note' }]);
-  const { db, h } = setup([ok(keeper({ brief: [{ op: 'add', list: 'askedFor', line: 'Same title' }] })), ok(response)]);
+  // Without a decline, one retry asks for the change or an explanation; here it still changes nothing.
+  const { db, h, fixture } = setup([ok(keeper({ brief: [{ op: 'add', list: 'askedFor', line: 'Same title' }] })), ok(response), ok(response)]);
   const { app, version } = storedApp(db);
   const j = h.start('change', 'Keep the title Note', 'usr_maya', app.id); await until(h, j.id, 'done');
+  expect(fixture.calls.map(c => c.purpose)).toEqual(decline ? ['keeper', 'build'] : ['keeper', 'build', 'repair']);
   // A decline keeps its reason after a fixed honest lead; otherwise the fixed sentence (10 Dec).
   const answer = decline ? 'Nothing changed. Moved the totals strip.' : 'Nothing changed. Try saying what to change in a different way.';
   expect(JSON.parse(h.get(j.id).result!)).toMatchObject({ unchanged: true, answer });
@@ -1146,6 +1192,43 @@ it.each([false, true])('an unchanged edit replies honestly and creates no versio
   expect(JSON.parse(getVersion(db, version.id)!.spec).brief.askedFor).not.toContain('Same title');
 });
 
+
+it.each(['explains', 'changes', 'errors'])('an edit that changes nothing gets one retry that %s (10 Dec)', async outcome => {
+  const unchanged = edit([{ op: 'set_title', title: 'Note' }]);
+  const retry = outcome === 'explains' ? ok({ ...edit(), decline: { reason: 'The title is already Note.' } })
+    : outcome === 'changes' ? ok(edit([{ op: 'set_title', title: 'Referral queue' }])) : { kind: 'error_known_usage', errorCode: 'provider_error', usage } as FixtureStep;
+  const { db, h, fixture } = setup([ok(keeper()), ok(unchanged), retry]);
+  const { app, version } = storedApp(db);
+  const j = h.start('change', 'now the queue, full width under the count', 'usr_maya', app.id);
+  if (outcome === 'changes') {
+    await until(h, j.id, 'checking');
+    expect(h.context(j.id).pending!.spec.title).toBe('Referral queue');
+  } else {
+    await until(h, j.id, 'done');
+    const answer = outcome === 'explains' ? 'Nothing changed. The title is already Note.' : 'Nothing changed. Try saying what to change in a different way.';
+    expect(JSON.parse(h.get(j.id).result!)).toMatchObject({ unchanged: true, answer });
+    expect(db.prepare('SELECT draft_version_id FROM apps WHERE id = ?').pluck().get(app.id)).toBe(version.id);
+  }
+  expect(fixture.calls.map(c => c.purpose).slice(0, 3)).toEqual(['keeper', 'build', 'repair']);
+});
+
+it('a filler decline ("placeholder") is not a refusal: the edit is retried (10 Dec)', async () => {
+  const { db, h, fixture } = setup([ok(keeper()), ok({ ...edit(), decline: { reason: 'placeholder' } }), ok(edit([{ op: 'set_title', title: 'Elm live' }]))]);
+  const { app } = storedApp(db);
+  const j = h.start('change', 'elm went live today', 'usr_maya', app.id);
+  await until(h, j.id, 'checking');
+  expect(h.context(j.id).pending!.spec.title).toBe('Elm live');
+  expect(fixture.calls.map(c => c.purpose)).toEqual(['keeper', 'build', 'repair']);
+});
+
+it('a message asking for a change is edited even when the keeper calls it a preference (10 Dec)', async () => {
+  const { db, h, fixture } = setup([ok(keeper({ type: 'preference', brief: [{ op: 'add', list: 'saidNoTo', line: 'Churned clinics' }] })), ok(edit([{ op: 'set_title', title: 'Without Fir' }]))]);
+  const { app } = storedApp(db);
+  const j = h.start('change', 'remove Fir, they churned', 'usr_maya', app.id);
+  await until(h, j.id, 'checking');
+  expect(h.context(j.id).pending!.spec.title).toBe('Without Fir');
+  expect(fixture.calls.map(c => c.purpose)).toEqual(['keeper', 'build']);
+});
 
 it('a small keeper question before the 3rd attempt becomes a default the edit states, not a stall (10 Dec)', async () => {
   const { db, h, fixture } = setup([ok(keeper({ ask: 'What discount percentage?', attempts: 0 })), ok(edit([{ op: 'set_title', title: 'Annual prepay' }]))]);

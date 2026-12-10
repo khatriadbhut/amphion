@@ -1,0 +1,61 @@
+{
+  "schema": 1,
+  "title": "Intake routing",
+  "subtitle": "Which intake channels each CS team handles under DEMO Network.",
+  "capabilities": {
+    "collections": [],
+    "queries": [],
+    "actions": [],
+    "connections": [],
+    "files": false
+  },
+  "collections": [],
+  "pieces": [
+    {
+      "id": "routing_tree",
+      "size": "large",
+      "title": "DEMO Network routing",
+      "icon": "building",
+      "hero": true,
+      "kind": "custom",
+      "purpose": "Draws the intake routing tree for DEMO Network: a parent node branching to East (with fax and portal child teams) and West (with a fax child team), using connecting lines to show each parent-child link.",
+      "minW": 6,
+      "minH": 4
+    }
+  ],
+  "logic": [],
+  "custom": {
+    "routing_tree": "function Piece({ ctx, inputs, setInputs }) { const nodes = [ { id: 'root', label: 'DEMO Network', caption: 'Parent', x: 50, y: 0 }, { id: 'east', label: 'East', caption: 'Branch', x: 25, y: 88 }, { id: 'west', label: 'West', caption: 'Branch', x: 75, y: 88 }, { id: 'east_fax', label: 'Fax team', caption: 'Team', x: 12.5, y: 176 }, { id: 'east_portal', label: 'Portal team', caption: 'Team', x: 37.5, y: 176 }, { id: 'west_fax', label: 'Fax team', caption: 'Team', x: 75, y: 176 } ]; const lines = ['M50 40V64H25V88', 'M50 40V64H75V88', 'M25 128V152H12.5V176', 'M25 128V152H37.5V176', 'M75 128V176']; return (<div style={{ position: 'relative', width: '100%', height: 240, minWidth: 360 }}><svg viewBox='0 0 100 240' preserveAspectRatio='none' style={{ position: 'absolute', left: 0, top: 0, width: '100%', height: 240 }}>{lines.map((d, i) => <path key={i} d={d} fill='none' stroke='var(--rule)' strokeWidth='1' vectorEffect='non-scaling-stroke' />)}</svg>{nodes.map((n) => <div key={n.id} style={{ position: 'absolute', left: n.x + '%', top: n.y, width: 128, height: 40, transform: 'translateX(-50%)', boxSizing: 'border-box', padding: '4px 8px', border: '1px solid var(--rule)', borderRadius: 'var(--r-ctl)', background: 'var(--well)', textAlign: 'center', display: 'flex', flexDirection: 'column', justifyContent: 'center' }}><div style={{ color: 'var(--ink)', fontSize: 13, fontWeight: 600 }}>{n.label}</div><div style={{ color: 'var(--muted)', fontSize: 12 }}>{n.caption}</div></div>)}</div>); }"
+  },
+  "layout": {
+    "order": [
+      "routing_tree"
+    ],
+    "placed": {
+      "routing_tree": {
+        "id": "routing_tree",
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 8,
+        "pinned": false
+      }
+    },
+    "pieces": {
+      "routing_tree": {
+        "id": "routing_tree",
+        "kind": "custom",
+        "size": "large"
+      }
+    }
+  },
+  "brief": {
+    "purpose": [
+      "Show CS how intake for the DEMO Network is routed between the East and West teams."
+    ],
+    "askedFor": [
+      "A simple intake routing tree for Customer Success: DEMO Network branches into East and West, with East split into fax and portal teams and West handled by fax only, drawn as parent and child branches."
+    ],
+    "saidNoTo": []
+  }
+}

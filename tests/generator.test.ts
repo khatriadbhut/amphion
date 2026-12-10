@@ -103,6 +103,15 @@ describe('hard-rule checks', () => {
     expect(checkSpecCode(spec)).toEqual([]);
     await expect(compileApp(generateSource(spec))).resolves.toContain('Clicked');
   });
+  it('a custom piece may use the React name (React.Fragment, React.useRef) without importing it', async () => {
+    const s = clone(QUEUE_EXAMPLE.answer) as any;
+    s.pieces.push({ id: 'note', kind: 'custom', size: 'small', purpose: 'A note' });
+    s.custom = { note: 'function Piece() {\n  const ref = React.useRef(null);\n  return <React.Fragment><div ref={ref}>Tree root</div></React.Fragment>;\n}' };
+    const spec = parseSpec(s);
+    expect(checkSpecCode(spec)).toEqual([]);
+    expect(generateSource(spec)).toContain("import * as React from 'react';");
+    await expect(compileApp(generateSource(spec))).resolves.toContain('Tree root');
+  });
   it('a custom donut passes checks and compiles, while raw colours and Recharts imports are rejected', async () => {
     expect(checkSpecCode(statusDonut)).toEqual([]);
     await expect(compileApp(generateSource(statusDonut))).resolves.toContain('.Charts.PieChart');

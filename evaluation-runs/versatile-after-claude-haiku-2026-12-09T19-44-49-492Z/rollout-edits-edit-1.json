@@ -1,0 +1,177 @@
+{
+  "schema": 1,
+  "title": "DEMO clinic intake launches",
+  "subtitle": "Each DEMO clinic’s intake launch tasks, with status and dates.",
+  "capabilities": {
+    "collections": [
+      "launches"
+    ],
+    "queries": [],
+    "actions": [],
+    "connections": [],
+    "files": false
+  },
+  "collections": [
+    {
+      "id": "launches",
+      "label": "Launch tasks",
+      "fields": [
+        {
+          "id": "clinic",
+          "label": "Clinic",
+          "type": "text",
+          "sampleHint": "clinic"
+        },
+        {
+          "id": "rollout_team",
+          "label": "Rollout team",
+          "type": "text",
+          "sampleHint": "team"
+        },
+        {
+          "id": "task",
+          "label": "Task",
+          "type": "text",
+          "sampleHint": "task"
+        },
+        {
+          "id": "status",
+          "label": "Status",
+          "type": "select",
+          "options": [
+            "Not started",
+            "In progress",
+            "Blocked",
+            "Done"
+          ],
+          "tones": {
+            "Not started": "neutral",
+            "In progress": "waiting",
+            "Blocked": "blocked",
+            "Done": "done"
+          }
+        },
+        {
+          "id": "start_date",
+          "label": "Start date",
+          "type": "date"
+        },
+        {
+          "id": "finish_date",
+          "label": "Finish date",
+          "type": "date"
+        }
+      ],
+      "sampleRows": 10
+    }
+  ],
+  "pieces": [
+    {
+      "id": "launches",
+      "size": "full",
+      "title": "Launch tasks",
+      "icon": "calendar",
+      "hero": true,
+      "status": "Add a task or change its status, dates and owner team in the table.",
+      "kind": "table",
+      "source": {
+        "collection": "launches"
+      },
+      "columns": [
+        {
+          "field": "clinic",
+          "label": "Clinic"
+        },
+        {
+          "field": "rollout_team",
+          "label": "Rollout team"
+        },
+        {
+          "field": "task",
+          "label": "Task"
+        },
+        {
+          "field": "status",
+          "label": "Status",
+          "format": "status"
+        },
+        {
+          "field": "start_date",
+          "label": "Start",
+          "format": "date"
+        },
+        {
+          "field": "finish_date",
+          "label": "Finish",
+          "format": "date"
+        }
+      ],
+      "searchable": true,
+      "sort": {
+        "field": "start_date",
+        "dir": "asc"
+      },
+      "editable": true
+    },
+    {
+      "id": "launch_gantt",
+      "size": "full",
+      "title": "Launch timeline",
+      "kind": "custom",
+      "purpose": "Show each launch task as a bar from its start date to its finish date, grouped by clinic, so overlapping dates are visible."
+    }
+  ],
+  "logic": [],
+  "custom": {
+    "launch_gantt": "function Piece({ ctx }) { const rows = (ctx.rows.launches || []).filter((r) => r.start_date && r.finish_date && !isNaN(Date.parse(r.start_date)) && !isNaN(Date.parse(r.finish_date))); if (rows.length === 0) return <div style={{ color: 'var(--muted)' }}>No launch tasks with both dates yet.</div>; const toMs = (d) => Date.parse(d); const min = Math.min(...rows.map((r) => toMs(r.start_date))); const max = Math.max(...rows.map((r) => Math.max(toMs(r.finish_date), toMs(r.start_date)))); const span = Math.max(max - min, 86400000); const pct = (t) => ((t - min) / span) * 100; const groups = {}; rows.forEach((r) => { const k = r.clinic || 'No clinic'; (groups[k] = groups[k] || []).push(r); }); const tone = (s) => s === 'Done' ? 'var(--s-done)' : s === 'Blocked' ? 'var(--s-blocked)' : s === 'In progress' ? 'var(--s-waiting)' : 'var(--chart-series-1)'; const today = ctx.today ? Date.parse(ctx.today) : null; const day = (ms) => new Date(ms).toISOString().slice(0, 10); return (<div style={{ display: 'grid', gap: 'var(--gap)' }}><div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--muted)', fontSize: 12 }}><span>{day(min)}</span><span>{day(max)}</span></div>{Object.keys(groups).sort().map((clinic) => (<div key={clinic}><div style={{ fontWeight: 600, color: 'var(--ink)', marginBottom: 4 }}>{clinic}</div>{groups[clinic].slice().sort((a, b) => toMs(a.start_date) - toMs(b.start_date)).map((r, i) => { const left = pct(toMs(r.start_date)); const width = Math.max(pct(Math.max(toMs(r.finish_date), toMs(r.start_date))) - left, 1.5); return (<div key={clinic + i} style={{ display: 'grid', gridTemplateColumns: 'minmax(120px, 1fr) 3fr', alignItems: 'center', gap: 8, margin: '4px 0' }}><div title={r.task} style={{ color: 'var(--ink)', fontSize: 13, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.task}</div><div style={{ position: 'relative', height: 14, background: 'var(--well)', borderRadius: 'var(--r-ctl)' }}><div title={`${r.start_date} to ${r.finish_date}`} style={{ position: 'absolute', left: `${left}%`, width: `${width}%`, top: 0, bottom: 0, background: tone(r.status), borderRadius: 'var(--r-ctl)' }} />{today !== null && today >= min && today <= max && <div style={{ position: 'absolute', left: `${pct(today)}%`, top: -2, bottom: -2, width: 2, background: 'var(--ink)' }} />}</div></div>); })}</div>))}<div style={{ color: 'var(--muted)', fontSize: 12 }}>{rows.length} tasks across {Object.keys(groups).length} clinics. Dark line marks today.</div></div>); }"
+  },
+  "layout": {
+    "order": [
+      "launches",
+      "launch_gantt"
+    ],
+    "placed": {
+      "launches": {
+        "id": "launches",
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 12,
+        "pinned": false
+      },
+      "launch_gantt": {
+        "id": "launch_gantt",
+        "x": 0,
+        "y": 12,
+        "w": 48,
+        "h": 8,
+        "pinned": false
+      }
+    },
+    "pieces": {
+      "launches": {
+        "id": "launches",
+        "kind": "table",
+        "size": "full"
+      },
+      "launch_gantt": {
+        "id": "launch_gantt",
+        "kind": "custom",
+        "size": "full"
+      }
+    },
+    "aiPlaced": [
+      "launch_gantt"
+    ]
+  },
+  "brief": {
+    "purpose": [
+      "Track each DEMO clinic intake launch task from start to finish."
+    ],
+    "askedFor": [
+      "A table to track launches of intake at DEMO clinics, with clinic, rollout team, task, status, start date and finish date, starting from sample tasks.",
+      "gantt view of task start and finish dates, showing overlaps"
+    ],
+    "saidNoTo": []
+  }
+}

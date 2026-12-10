@@ -1,0 +1,180 @@
+{
+  "schema": 1,
+  "title": "Stopped referrals",
+  "subtitle": "Referrals that stopped before an order was made, and why.",
+  "capabilities": {
+    "collections": [
+      "referrals"
+    ],
+    "queries": [],
+    "actions": [],
+    "connections": [],
+    "files": false
+  },
+  "collections": [
+    {
+      "id": "referrals",
+      "label": "Stopped referrals",
+      "fields": [
+        {
+          "id": "referral_id",
+          "label": "Referral",
+          "type": "text",
+          "sampleHint": "referral id"
+        },
+        {
+          "id": "reason",
+          "label": "Stop reason",
+          "type": "select",
+          "options": [
+            "Fax",
+            "Auth",
+            "Duplicate"
+          ]
+        },
+        {
+          "id": "customer",
+          "label": "Customer",
+          "type": "text",
+          "sampleHint": "customer"
+        },
+        {
+          "id": "received_at",
+          "label": "Received",
+          "type": "datetime"
+        }
+      ],
+      "sampleRows": 20
+    }
+  ],
+  "pieces": [
+    {
+      "id": "stopped_list",
+      "size": "large",
+      "title": "Stopped referrals",
+      "icon": "flag",
+      "kind": "table",
+      "source": {
+        "collection": "referrals"
+      },
+      "columns": [
+        {
+          "field": "referral_id",
+          "label": "Referral",
+          "format": "mono"
+        },
+        {
+          "field": "reason",
+          "label": "Stop reason",
+          "format": "text"
+        },
+        {
+          "field": "customer",
+          "label": "Customer",
+          "format": "text"
+        },
+        {
+          "field": "received_at",
+          "label": "Received",
+          "format": "datetime"
+        }
+      ],
+      "searchable": true,
+      "sort": {
+        "field": "received_at",
+        "dir": "desc"
+      }
+    },
+    {
+      "id": "total_count",
+      "size": "small",
+      "title": "Total",
+      "icon": "hash",
+      "kind": "number",
+      "label": "Stopped referrals in the list",
+      "logic": "stopped_count",
+      "digits": 0
+    }
+  ],
+  "logic": [
+    {
+      "id": "stopped_count",
+      "body": "return ctx.rows.referrals.length;",
+      "returns": "number",
+      "examples": [
+        {
+          "ctx": {
+            "rows": {
+              "referrals": [
+                {
+                  "referral_id": "DEMO-01",
+                  "reason": "Fax"
+                },
+                {
+                  "referral_id": "DEMO-02",
+                  "reason": "Auth"
+                }
+              ]
+            }
+          },
+          "expect": 2
+        },
+        {
+          "ctx": {
+            "rows": {
+              "referrals": []
+            }
+          },
+          "expect": 0
+        }
+      ]
+    }
+  ],
+  "custom": {},
+  "layout": {
+    "order": [
+      "stopped_list",
+      "total_count"
+    ],
+    "placed": {
+      "stopped_list": {
+        "id": "stopped_list",
+        "x": 0,
+        "y": 4,
+        "w": 32,
+        "h": 12,
+        "pinned": true
+      },
+      "total_count": {
+        "id": "total_count",
+        "x": 32,
+        "y": 4,
+        "w": 16,
+        "h": 4,
+        "pinned": true
+      }
+    },
+    "pieces": {
+      "stopped_list": {
+        "id": "stopped_list",
+        "kind": "table",
+        "size": "large"
+      },
+      "total_count": {
+        "id": "total_count",
+        "kind": "number",
+        "size": "small"
+      }
+    },
+    "aiPlaced": []
+  },
+  "brief": {
+    "purpose": [
+      "Show a list of stopped referrals and why each one stopped, with a total count."
+    ],
+    "askedFor": [
+      "A long table of 20 demo stopped referrals (DEMO-01 to DEMO-20), each with its stop reason (fax, auth or duplicate), with a small total count beside it."
+    ],
+    "saidNoTo": []
+  }
+}

@@ -1,0 +1,85 @@
+{
+  "schema": 1,
+  "title": "Clinic volume and intake time",
+  "subtitle": "Demo clinics for the CS review: referrals per day against minutes to intake.",
+  "capabilities": {
+    "collections": [
+      "clinics"
+    ],
+    "queries": [],
+    "actions": [],
+    "connections": [],
+    "files": false
+  },
+  "collections": [
+    {
+      "id": "clinics",
+      "label": "Demo clinics",
+      "fields": [
+        {
+          "id": "name",
+          "label": "Clinic",
+          "type": "text",
+          "sampleHint": "clinic"
+        },
+        {
+          "id": "referrals_per_day",
+          "label": "Referrals per day",
+          "type": "number"
+        },
+        {
+          "id": "minutes_to_intake",
+          "label": "Minutes to intake",
+          "type": "number"
+        }
+      ],
+      "sampleRows": 4
+    }
+  ],
+  "pieces": [
+    {
+      "id": "scatter",
+      "size": "large",
+      "title": "Volume against intake time",
+      "icon": "target",
+      "hero": true,
+      "kind": "custom",
+      "purpose": "Scatter plot with one labelled dot per demo clinic, referrals per day on the x axis and minutes to intake on the y axis."
+    }
+  ],
+  "logic": [],
+  "custom": {
+    "scatter": "function Piece({ ctx }) { const C = K.Charts; const rows = (ctx.rows && ctx.rows.clinics) || []; const points = rows.filter((r) => typeof r.referrals_per_day === 'number' && typeof r.minutes_to_intake === 'number').map((r) => ({ x: r.referrals_per_day, y: r.minutes_to_intake, name: r.name })); if (points.length === 0) return <div style={{ color: 'var(--muted)' }}>No clinics to plot yet.</div>; const axisLabel = (text) => ({ value: text, position: 'insideBottom', offset: -4, fill: 'var(--muted)' }); return (<C.ResponsiveContainer width='100%' height={300}><C.ScatterChart margin={{ top: 16, right: 24, bottom: 28, left: 8 }}><C.CartesianGrid stroke='var(--rule)' /><C.XAxis type='number' dataKey='x' name='Referrals per day' tick={{ fill: 'var(--muted)' }} label={axisLabel('Referrals per day')} /><C.YAxis type='number' dataKey='y' name='Minutes to intake' tick={{ fill: 'var(--muted)' }} label={{ value: 'Minutes to intake', angle: -90, position: 'insideLeft', fill: 'var(--muted)' }} /><C.Tooltip cursor={{ strokeDasharray: '3 3' }} /><C.Scatter data={points} fill='var(--chart-series-1)'><C.LabelList dataKey='name' position='top' /></C.Scatter></C.ScatterChart></C.ResponsiveContainer>); }"
+  },
+  "layout": {
+    "order": [
+      "scatter"
+    ],
+    "placed": {
+      "scatter": {
+        "id": "scatter",
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 8,
+        "pinned": false
+      }
+    },
+    "pieces": {
+      "scatter": {
+        "id": "scatter",
+        "kind": "custom",
+        "size": "large"
+      }
+    }
+  },
+  "brief": {
+    "purpose": [
+      "Compare referral volume per day with minutes to intake across demo clinics for a CS review."
+    ],
+    "askedFor": [
+      "A scatter plot for your CS review: referrals per day on the x axis against minutes to intake on the y axis, one dot per demo clinic (A, B, C, D)."
+    ],
+    "saidNoTo": []
+  }
+}

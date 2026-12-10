@@ -1,0 +1,128 @@
+{
+  "schema": 1,
+  "title": "Referrals by source",
+  "subtitle": "Where referrals came from, for the demo sales review.",
+  "capabilities": {
+    "collections": [],
+    "queries": [],
+    "actions": [],
+    "connections": [],
+    "files": false
+  },
+  "collections": [],
+  "pieces": [
+    {
+      "id": "sources",
+      "size": "medium",
+      "title": "Referrals logged",
+      "icon": "clipboard",
+      "kind": "inputs",
+      "fields": [
+        {
+          "id": "fax_referrals",
+          "label": "Fax referrals",
+          "type": "number",
+          "initial": 14
+        },
+        {
+          "id": "portal_referrals",
+          "label": "Portal referrals",
+          "type": "number",
+          "initial": 9
+        },
+        {
+          "id": "phone_referrals",
+          "label": "Phone referrals",
+          "type": "number",
+          "initial": 7
+        }
+      ]
+    },
+    {
+      "id": "referral_donut",
+      "size": "large",
+      "title": "Referrals by source",
+      "icon": "barChart",
+      "hero": true,
+      "kind": "custom",
+      "purpose": "A donut chart of referrals by source (fax, portal, phone) from the typed-in counts, with the total shown in the centre."
+    }
+  ],
+  "logic": [
+    {
+      "id": "total_referrals",
+      "body": "const f = (k) => Number(ctx.inputs[k]) || 0;\nreturn f(\"fax_referrals\") + f(\"portal_referrals\") + f(\"phone_referrals\");",
+      "returns": "number",
+      "examples": [
+        {
+          "ctx": {
+            "inputs": {
+              "fax_referrals": 14,
+              "portal_referrals": 9,
+              "phone_referrals": 7
+            }
+          },
+          "expect": 30
+        },
+        {
+          "ctx": {
+            "inputs": {
+              "fax_referrals": 0,
+              "portal_referrals": 0,
+              "phone_referrals": 0
+            }
+          },
+          "expect": 0
+        }
+      ]
+    }
+  ],
+  "custom": {
+    "referral_donut": "function Piece({ ctx, inputs }) { const parts = [ { label: 'Fax', value: Math.max(0, Number(inputs.fax_referrals) || 0), color: 'var(--chart-series-1)' }, { label: 'Portal', value: Math.max(0, Number(inputs.portal_referrals) || 0), color: 'var(--chart-series-2)' }, { label: 'Phone', value: Math.max(0, Number(inputs.phone_referrals) || 0), color: 'var(--chart-series-3)' } ]; const total = parts.reduce((s, p) => s + p.value, 0); if (total === 0) return <div style={{ color: 'var(--muted)' }}>Enter the referral counts to see the split by source.</div>; const at = (r, a) => [100 + r * Math.cos(a - Math.PI / 2), 100 + r * Math.sin(a - Math.PI / 2)]; let start = 0; const arcs = parts.filter((p) => p.value > 0).map((p) => { const a0 = start; const span = (p.value / total) * Math.PI * 2; const a1 = a0 + span - (p.value === total ? 0.0001 : 0); start = a0 + span; const large = a1 - a0 > Math.PI ? 1 : 0; const [ox0, oy0] = at(80, a0); const [ox1, oy1] = at(80, a1); const [ix1, iy1] = at(50, a1); const [ix0, iy0] = at(50, a0); const d = `M ${ox0} ${oy0} A 80 80 0 ${large} 1 ${ox1} ${oy1} L ${ix1} ${iy1} A 50 50 0 ${large} 0 ${ix0} ${iy0} Z`; return <path key={p.label} d={d} fill={p.color} />; }); return ( <div style={{ display: 'flex', gap: 'var(--gap)', alignItems: 'center', flexWrap: 'wrap' }}> <svg viewBox='0 0 200 200' width='200' height='200' role='img'> {arcs} <text x='100' y='98' textAnchor='middle' style={{ fill: 'var(--ink)', fontSize: 26, fontWeight: 600 }}>{total}</text> <text x='100' y='118' textAnchor='middle' style={{ fill: 'var(--muted)', fontSize: 11 }}>referrals</text> </svg> <div style={{ display: 'grid', gap: 8 }}> {parts.map((p) => ( <div key={p.label} style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'var(--ink)' }}> <span style={{ width: 10, height: 10, borderRadius: 2, background: p.color }} /> <span>{p.label}</span> <span style={{ color: 'var(--muted)' }}>{p.value} · {Math.round((p.value / total) * 100)}%</span> </div> ))} </div> </div> ); }"
+  },
+  "layout": {
+    "order": [
+      "sources",
+      "referral_donut"
+    ],
+    "placed": {
+      "sources": {
+        "id": "sources",
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 8,
+        "pinned": false
+      },
+      "referral_donut": {
+        "id": "referral_donut",
+        "x": 0,
+        "y": 8,
+        "w": 48,
+        "h": 8,
+        "pinned": false
+      }
+    },
+    "pieces": {
+      "sources": {
+        "id": "sources",
+        "kind": "form",
+        "size": "medium"
+      },
+      "referral_donut": {
+        "id": "referral_donut",
+        "kind": "custom",
+        "size": "large"
+      }
+    }
+  },
+  "brief": {
+    "purpose": [
+      "Show the sales team where referrals came from in the demo sales review."
+    ],
+    "askedFor": [
+      "A donut chart of this month's referrals by source (fax, portal, phone), with the total in the centre, for the demo sales review. A donut isn't a kit chart, so it's a custom piece."
+    ],
+    "saidNoTo": []
+  }
+}

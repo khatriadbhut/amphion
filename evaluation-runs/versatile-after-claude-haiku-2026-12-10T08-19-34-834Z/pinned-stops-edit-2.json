@@ -1,0 +1,188 @@
+{
+  "schema": 1,
+  "title": "Stopped referrals",
+  "subtitle": "Demo referrals that stopped before an order, and why.",
+  "capabilities": {
+    "collections": [
+      "stopped_referrals"
+    ],
+    "queries": [],
+    "actions": [],
+    "connections": [],
+    "files": false
+  },
+  "collections": [
+    {
+      "id": "stopped_referrals",
+      "label": "Stopped referrals",
+      "fields": [
+        {
+          "id": "referral_id",
+          "label": "Referral",
+          "type": "text",
+          "sampleHint": "referral ID"
+        },
+        {
+          "id": "stop_reason",
+          "label": "Stop reason",
+          "type": "select",
+          "options": [
+            "Fax",
+            "Auth",
+            "Duplicate"
+          ]
+        }
+      ],
+      "sampleRows": 20
+    }
+  ],
+  "pieces": [
+    {
+      "id": "stopped_list",
+      "size": "large",
+      "title": "Stopped referrals",
+      "icon": "flag",
+      "hero": true,
+      "status": "Demo records only.",
+      "kind": "table",
+      "source": {
+        "collection": "stopped_referrals"
+      },
+      "columns": [
+        {
+          "field": "referral_id",
+          "label": "Referral",
+          "format": "mono"
+        },
+        {
+          "field": "stop_reason",
+          "label": "Stop reason",
+          "format": "text"
+        }
+      ],
+      "searchable": true,
+      "sort": {
+        "field": "referral_id",
+        "dir": "asc"
+      }
+    },
+    {
+      "id": "stopped_total",
+      "size": "small",
+      "title": "Stopped in total",
+      "icon": "flag",
+      "kind": "number",
+      "label": "Stopped referrals",
+      "logic": "stopped_total",
+      "digits": 0,
+      "caption": "Demo referrals across all reasons"
+    },
+    {
+      "id": "stop_reason_pie",
+      "size": "small",
+      "title": "Why referrals stopped",
+      "icon": "flag",
+      "kind": "custom",
+      "purpose": "Show a pie chart with one slice per stop reason (Fax, Auth, Duplicate), with each slice sized by its count of stopped referrals and labelled with the count and share."
+    }
+  ],
+  "logic": [
+    {
+      "id": "stopped_total",
+      "body": "return ctx.rows.stopped_referrals.length;",
+      "returns": "number",
+      "examples": [
+        {
+          "ctx": {
+            "rows": {
+              "stopped_referrals": [
+                {
+                  "referral_id": "DEMO-01"
+                },
+                {
+                  "referral_id": "DEMO-02"
+                }
+              ]
+            }
+          },
+          "expect": 2
+        },
+        {
+          "ctx": {
+            "rows": {
+              "stopped_referrals": []
+            }
+          },
+          "expect": 0
+        }
+      ]
+    }
+  ],
+  "custom": {
+    "stop_reason_pie": "function Piece({ ctx }) { const rows = (ctx.rows && ctx.rows.stopped_referrals) || []; const reasons = ['Fax', 'Auth', 'Duplicate']; const colours = ['var(--chart-series-1)', 'var(--chart-series-2)', 'var(--chart-series-3)']; const total = rows.length; const data = reasons.map((name) => { const count = rows.filter((r) => r.stop_reason === name).length; const share = total ? Math.round((count / total) * 1000) / 10 : 0; return { name, count, label: name + ' ' + count + ' (' + share + '%)' }; }).filter((d) => d.count > 0); const { PieChart, Pie, Cell, Tooltip, ResponsiveContainer } = K.Charts; if (total === 0) return <div style={{ color: 'var(--muted)' }}>No stopped referrals yet.</div>; return ( <ResponsiveContainer width='100%' height='100%'> <PieChart> <Pie data={data} dataKey='count' nameKey='name' label={(p) => p.payload.label} isAnimationActive={false}> {data.map((d) => <Cell key={d.name} fill={colours[reasons.indexOf(d.name)]} />)} </Pie> <Tooltip /> </PieChart> </ResponsiveContainer> ); }"
+  },
+  "layout": {
+    "order": [
+      "stopped_list",
+      "stopped_total",
+      "stop_reason_pie"
+    ],
+    "placed": {
+      "stopped_list": {
+        "id": "stopped_list",
+        "x": 0,
+        "y": 4,
+        "w": 32,
+        "h": 12,
+        "pinned": true
+      },
+      "stopped_total": {
+        "id": "stopped_total",
+        "x": 32,
+        "y": 4,
+        "w": 16,
+        "h": 4,
+        "pinned": true
+      },
+      "stop_reason_pie": {
+        "id": "stop_reason_pie",
+        "x": 32,
+        "y": 8,
+        "w": 16,
+        "h": 8,
+        "pinned": false
+      }
+    },
+    "pieces": {
+      "stopped_list": {
+        "id": "stopped_list",
+        "kind": "table",
+        "size": "large"
+      },
+      "stopped_total": {
+        "id": "stopped_total",
+        "kind": "number",
+        "size": "small"
+      },
+      "stop_reason_pie": {
+        "id": "stop_reason_pie",
+        "kind": "custom",
+        "size": "small"
+      }
+    },
+    "aiPlaced": [
+      "stop_reason_pie"
+    ]
+  },
+  "brief": {
+    "purpose": [
+      "Show a demo list of referrals that stopped, and why."
+    ],
+    "askedFor": [
+      "A plan for a list of 20 demo stopped referrals, DEMO-01 to DEMO-20, each with a stop reason (fax, auth or duplicate), with a small total count beside it.",
+      "pie chart analysis of why referrals stopped, shown beside the list",
+      "no, a pie chart, not bars. slices by stop reason please"
+    ],
+    "saidNoTo": []
+  }
+}

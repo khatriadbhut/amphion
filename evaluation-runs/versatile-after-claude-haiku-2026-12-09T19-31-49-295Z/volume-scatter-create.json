@@ -1,0 +1,62 @@
+{
+  "schema": 1,
+  "title": "Volume against intake time",
+  "subtitle": "Demo clinics for the customer success review, one dot per clinic.",
+  "capabilities": {
+    "collections": [],
+    "queries": [],
+    "actions": [],
+    "connections": [],
+    "files": false
+  },
+  "collections": [],
+  "pieces": [
+    {
+      "id": "scatter",
+      "size": "large",
+      "title": "Demo clinics A to D",
+      "icon": "lineChart",
+      "hero": true,
+      "status": "Four demo clinics. Sample points, not live company data.",
+      "kind": "custom",
+      "purpose": "Scatter plot of referrals per day on x against minutes to intake on y, one labelled dot per demo clinic A, B, C and D, using the sample points (10,25), (30,18), (20,35), (40,30).",
+      "minW": 6,
+      "minH": 4
+    }
+  ],
+  "logic": [],
+  "custom": {
+    "scatter": "function Piece({ ctx, inputs, setInputs }) { const C = K.Charts; const points = [{ name: 'A', x: 10, y: 25 }, { name: 'B', x: 30, y: 18 }, { name: 'C', x: 20, y: 35 }, { name: 'D', x: 40, y: 30 }]; const axisTick = { fill: 'var(--muted)', fontSize: 12 }; return (<C.ResponsiveContainer width='100%' height='100%'><C.ScatterChart margin={{ top: 16, right: 24, bottom: 28, left: 8 }}><C.CartesianGrid stroke='var(--rule)' /><C.XAxis type='number' dataKey='x' name='Referrals per day' domain={[0, 50]} tick={axisTick} label={{ value: 'Referrals per day', position: 'insideBottom', offset: -14, fill: 'var(--muted)', fontSize: 12 }} /><C.YAxis type='number' dataKey='y' name='Minutes to intake' domain={[0, 40]} tick={axisTick} label={{ value: 'Minutes to intake', angle: -90, position: 'insideLeft', fill: 'var(--muted)', fontSize: 12 }} /><C.Tooltip cursor={{ strokeDasharray: '3 3' }} /><C.Scatter name='Demo clinics' data={points} fill='var(--chart-series-1)' shape={(p) => (<g key={p.payload.name}><circle cx={p.cx} cy={p.cy} r={6} fill='var(--chart-series-1)' /><text x={p.cx + 10} y={p.cy - 8} fill='var(--ink)' fontSize={12}>{p.payload.name}</text></g>)} /></C.ScatterChart></C.ResponsiveContainer>); }"
+  },
+  "layout": {
+    "order": [
+      "scatter"
+    ],
+    "placed": {
+      "scatter": {
+        "id": "scatter",
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 8,
+        "pinned": false
+      }
+    },
+    "pieces": {
+      "scatter": {
+        "id": "scatter",
+        "kind": "custom",
+        "size": "large"
+      }
+    }
+  },
+  "brief": {
+    "purpose": [
+      "Compare referral volume with intake time across demo clinics for the customer success review."
+    ],
+    "askedFor": [
+      "A scatter plot for the CS review: referrals per day on x against minutes to intake on y, one dot per demo clinic (A, B, C, D)."
+    ],
+    "saidNoTo": []
+  }
+}

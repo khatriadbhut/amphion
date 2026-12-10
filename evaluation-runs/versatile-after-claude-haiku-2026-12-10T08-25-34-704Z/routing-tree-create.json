@@ -1,0 +1,96 @@
+{
+  "schema": 1,
+  "title": "Intake routing",
+  "subtitle": "Which team takes each intake channel, from DEMO Network down to each branch.",
+  "capabilities": {
+    "collections": [
+      "routes"
+    ],
+    "queries": [],
+    "actions": [],
+    "connections": [],
+    "files": false
+  },
+  "collections": [
+    {
+      "id": "routes",
+      "label": "Routes",
+      "fields": [
+        {
+          "id": "name",
+          "label": "Name",
+          "type": "text",
+          "required": true,
+          "sampleHint": "route name"
+        },
+        {
+          "id": "parent",
+          "label": "Parent",
+          "type": "text",
+          "hint": "The route this one sits under. Leave empty for the top.",
+          "sampleHint": "parent route"
+        },
+        {
+          "id": "kind",
+          "label": "Level",
+          "type": "select",
+          "options": [
+            "Network",
+            "Region",
+            "Team"
+          ]
+        }
+      ],
+      "sampleRows": 6
+    }
+  ],
+  "pieces": [
+    {
+      "id": "routing_tree",
+      "size": "full",
+      "title": "Routing tree",
+      "icon": "layers",
+      "hero": true,
+      "status": "DEMO Network has 2 regions and 3 teams taking intake.",
+      "kind": "custom",
+      "purpose": "Draws the intake routing tree from the saved routes, showing each parent with its child branches top to bottom, with fax and portal teams under their regions.",
+      "minW": 6,
+      "minH": 64
+    }
+  ],
+  "logic": [],
+  "custom": {
+    "routing_tree": "function Piece({ ctx }) { const rows = (ctx.rows.routes || []).filter((r) => r && r.name); if (rows.length === 0) return <div style={{ color: 'var(--muted)' }}>No routes saved yet.</div>; const names = rows.map((r) => r.name); const byParent = {}; rows.forEach((r) => { const p = r.parent || ''; (byParent[p] = byParent[p] || []).push(r); }); const roots = rows.filter((r) => !r.parent || names.indexOf(r.parent) === -1); const placed = {}; const icon = (kind) => (kind === 'Team' ? 'people' : kind === 'Region' ? 'pin' : 'building'); const branch = (node, depth) => { if (placed[node.name]) return null; placed[node.name] = true; const kids = byParent[node.name] || []; return (<div key={node.name} style={{ marginLeft: depth ? 20 : 0, paddingLeft: depth ? 14 : 0, borderLeft: depth ? '1px solid var(--rule)' : 'none', marginTop: 10 }}><div style={{ display: 'flex', alignItems: 'center', gap: 8 }}><K.Icon name={icon(node.kind)} /><span style={{ color: 'var(--ink)', fontWeight: depth ? 500 : 650 }}>{node.name}</span>{node.kind ? <span style={{ color: 'var(--muted)', fontSize: 12 }}>{node.kind}</span> : null}</div>{kids.map((k) => branch(k, depth + 1))}</div>); }; return (<div>{roots.map((r) => branch(r, 0))}</div>); }"
+  },
+  "layout": {
+    "order": [
+      "routing_tree"
+    ],
+    "placed": {
+      "routing_tree": {
+        "id": "routing_tree",
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 8,
+        "pinned": false
+      }
+    },
+    "pieces": {
+      "routing_tree": {
+        "id": "routing_tree",
+        "kind": "custom",
+        "size": "full"
+      }
+    }
+  },
+  "brief": {
+    "purpose": [
+      "Show how DEMO Network's intake routes parent to child, so CS can see which team takes each channel."
+    ],
+    "askedFor": [
+      "A simple intake routing tree for CS: DEMO Network at the top, branching to East and West, with East splitting into fax and portal teams and West taking fax only. The kit has no tree diagram, so I'll b"
+    ],
+    "saidNoTo": []
+  }
+}

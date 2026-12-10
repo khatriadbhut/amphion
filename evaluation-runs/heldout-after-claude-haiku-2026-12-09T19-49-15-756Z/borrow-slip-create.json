@@ -1,0 +1,144 @@
+{
+  "schema": 1,
+  "title": "Loaner charger checkout",
+  "subtitle": "Record each loaner charger lent out, who has it and when it comes back.",
+  "capabilities": {
+    "collections": [
+      "loan_slips"
+    ],
+    "queries": [],
+    "actions": [],
+    "connections": [],
+    "files": false
+  },
+  "collections": [
+    {
+      "id": "loan_slips",
+      "label": "Loan slips",
+      "fields": [
+        {
+          "id": "charger_tag",
+          "label": "Charger tag",
+          "type": "text",
+          "required": true,
+          "sampleHint": "asset tag"
+        },
+        {
+          "id": "borrowing_team",
+          "label": "Borrowing team",
+          "type": "text",
+          "required": true,
+          "sampleHint": "team"
+        },
+        {
+          "id": "return_date",
+          "label": "Return date",
+          "type": "date",
+          "required": true
+        }
+      ],
+      "sampleRows": 8
+    }
+  ],
+  "pieces": [
+    {
+      "id": "checkout",
+      "size": "large",
+      "title": "New loan slip",
+      "icon": "clipboard",
+      "hero": true,
+      "kind": "form",
+      "collection": "loan_slips",
+      "shape": "page",
+      "groups": [
+        {
+          "title": "Loaner charger",
+          "fields": [
+            "charger_tag",
+            "borrowing_team",
+            "return_date"
+          ]
+        }
+      ],
+      "submitLabel": "Save slip"
+    },
+    {
+      "id": "slips",
+      "size": "full",
+      "title": "Loan slips",
+      "icon": "documents",
+      "kind": "table",
+      "source": {
+        "collection": "loan_slips"
+      },
+      "columns": [
+        {
+          "field": "charger_tag",
+          "label": "Charger tag",
+          "format": "mono"
+        },
+        {
+          "field": "borrowing_team",
+          "label": "Borrowing team"
+        },
+        {
+          "field": "return_date",
+          "label": "Return date",
+          "format": "date"
+        }
+      ],
+      "searchable": true,
+      "sort": {
+        "field": "return_date",
+        "dir": "asc"
+      }
+    }
+  ],
+  "logic": [],
+  "custom": {},
+  "layout": {
+    "order": [
+      "checkout",
+      "slips"
+    ],
+    "placed": {
+      "checkout": {
+        "id": "checkout",
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 8,
+        "pinned": false
+      },
+      "slips": {
+        "id": "slips",
+        "x": 0,
+        "y": 8,
+        "w": 48,
+        "h": 12,
+        "pinned": false
+      }
+    },
+    "pieces": {
+      "checkout": {
+        "id": "checkout",
+        "kind": "form",
+        "size": "large"
+      },
+      "slips": {
+        "id": "slips",
+        "kind": "table",
+        "size": "full"
+      }
+    }
+  },
+  "brief": {
+    "purpose": [
+      "Record each loaner charger lent out, with who has it and when it comes back."
+    ],
+    "askedFor": [
+      "A checkout form where reception records a loaned charger: its tag, the borrowing team and the return date, saved to a list of loan slips."
+    ],
+    "saidNoTo": []
+  }
+}

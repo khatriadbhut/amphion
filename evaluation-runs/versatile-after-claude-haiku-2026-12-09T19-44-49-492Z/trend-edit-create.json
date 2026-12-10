@@ -1,0 +1,132 @@
+{
+  "schema": 1,
+  "title": "Demo clinic referrals",
+  "subtitle": "Weekly referral counts for demo intake clinics, typed in by hand.",
+  "capabilities": {
+    "collections": [
+      "demo_clinics"
+    ],
+    "queries": [],
+    "actions": [],
+    "connections": [],
+    "files": false
+  },
+  "collections": [
+    {
+      "id": "demo_clinics",
+      "label": "Demo clinics",
+      "fields": [
+        {
+          "id": "clinic_name",
+          "label": "Clinic",
+          "type": "text",
+          "required": true,
+          "sampleHint": "clinic"
+        },
+        {
+          "id": "wk_nov09",
+          "label": "Week of 9 Nov",
+          "type": "number",
+          "hint": "Referrals received in the week starting Monday 9 November"
+        },
+        {
+          "id": "wk_nov16",
+          "label": "Week of 16 Nov",
+          "type": "number",
+          "hint": "Referrals received in the week starting Monday 16 November"
+        },
+        {
+          "id": "wk_nov23",
+          "label": "Week of 23 Nov",
+          "type": "number",
+          "hint": "Referrals received in the week starting Monday 23 November"
+        },
+        {
+          "id": "wk_nov30",
+          "label": "Week of 30 Nov",
+          "type": "number",
+          "hint": "Referrals received in the week starting Monday 30 November"
+        }
+      ],
+      "sampleRows": 10
+    }
+  ],
+  "pieces": [
+    {
+      "id": "clinics",
+      "size": "full",
+      "title": "Referrals by week",
+      "icon": "building",
+      "scope": "Last 4 weeks, weeks start Monday",
+      "kind": "table",
+      "source": {
+        "collection": "demo_clinics"
+      },
+      "columns": [
+        {
+          "field": "clinic_name",
+          "label": "Clinic"
+        },
+        {
+          "field": "wk_nov09",
+          "label": "Week of 9 Nov",
+          "format": "number"
+        },
+        {
+          "field": "wk_nov16",
+          "label": "Week of 16 Nov",
+          "format": "number"
+        },
+        {
+          "field": "wk_nov23",
+          "label": "Week of 23 Nov",
+          "format": "number"
+        },
+        {
+          "field": "wk_nov30",
+          "label": "Week of 30 Nov",
+          "format": "number"
+        }
+      ],
+      "searchable": true,
+      "sort": {
+        "field": "clinic_name",
+        "dir": "asc"
+      },
+      "editable": true
+    }
+  ],
+  "logic": [],
+  "custom": {},
+  "layout": {
+    "order": [
+      "clinics"
+    ],
+    "placed": {
+      "clinics": {
+        "id": "clinics",
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 12,
+        "pinned": false
+      }
+    },
+    "pieces": {
+      "clinics": {
+        "id": "clinics",
+        "kind": "table",
+        "size": "full"
+      }
+    }
+  },
+  "brief": {
+    "purpose": [
+      "Track weekly referral counts for demo intake clinics so customer success can compare them."
+    ],
+    "askedFor": [
+      "A customer success table of demo intake clinics with four columns for the last four weeks of referral counts, which the team types in by hand."
+    ],
+    "saidNoTo": []
+  }
+}

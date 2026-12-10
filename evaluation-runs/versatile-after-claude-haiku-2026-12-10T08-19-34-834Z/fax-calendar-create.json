@@ -1,0 +1,86 @@
+{
+  "schema": 1,
+  "title": "Fax intake, November",
+  "subtitle": "How many faxes arrived each day in November 2026.",
+  "capabilities": {
+    "collections": [
+      "fax_intake"
+    ],
+    "queries": [],
+    "actions": [],
+    "connections": [],
+    "files": false
+  },
+  "collections": [
+    {
+      "id": "fax_intake",
+      "label": "Daily fax intake",
+      "fields": [
+        {
+          "id": "date",
+          "label": "Date",
+          "type": "date",
+          "required": true,
+          "sampleHint": "date"
+        },
+        {
+          "id": "faxes",
+          "label": "Faxes received",
+          "type": "number",
+          "required": true,
+          "sampleHint": "count"
+        }
+      ],
+      "sampleRows": 14
+    }
+  ],
+  "pieces": [
+    {
+      "id": "fax_heatmap",
+      "size": "full",
+      "title": "Faxes by day, November 2026",
+      "icon": "calendar",
+      "scope": "November 2026",
+      "hero": true,
+      "status": "Darker squares had more faxes. Days with no record show as zero.",
+      "kind": "custom",
+      "purpose": "Shows a November 2026 calendar with one square per day, darker for more faxes received that day, with each day's count shown on hover.",
+      "minH": 64
+    }
+  ],
+  "logic": [],
+  "custom": {
+    "fax_heatmap": "function Piece({ ctx }) { var rows = (ctx.rows && ctx.rows.fax_intake) || []; var counts = {}; rows.forEach(function (r) { var d = String(r.date || '').slice(0, 10); if (d.indexOf('2026-11-') === 0) { counts[d] = (counts[d] || 0) + (Number(r.faxes) || 0); } }); var hasRows = Object.keys(counts).length > 0; var days = []; for (var d = 1; d <= 30; d++) { var key = '2026-11-' + (d < 10 ? '0' + d : String(d)); var wd = new Date(Date.UTC(2026, 10, d)).getUTCDay(); var base = ((d * 7) % 11) + 5; var sample = (wd === 0 || wd === 6) ? Math.floor(base / 3) : base; var n = hasRows ? (counts[key] || 0) : sample; days.push({ d: d, key: key, n: n }); } var max = Math.max.apply(null, [1].concat(days.map(function (x) { return x.n; }))); var offset = new Date(Date.UTC(2026, 10, 1)).getUTCDay(); var cells = []; for (var i = 0; i < offset; i++) { cells.push(null); } days.forEach(function (x) { cells.push(x); }); var names = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']; return ( <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--gap)' }}> <div style={{ fontSize: 13, color: 'var(--muted)' }}>November 2026</div> <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 6 }}> {names.map(function (w) { return <div key={w} style={{ fontSize: 12, color: 'var(--muted)', textAlign: 'center' }}>{w}</div>; })} {cells.map(function (c, i) { if (!c) { return <div key={'empty' + i} />; } var strength = c.n / max; return ( <div key={c.key} title={'Nov ' + c.d + ': ' + c.n + (c.n === 1 ? ' fax' : ' faxes')} style={{ position: 'relative', borderRadius: 'var(--r-ctl)', minHeight: 44, padding: 6, boxShadow: 'inset 0 0 0 1px var(--rule)', background: 'var(--well)' }}> <div style={{ position: 'absolute', inset: 0, borderRadius: 'var(--r-ctl)', background: 'var(--accent)', opacity: 0.08 + 0.87 * strength }} /> <div style={{ position: 'relative', fontSize: 12, color: 'var(--ink)' }}>{c.d}</div> <div style={{ position: 'relative', fontSize: 11, color: 'var(--ink)' }}>{c.n}</div> </div> ); })} </div> <div style={{ fontSize: 12, color: 'var(--muted)' }}>Darker days had more faxes. Hover a day to see its count.</div> </div> ); }"
+  },
+  "layout": {
+    "order": [
+      "fax_heatmap"
+    ],
+    "placed": {
+      "fax_heatmap": {
+        "id": "fax_heatmap",
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 8,
+        "pinned": false
+      }
+    },
+    "pieces": {
+      "fax_heatmap": {
+        "id": "fax_heatmap",
+        "kind": "custom",
+        "size": "full"
+      }
+    }
+  },
+  "brief": {
+    "purpose": [
+      "See which days in November had the most faxes arrive."
+    ],
+    "askedFor": [
+      "A calendar heatmap of fax intake for November 2026, one square per day, darker for more faxes, using sample daily counts."
+    ],
+    "saidNoTo": []
+  }
+}

@@ -1,0 +1,61 @@
+{
+  "schema": 1,
+  "title": "Pilot readout",
+  "subtitle": "Intake minutes per referral before and after Harmony at DEMO East and DEMO West.",
+  "capabilities": {
+    "collections": [],
+    "queries": [],
+    "actions": [],
+    "connections": [],
+    "files": false
+  },
+  "collections": [],
+  "pieces": [
+    {
+      "id": "before_after_dots",
+      "size": "large",
+      "title": "Intake minutes before and after",
+      "icon": "lineChart",
+      "hero": true,
+      "kind": "custom",
+      "purpose": "Draws, for each clinic (DEMO East and DEMO West), a before dot and an after dot on a minutes axis, joined by a line, showing intake minutes per referral dropping from 30 to 18 at DEMO East and from 25 to 21 at DEMO West.",
+      "minW": 6,
+      "minH": 4
+    }
+  ],
+  "logic": [],
+  "custom": {
+    "before_after_dots": "function Piece({ ctx, inputs, setInputs }) { const clinics = [{ name: \"DEMO East\", before: 30, after: 18 }, { name: \"DEMO West\", before: 25, after: 21 }]; const max = 35; const min = 0; const W = 560; const H = 260; const padL = 110; const padR = 30; const padT = 30; const padB = 40; const x = (v) => padL + ((v - min) / (max - min)) * (W - padL - padR); const rowY = (i) => padT + 50 + i * 100; const ticks = [0, 5, 10, 15, 20, 25, 30, 35]; return (<div style={{ width: \"100%\" }}><svg viewBox={`0 0 ${W} ${H}`} width=\"100%\" role=\"img\" aria-label=\"Intake minutes per referral before and after Harmony for DEMO East and DEMO West\">{ticks.map((t) => (<g key={t}><line x1={x(t)} x2={x(t)} y1={padT} y2={H - padB} stroke=\"var(--rule)\" strokeWidth=\"1\" /><text x={x(t)} y={H - padB + 18} textAnchor=\"middle\" fontSize=\"11\" fill=\"var(--muted)\">{t}</text></g>))}<text x={(padL + W - padR) / 2} y={H - 4} textAnchor=\"middle\" fontSize=\"11\" fill=\"var(--muted)\">Minutes per referral</text>{clinics.map((c, i) => (<g key={c.name}><text x={padL - 12} y={rowY(i) + 4} textAnchor=\"end\" fontSize=\"13\" fill=\"var(--ink)\">{c.name}</text><line x1={x(c.before)} x2={x(c.after)} y1={rowY(i)} y2={rowY(i)} stroke=\"var(--muted)\" strokeWidth=\"3\" /><circle cx={x(c.before)} cy={rowY(i)} r=\"8\" fill=\"var(--chart-series-2)\" /><circle cx={x(c.after)} cy={rowY(i)} r=\"8\" fill=\"var(--chart-series-1)\" /><text x={x(c.before)} y={rowY(i) - 14} textAnchor=\"middle\" fontSize=\"11\" fill=\"var(--ink)\">{c.before} before</text><text x={x(c.after)} y={rowY(i) - 14} textAnchor=\"middle\" fontSize=\"11\" fill=\"var(--ink)\">{c.after} after</text></g>))}</svg></div>); }"
+  },
+  "layout": {
+    "order": [
+      "before_after_dots"
+    ],
+    "placed": {
+      "before_after_dots": {
+        "id": "before_after_dots",
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 8,
+        "pinned": false
+      }
+    },
+    "pieces": {
+      "before_after_dots": {
+        "id": "before_after_dots",
+        "kind": "custom",
+        "size": "large"
+      }
+    }
+  },
+  "brief": {
+    "purpose": [
+      "Show the pilot readout of intake minutes per referral before and after Harmony at each clinic."
+    ],
+    "askedFor": [
+      "A plan-only view for the pilot readout: a paired before-and-after dot chart for each clinic, joined by a line, showing intake minutes at DEMO East and DEMO West."
+    ],
+    "saidNoTo": []
+  }
+}

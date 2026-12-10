@@ -1,0 +1,87 @@
+{
+  "schema": 1,
+  "title": "Intake volume",
+  "subtitle": "Weekly fax and portal intake, for finance. Demo figures.",
+  "capabilities": {
+    "collections": [
+      "intake_volume"
+    ],
+    "queries": [],
+    "actions": [],
+    "connections": [],
+    "files": false
+  },
+  "collections": [
+    {
+      "id": "intake_volume",
+      "label": "Weekly intake volume",
+      "fields": [
+        {
+          "id": "week",
+          "label": "Week",
+          "type": "text",
+          "sampleHint": "week"
+        },
+        {
+          "id": "fax",
+          "label": "Fax",
+          "type": "number"
+        },
+        {
+          "id": "portal",
+          "label": "Portal",
+          "type": "number"
+        }
+      ],
+      "sampleRows": 2
+    }
+  ],
+  "pieces": [
+    {
+      "id": "volume",
+      "size": "large",
+      "title": "Intake volume by week",
+      "icon": "barChart",
+      "hero": true,
+      "kind": "custom",
+      "purpose": "Stacked bar chart with one bar per week from the intake volume rows, each bar split into fax and portal volume, with a legend.",
+      "minW": 6,
+      "minH": 4
+    }
+  ],
+  "logic": [],
+  "custom": {
+    "volume": "function Piece({ ctx }) { const rows = (ctx.rows.intake_volume || []); if (!rows.length) return <div style={{ color: 'var(--muted)' }}>No weekly volume yet.</div>; const data = rows.map((r) => ({ week: r.week, fax: Number(r.fax) || 0, portal: Number(r.portal) || 0 })); const { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, Legend, CartesianGrid } = K.Charts; return (<ResponsiveContainer width='100%' height='100%'><BarChart data={data}><CartesianGrid vertical={false} stroke='var(--rule)' /><XAxis dataKey='week' stroke='var(--muted)' /><YAxis stroke='var(--muted)' allowDecimals={false} /><Tooltip /><Legend /><Bar dataKey='fax' name='Fax' stackId='volume' fill='var(--chart-series-1)' /><Bar dataKey='portal' name='Portal' stackId='volume' fill='var(--chart-series-2)' /></BarChart></ResponsiveContainer>); }"
+  },
+  "layout": {
+    "order": [
+      "volume"
+    ],
+    "placed": {
+      "volume": {
+        "id": "volume",
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 8,
+        "pinned": false
+      }
+    },
+    "pieces": {
+      "volume": {
+        "id": "volume",
+        "kind": "custom",
+        "size": "large"
+      }
+    }
+  },
+  "brief": {
+    "purpose": [
+      "Show finance how intake volume splits between fax and portal each week."
+    ],
+    "askedFor": [
+      "A weekly stacked bar chart of intake volume for finance, each bar split into fax and portal, with W1 at 18 fax and 9 portal, and W2 at 14 fax and 16 portal."
+    ],
+    "saidNoTo": []
+  }
+}

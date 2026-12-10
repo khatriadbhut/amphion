@@ -17,7 +17,14 @@ import { KEEPER_TIMEOUT_MS, THINKING } from './settings.js';
 import { CUSTOM_WORK_LIMIT_MS } from '../ai/budget.js';
 
 interface Message { id: string; text: string; note: string; failed: number; keeper_skipped: number }
+const CHANGE_VERB = /\b(add|remove|delete|drop|change|rename|call (?:it|the)|move|make|set|put|show|hide|replace|update|mark|sort|filter|swap|fix|turn|went|became|is now|are now|instead)\b/i;
 const NOTHING_CHANGED = 'Nothing changed. Try saying what to change in a different way.';
+// One retry when an edit leaves the app exactly as it was: either make the change (adding a piece the person names
+// that the app lacks) or say what is already true, so the reply is never only "try saying it differently".
+const NO_CHANGE_RETRY = 'These operations leave the app exactly as it was. Read the request again. If it needs a change, return the '
+  + 'operations that make it; if it names a piece the app does not have (a queue, a chart, a table, a button), add that piece. '
+  + 'If the app already does exactly what was asked, return empty ops and set decline.reason to one plain sentence saying '
+  + 'what is already true (for example: "The count is already at the top.").';
 export function maySeeAppData(h: Harness, c: JobContext) {
   // Admin policy in settings: directory group ID -> explicit opt-in, e.g. {"intake-ops":true}.
   const stored = h.db.prepare("SELECT value FROM settings WHERE key = 'ai_may_see_app_data'").pluck().get() as string | undefined;
@@ -33,6 +40,9 @@ export function dataShape(h: Harness, c: JobContext, spec: AppSpec, maySeeReal: 
   const count = h.db.prepare('SELECT COUNT(*) FROM app_data WHERE app_id = ? AND collection = ? AND is_sample = ?').pluck();
   const examples = h.db.prepare(`SELECT row FROM app_data WHERE app_id = ? AND collection = ? AND is_sample = ?
     AND (is_sample = 0 OR provided = 0) ORDER BY created_at, id LIMIT 5`).pluck();
+  const providedRows = h.db.prepare(`SELECT row FROM app_data WHERE app_id = ? AND collection = ? AND is_sample = 1 AND provided = 1
+    ORDER BY created_at, id LIMIT 50`).pluck();
+  const providedCount = h.db.prepare('SELECT COUNT(*) FROM app_data WHERE app_id = ? AND collection = ? AND is_sample = 1 AND provided = 1').pluck();
   return spec.collections.map(({ id, fields }) => {
     const sensitive = ({ patientDetail, type }: typeof fields[number]) => patientDetail || type === 'person' || type === 'email' || type === 'phone';
     const liveSensitive = new Set(liveCollections.find(col => col.id === id)?.fields.filter(sensitive).map(f => f.id));
@@ -48,9 +58,17 @@ export function dataShape(h: Harness, c: JobContext, spec: AppSpec, maySeeReal: 
         return typeof value === 'number' || typeof value === 'boolean' ? [[f.id, value]] : [];
       }));
     });
+    // The person's own draft rows (typed into the chat or the Data view): the edit can change, add or remove one only by
+    // re-sending the whole list with set_rows, so it has to see them. Sensitive values go out as "[kept]" with the row's
+    // _ref, and prepareDraftRows puts the real values back, so they never reach the model and are never overwritten.
+    const own = (providedRows.all(c.row.app_id, id) as string[]).map(raw => json<Record<string, unknown> | null>(raw, null) ?? {});
+    const ownRows = providedCount.get(c.row.app_id, id) as number;
     return { id, fields: fields.map(({ id, type, options }) => ({ id, type, options })),
       sampleRows: count.get(c.row.app_id, id, 1) as number, realRows: count.get(c.row.app_id, id, 0) as number,
-      sampleExamples: preview(true), ...(maySeeReal ? { realExamples: preview(false) } : {}) };
+      sampleExamples: preview(true), ...(maySeeReal ? { realExamples: preview(false) } : {}),
+      ...(ownRows ? { providedRows: ownRows, providedExamples: own.map((row, ref) => ({ _ref: ref, ...Object.fromEntries(fields.flatMap((f): [string, unknown][] =>
+        row[f.id] == null || row[f.id] === '' ? [] : sensitive(f) ? [[f.id, '[kept]']]
+          : [[f.id, typeof row[f.id] === 'string' ? (row[f.id] as string).slice(0, 300) : row[f.id]]])) })) } : {}) };
   });
 }
 export async function runChange(h: Harness, c: JobContext) {
@@ -84,6 +102,9 @@ export async function runChange(h: Harness, c: JobContext) {
     keeper = { type: 'new', repeats: [], attempts: 0, brief: [], show: exchanges.slice(-2).map((_, n) => Math.max(0, exchanges.length - 2) + n), note: '' };
     h.db.prepare('UPDATE messages SET keeper_skipped = 1 WHERE id = ?').run(c.messageId);
   }
+  // A message that asks for a change is never only a preference: the preference shortcut below saves memory and skips the
+  // edit, so a misread ("remove Fir, they churned" read as a preference) would silently drop the request (10 Dec).
+  if (keeper.type === 'preference' && CHANGE_VERB.test(c.row.request)) keeper = { ...keeper, type: 'new' };
   c.keeper = keeper;
   // Preferences and rejections survive failed code attempts. Feature asks enter only a successful revision.
   const persistent = keeper.brief.filter(b => keeper.type === 'preference' || b.list === 'saidNoTo');
@@ -135,6 +156,10 @@ export async function runChange(h: Harness, c: JobContext) {
       h.finish(c, { answer, unchanged: true, ...(edit.decline ? { decline: edit.decline } : {}) });
     })();
   };
+  // A decline must carry a real reason. Filler ("placeholder", "n/a", "none") is a model slip, not a refusal: drop it,
+  // and the unchanged-edit retry below asks again.
+  const filler = (d?: Edit['decline']) => !!d && /^\s*(placeholder|n\/?a|none|null|todo|tbd|\.+|-+|no reason|not declining|reason)?\s*\.?\s*$/i.test(d.reason);
+  if (filler(edit.decline)) edit = { ...edit, decline: undefined };
   // Questions cannot become changes even if a model returns editing operations.
   if (keeper.type === 'question' || edit.decline) { answerOnly(); return; }
   const signature = (s: AppSpec) => {
@@ -161,6 +186,7 @@ export async function runChange(h: Harness, c: JobContext) {
       custom[piece.id] = (await h.parsed(c, customTask)).code;
     }));
   };
+  let retriedNoChange = false;
   const validate = async (initial: string[] = [], pieceId?: string | null) => {
     let problems = initial;
     for (;;) {
@@ -169,6 +195,7 @@ export async function runChange(h: Harness, c: JobContext) {
         if (id) custom[id] = (await h.parsed(c, customTasks.get(id)!, problems)).code;
         else edit = await h.parsed(c, task, problems);
       }
+      if (filler(edit.decline)) edit = { ...edit, decline: undefined };
       if (edit.decline) { answerOnly(); return; }
       try {
         assemble();
@@ -178,7 +205,16 @@ export async function runChange(h: Harness, c: JobContext) {
         const sameDesign = signature(candidate) === signature(original) && JSON.stringify(persistentBrief) === JSON.stringify(original.brief);
         const sample = edit.ops.flatMap((op, i) => op.op === 'set_rows'
           ? [{ collection: op.collection, rows: op.rows, provided: true, path: `ops.${i}` }] : []);
-        if (sameDesign && !sample.length) { answerOnly(); return; }
+        if (sameDesign && !sample.length) {
+          if (!retriedNoChange && h.canRepair(c, task)) {
+            retriedNoChange = true;
+            // A failed retry still ends in the honest unchanged reply, never a failed job (credit limits still stop it).
+            try { edit = await h.parsed(c, task, [NO_CHANGE_RETRY]); }
+            catch (e) { if (e instanceof MeasuredAiError && ['credits_exhausted', 'spend_cap_exceeded'].includes(e.errorCode)) throw e; answerOnly(); return; }
+            problems = []; pieceId = undefined; continue;
+          }
+          answerOnly(); return;
+        }
         const draft = h.prepareDraftRows(c, candidate, sample);
         if (sameDesign && !Object.keys(draft.replacements).length) { answerOnly(); return; }
         const checked = await h.checked(c, candidate);

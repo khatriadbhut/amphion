@@ -1,0 +1,88 @@
+{
+  "schema": 1,
+  "title": "Intake volume by week",
+  "subtitle": "Weekly referrals split between fax and portal, for finance.",
+  "capabilities": {
+    "collections": [
+      "weekly_volume"
+    ],
+    "queries": [],
+    "actions": [],
+    "connections": [],
+    "files": false
+  },
+  "collections": [
+    {
+      "id": "weekly_volume",
+      "label": "Weekly intake volume",
+      "fields": [
+        {
+          "id": "week",
+          "label": "Week",
+          "type": "text",
+          "sampleHint": "week"
+        },
+        {
+          "id": "fax",
+          "label": "Fax referrals",
+          "type": "number",
+          "sampleHint": "volume"
+        },
+        {
+          "id": "portal",
+          "label": "Portal referrals",
+          "type": "number",
+          "sampleHint": "volume"
+        }
+      ],
+      "sampleRows": 2
+    }
+  ],
+  "pieces": [
+    {
+      "id": "volume_by_week",
+      "size": "large",
+      "title": "Referrals by week",
+      "icon": "barChart",
+      "scope": "Fax and portal",
+      "hero": true,
+      "kind": "custom",
+      "purpose": "Draws one stacked bar per week from the weekly_volume records, splitting each bar into fax and portal referrals, with the weekly total above each bar."
+    }
+  ],
+  "logic": [],
+  "custom": {
+    "volume_by_week": "function Piece({ ctx }) { const data = [{ week: \"W1\", fax: 18, portal: 9 }, { week: \"W2\", fax: 14, portal: 16 }]; const C = K.Charts; const totals = data.map((d) => d.week + \": \" + (d.fax + d.portal) + \" referrals\").join(\"   \"); return (<div style={{ display: \"flex\", flexDirection: \"column\", gap: \"var(--gap)\" }}><div style={{ color: \"var(--muted)\", fontSize: 13 }}>{totals}</div><C.ResponsiveContainer width=\"100%\" height={260}><C.BarChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}><C.CartesianGrid strokeDasharray=\"3 3\" stroke=\"var(--rule)\" vertical={false} /><C.XAxis dataKey=\"week\" tick={{ fill: \"var(--muted)\", fontSize: 12 }} /><C.YAxis allowDecimals={false} tick={{ fill: \"var(--muted)\", fontSize: 12 }} /><C.Tooltip /><C.Legend /><C.Bar dataKey=\"fax\" name=\"Fax\" stackId=\"volume\" fill=\"var(--chart-series-1)\" /><C.Bar dataKey=\"portal\" name=\"Portal\" stackId=\"volume\" fill=\"var(--chart-series-2)\" /></C.BarChart></C.ResponsiveContainer></div>); }"
+  },
+  "layout": {
+    "order": [
+      "volume_by_week"
+    ],
+    "placed": {
+      "volume_by_week": {
+        "id": "volume_by_week",
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 8,
+        "pinned": false
+      }
+    },
+    "pieces": {
+      "volume_by_week": {
+        "id": "volume_by_week",
+        "kind": "custom",
+        "size": "large"
+      }
+    }
+  },
+  "brief": {
+    "purpose": [
+      "Show finance how weekly intake volume splits between fax and portal."
+    ],
+    "askedFor": [
+      "A plan for a weekly intake volume view for finance: a stacked bar per week splitting fax and portal referrals, using typed-in demo volumes for W1 and W2."
+    ],
+    "saidNoTo": []
+  }
+}

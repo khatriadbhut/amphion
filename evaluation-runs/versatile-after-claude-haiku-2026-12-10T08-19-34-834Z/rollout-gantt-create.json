@@ -1,0 +1,85 @@
+{
+  "schema": 1,
+  "title": "Intake rollout",
+  "subtitle": "When each rollout workstream starts and ends, drawn on one shared date scale.",
+  "capabilities": {
+    "collections": [
+      "workstreams"
+    ],
+    "queries": [],
+    "actions": [],
+    "connections": [],
+    "files": false
+  },
+  "collections": [
+    {
+      "id": "workstreams",
+      "label": "Workstreams",
+      "fields": [
+        {
+          "id": "name",
+          "label": "Workstream",
+          "type": "text",
+          "sampleHint": "workstream"
+        },
+        {
+          "id": "start",
+          "label": "Starts",
+          "type": "date"
+        },
+        {
+          "id": "end",
+          "label": "Ends",
+          "type": "date"
+        }
+      ],
+      "sampleRows": 3
+    }
+  ],
+  "pieces": [
+    {
+      "id": "gantt",
+      "size": "full",
+      "title": "Rollout timeline",
+      "icon": "calendar",
+      "hero": true,
+      "kind": "custom",
+      "purpose": "Draws a Gantt chart with one horizontal bar per workstream from the workstreams collection (fax setup, training, cutover), each spanning its start and end dates on a shared day scale."
+    }
+  ],
+  "logic": [],
+  "custom": {
+    "gantt": "function Piece({ ctx }) { const given = [{ name: 'Fax setup', start: '2026-12-01', end: '2026-12-04' }, { name: 'Training', start: '2026-12-03', end: '2026-12-09' }, { name: 'Cutover', start: '2026-12-08', end: '2026-12-10' }]; const src = ctx.rows && ctx.rows.workstreams && ctx.rows.workstreams.length ? ctx.rows.workstreams : given; const rows = src.filter(r => r.start && r.end); if (!rows.length) return <div style={{ color: 'var(--muted)' }}>No workstreams yet.</div>; const origin = rows.map(r => r.start).sort()[0]; const lastEnd = rows.map(r => r.end).sort().pop(); const span = Math.max(1, (ctx.days(origin, lastEnd) || 0) + 1); const days = Array.from({ length: span }, (_, i) => { const dt = new Date(origin + 'T00:00:00Z'); dt.setUTCDate(dt.getUTCDate() + i); return dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }); }); const cols = 'minmax(110px, 140px) 1fr'; return (<div style={{ display: 'grid', gap: 'var(--gap)' }}>{rows.map(r => { const s = ctx.days(origin, r.start) || 0; const d = (ctx.days(r.start, r.end) || 0) + 1; return (<div key={r.name} style={{ display: 'grid', gridTemplateColumns: cols, alignItems: 'center', gap: 'var(--gap)' }}><div style={{ color: 'var(--ink)', fontSize: 13 }}>{r.name}</div><div style={{ position: 'relative', height: 22, background: 'var(--well)', borderRadius: 'var(--r-ctl)' }}><div title={r.start + ' to ' + r.end} style={{ position: 'absolute', top: 3, bottom: 3, left: (s / span * 100) + '%', width: (d / span * 100) + '%', background: 'var(--accent)', borderRadius: 'var(--r-ctl)' }} /></div></div>); })}<div style={{ display: 'grid', gridTemplateColumns: cols, gap: 'var(--gap)' }}><div /><div style={{ display: 'grid', gridTemplateColumns: 'repeat(' + span + ', 1fr)', fontSize: 11, color: 'var(--muted)', textAlign: 'center' }}>{days.map(l => <div key={l}>{l}</div>)}</div></div></div>); }"
+  },
+  "layout": {
+    "order": [
+      "gantt"
+    ],
+    "placed": {
+      "gantt": {
+        "id": "gantt",
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 8,
+        "pinned": false
+      }
+    },
+    "pieces": {
+      "gantt": {
+        "id": "gantt",
+        "kind": "custom",
+        "size": "full"
+      }
+    }
+  },
+  "brief": {
+    "purpose": [
+      "Show the intake rollout timeline so the team can see which workstreams overlap."
+    ],
+    "askedFor": [
+      "A plan-only view of the intake rollout as a Gantt chart, with fax setup, training and cutover each drawn as a horizontal bar across its dates."
+    ],
+    "saidNoTo": []
+  }
+}

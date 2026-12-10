@@ -1,0 +1,58 @@
+{
+  "schema": 1,
+  "title": "Pilot intake minutes",
+  "subtitle": "Intake minutes per referral at each pilot clinic, before and after the pilot.",
+  "capabilities": {
+    "collections": [],
+    "queries": [],
+    "actions": [],
+    "connections": [],
+    "files": false
+  },
+  "collections": [],
+  "pieces": [
+    {
+      "id": "pairs",
+      "size": "large",
+      "title": "Before and after by clinic",
+      "icon": "lineChart",
+      "kind": "custom",
+      "purpose": "Plots each pilot clinic's intake minutes before and after as two dots on one shared scale, joined by a line, with the values labelled. DEMO East goes from 30 to 18 minutes and DEMO West from 25 to 21 minutes."
+    }
+  ],
+  "logic": [],
+  "custom": {
+    "pairs": "function Piece({ ctx }) { const rows = (ctx.rows && ctx.rows.pilot_clinics) || []; const data = rows.filter((r) => typeof r.before_minutes === 'number' && typeof r.after_minutes === 'number'); if (data.length === 0) return <div style={{ color: 'var(--muted)', padding: 'var(--pad)' }}>No pilot clinics with both before and after minutes yet.</div>; const max = Math.max(...data.flatMap((r) => [r.before_minutes, r.after_minutes])) * 1.15 || 1; const at = (v) => (v / max) * 100 + '%'; const dot = (v, color) => ({ position: 'absolute', top: 4, left: at(v), transform: 'translateX(-50%)', width: 14, height: 14, borderRadius: '50%', background: color }); const tag = (v, color) => ({ position: 'absolute', top: -14, left: at(v), transform: 'translateX(-50%)', fontSize: 12, color: color, whiteSpace: 'nowrap' }); return (<div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--gap)', padding: 'var(--pad)' }}>{data.map((r, i) => { const lo = Math.min(r.before_minutes, r.after_minutes); const hi = Math.max(r.before_minutes, r.after_minutes); return (<div key={i} style={{ display: 'grid', gridTemplateColumns: '150px 1fr', alignItems: 'center', gap: 'var(--gap)' }}><div style={{ color: 'var(--ink)' }}>{r.clinic}</div><div style={{ position: 'relative', height: 22, marginTop: 14 }}><div style={{ position: 'absolute', top: 10, height: 2, background: 'var(--rule)', left: at(lo), width: ((hi - lo) / max) * 100 + '%' }} /><div style={dot(r.before_minutes, 'var(--muted)')} /><div style={tag(r.before_minutes, 'var(--muted)')}>{r.before_minutes} min</div><div style={dot(r.after_minutes, 'var(--accent)')} /><div style={tag(r.after_minutes, 'var(--ink)')}>{r.after_minutes} min</div></div></div>); })}<div style={{ display: 'flex', gap: 'var(--gap)', color: 'var(--muted)', fontSize: 12 }}><span style={{ color: 'var(--muted)' }}>● Before</span><span style={{ color: 'var(--accent)' }}>● After</span></div></div>); }"
+  },
+  "layout": {
+    "order": [
+      "pairs"
+    ],
+    "placed": {
+      "pairs": {
+        "id": "pairs",
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 8,
+        "pinned": false
+      }
+    },
+    "pieces": {
+      "pairs": {
+        "id": "pairs",
+        "kind": "custom",
+        "size": "large"
+      }
+    }
+  },
+  "brief": {
+    "purpose": [
+      "Show the intake minutes change at each pilot clinic in the pilot readout."
+    ],
+    "askedFor": [
+      "A pilot readout that plots intake minutes before and after for each clinic as paired dots, joined by a line per clinic."
+    ],
+    "saidNoTo": []
+  }
+}

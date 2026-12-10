@@ -1,0 +1,95 @@
+{
+  "schema": 1,
+  "title": "Fix priorities",
+  "subtitle": "Pick the next fix by how hard it is and how much it would help.",
+  "capabilities": {
+    "collections": [
+      "fixes"
+    ],
+    "queries": [],
+    "actions": [],
+    "connections": [],
+    "files": false
+  },
+  "collections": [
+    {
+      "id": "fixes",
+      "label": "Fixes",
+      "fields": [
+        {
+          "id": "name",
+          "label": "Fix",
+          "type": "text",
+          "sampleHint": "fix name"
+        },
+        {
+          "id": "effort",
+          "label": "Effort",
+          "type": "select",
+          "options": [
+            "Low",
+            "High"
+          ],
+          "sampleHint": "effort"
+        },
+        {
+          "id": "payoff",
+          "label": "Payoff",
+          "type": "select",
+          "options": [
+            "Low",
+            "High"
+          ],
+          "sampleHint": "payoff"
+        }
+      ],
+      "sampleRows": 8
+    }
+  ],
+  "pieces": [
+    {
+      "id": "effort_payoff_grid",
+      "size": "large",
+      "title": "Effort against payoff",
+      "icon": "target",
+      "hero": true,
+      "kind": "custom",
+      "purpose": "Draws a 2x2 grid with effort low to high from left to right and payoff low to high from bottom to top, and places each saved fix in the box matching its effort and payoff values."
+    }
+  ],
+  "logic": [],
+  "custom": {
+    "effort_payoff_grid": "function Piece({ ctx }) { const rows = ctx.rows.fixes || []; const boxes = { hp_el: { e: 'Low', p: 'High', label: 'Easy, high payoff' }, hp_eh: { e: 'High', p: 'High', label: 'Hard, high payoff' }, lp_el: { e: 'Low', p: 'Low', label: 'Easy, low payoff' }, lp_eh: { e: 'High', p: 'Low', label: 'Hard, low payoff' } }; const cell = (b) => { const items = rows.filter((r) => r.effort === b.e && r.payoff === b.p); return ( <div key={b.label} style={{ border: '1px solid var(--rule)', borderRadius: 'var(--r-ctl)', background: 'var(--well)', padding: 'var(--pad)', minHeight: 130, display: 'flex', flexDirection: 'column', gap: 'var(--gap)' }}> <div style={{ fontSize: 12, color: 'var(--muted)' }}>{b.label}</div> {items.length === 0 ? <div style={{ color: 'var(--muted)', fontSize: 13 }}>No fixes here yet</div> : items.map((r, i) => <div key={i} style={{ color: 'var(--ink)', fontSize: 14 }}>{r.name}</div>)} </div> ); }; const axis = { fontSize: 12, color: 'var(--muted)', display: 'flex', alignItems: 'center', justifyContent: 'center', textAlign: 'center' }; return ( <div style={{ display: 'grid', gridTemplateColumns: 'auto 1fr 1fr', gridTemplateRows: 'auto auto auto', gap: 'var(--gap)' }}> <div style={{ ...axis, writingMode: 'vertical-rl', transform: 'rotate(180deg)' }}>High payoff</div> {cell(boxes.hp_el)} {cell(boxes.hp_eh)} <div style={{ ...axis, writingMode: 'vertical-rl', transform: 'rotate(180deg)' }}>Low payoff</div> {cell(boxes.lp_el)} {cell(boxes.lp_eh)} <div /> <div style={axis}>Low effort</div> <div style={axis}>High effort</div> </div> ); }"
+  },
+  "layout": {
+    "order": [
+      "effort_payoff_grid"
+    ],
+    "placed": {
+      "effort_payoff_grid": {
+        "id": "effort_payoff_grid",
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 8,
+        "pinned": false
+      }
+    },
+    "pieces": {
+      "effort_payoff_grid": {
+        "id": "effort_payoff_grid",
+        "kind": "custom",
+        "size": "large"
+      }
+    }
+  },
+  "brief": {
+    "purpose": [
+      "Help supervisors choose their next fix by comparing effort and payoff."
+    ],
+    "askedFor": [
+      "A four-box grid for picking the next fix: effort runs low to high left to right, payoff low to high going up. Clearer fax headers go in easy/high, new scanners in hard/high, new pen cups in easy/low, "
+    ],
+    "saidNoTo": []
+  }
+}

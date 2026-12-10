@@ -1,0 +1,164 @@
+{
+  "schema": 1,
+  "title": "Intake pilot log",
+  "subtitle": "Referrals cleared each day and average intake minutes, around the November 9 pilot.",
+  "capabilities": {
+    "collections": [
+      "daily_intake"
+    ],
+    "queries": [],
+    "actions": [],
+    "connections": [],
+    "files": false
+  },
+  "collections": [
+    {
+      "id": "daily_intake",
+      "label": "Daily intake",
+      "fields": [
+        {
+          "id": "day",
+          "label": "Day",
+          "type": "date",
+          "required": true,
+          "sampleHint": "day"
+        },
+        {
+          "id": "cleared",
+          "label": "Referrals cleared",
+          "type": "number",
+          "required": true,
+          "sampleHint": "count"
+        },
+        {
+          "id": "intake_minutes",
+          "label": "Average intake minutes",
+          "type": "number",
+          "required": true,
+          "sampleHint": "minutes"
+        },
+        {
+          "id": "entry_type",
+          "label": "Entry type",
+          "type": "select",
+          "options": [
+            "Live",
+            "Demo"
+          ],
+          "required": true,
+          "sampleHint": "type"
+        }
+      ],
+      "sampleRows": 14
+    }
+  ],
+  "pieces": [
+    {
+      "id": "entry",
+      "size": "medium",
+      "title": "Add a day",
+      "icon": "plus",
+      "kind": "form",
+      "collection": "daily_intake",
+      "shape": "page",
+      "groups": [
+        {
+          "title": "Day’s numbers",
+          "fields": [
+            "day",
+            "cleared",
+            "intake_minutes",
+            "entry_type"
+          ]
+        }
+      ],
+      "submitLabel": "Save day"
+    },
+    {
+      "id": "log",
+      "size": "large",
+      "title": "Daily intake log",
+      "icon": "calendar",
+      "scope": "Demo rows, 2–15 November",
+      "hero": true,
+      "kind": "table",
+      "source": {
+        "collection": "daily_intake"
+      },
+      "columns": [
+        {
+          "field": "day",
+          "label": "Day",
+          "format": "date"
+        },
+        {
+          "field": "cleared",
+          "label": "Referrals cleared",
+          "format": "number"
+        },
+        {
+          "field": "intake_minutes",
+          "label": "Average intake minutes",
+          "format": "number"
+        },
+        {
+          "field": "entry_type",
+          "label": "Entry type",
+          "format": "text"
+        }
+      ],
+      "searchable": true,
+      "sort": {
+        "field": "day",
+        "dir": "desc"
+      }
+    }
+  ],
+  "logic": [],
+  "custom": {},
+  "layout": {
+    "order": [
+      "entry",
+      "log"
+    ],
+    "placed": {
+      "entry": {
+        "id": "entry",
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 8,
+        "pinned": false
+      },
+      "log": {
+        "id": "log",
+        "x": 0,
+        "y": 8,
+        "w": 48,
+        "h": 12,
+        "pinned": false
+      }
+    },
+    "pieces": {
+      "entry": {
+        "id": "entry",
+        "kind": "form",
+        "size": "medium"
+      },
+      "log": {
+        "id": "log",
+        "kind": "table",
+        "size": "large"
+      }
+    }
+  },
+  "brief": {
+    "purpose": [
+      "Record how many referrals were cleared each day and the average intake minutes, to compare before and after the November 9 pilot."
+    ],
+    "askedFor": [
+      "A daily intake log for ops: each day's number of referrals cleared and average intake minutes, with sample rows from the week before and after the November 9 pilot."
+    ],
+    "saidNoTo": []
+  }
+}

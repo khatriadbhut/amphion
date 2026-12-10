@@ -1,0 +1,119 @@
+{
+  "schema": 1,
+  "title": "Internal mail runs",
+  "subtitle": "The internal mail runs for the front desk, with departure time, cost and bags.",
+  "capabilities": {
+    "collections": [
+      "mail_runs"
+    ],
+    "queries": [],
+    "actions": [],
+    "connections": [],
+    "files": false
+  },
+  "collections": [
+    {
+      "id": "mail_runs",
+      "label": "Mail runs",
+      "fields": [
+        {
+          "id": "run",
+          "label": "Run",
+          "type": "text",
+          "sampleHint": "run name"
+        },
+        {
+          "id": "departs",
+          "label": "Leaves at",
+          "type": "text",
+          "sampleHint": "time"
+        },
+        {
+          "id": "cost",
+          "label": "Cost",
+          "type": "money",
+          "sampleHint": "cost"
+        },
+        {
+          "id": "bags",
+          "label": "Bags it takes",
+          "type": "number",
+          "sampleHint": "count"
+        }
+      ],
+      "sampleRows": 2
+    }
+  ],
+  "pieces": [
+    {
+      "id": "runs",
+      "size": "full",
+      "title": "Mail runs",
+      "icon": "delivery",
+      "hero": true,
+      "kind": "table",
+      "source": {
+        "collection": "mail_runs"
+      },
+      "columns": [
+        {
+          "field": "run",
+          "label": "Run"
+        },
+        {
+          "field": "departs",
+          "label": "Leaves at"
+        },
+        {
+          "field": "cost",
+          "label": "Cost",
+          "format": "money"
+        },
+        {
+          "field": "bags",
+          "label": "Bags it takes",
+          "format": "number"
+        }
+      ],
+      "searchable": false,
+      "sort": {
+        "field": "departs",
+        "dir": "asc"
+      }
+    }
+  ],
+  "logic": [],
+  "custom": {},
+  "layout": {
+    "order": [
+      "runs"
+    ],
+    "placed": {
+      "runs": {
+        "id": "runs",
+        "x": 0,
+        "y": 4,
+        "w": 48,
+        "h": 12,
+        "pinned": true
+      }
+    },
+    "pieces": {
+      "runs": {
+        "id": "runs",
+        "kind": "table",
+        "size": "full"
+      }
+    },
+    "aiPlaced": []
+  },
+  "brief": {
+    "purpose": [
+      "Give the front desk a single list of the internal mail runs with departure time, cost and bags."
+    ],
+    "askedFor": [
+      "A table of the two internal mail runs for the front desk: Spruce leaves at 4 pm, costs $12, takes one bag; Birch leaves at 5 pm, costs $18, takes three."
+    ],
+    "saidNoTo": []
+  }
+}

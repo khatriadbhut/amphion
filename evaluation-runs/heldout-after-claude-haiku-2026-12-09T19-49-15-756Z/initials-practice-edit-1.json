@@ -1,0 +1,115 @@
+{
+  "schema": 1,
+  "title": "Loaner headset handover",
+  "subtitle": "Three checks a trainer makes before a loaner headset goes out.",
+  "capabilities": {
+    "collections": [
+      "handover_checks"
+    ],
+    "queries": [],
+    "actions": [],
+    "connections": [],
+    "files": false
+  },
+  "collections": [
+    {
+      "id": "handover_checks",
+      "label": "Handover checks",
+      "fields": [
+        {
+          "id": "label",
+          "label": "Check",
+          "type": "text",
+          "sampleHint": "task"
+        },
+        {
+          "id": "how",
+          "label": "How to check",
+          "type": "longtext",
+          "sampleHint": "note"
+        },
+        {
+          "id": "done",
+          "label": "Done",
+          "type": "boolean"
+        }
+      ],
+      "sampleRows": 3
+    }
+  ],
+  "pieces": [
+    {
+      "id": "handover",
+      "size": "medium",
+      "title": "Before handover",
+      "icon": "checklist",
+      "hero": true,
+      "kind": "checklist",
+      "collection": "handover_checks",
+      "labelField": "label",
+      "doneField": "done",
+      "subField": "how"
+    },
+    {
+      "id": "initials_pad",
+      "size": "medium",
+      "title": "Practise initials",
+      "icon": "edit",
+      "kind": "custom",
+      "purpose": "A blank drawing pad where a trainee draws their initials with a finger or mouse, with a Clear button that erases it for the next trainee. Nothing is saved or filed."
+    }
+  ],
+  "logic": [],
+  "custom": {
+    "initials_pad": "function Piece({ ctx, inputs, setInputs }) { const [strokes, setStrokes] = useState([]); const [current, setCurrent] = useState(null); const toPoint = (e) => { const r = e.currentTarget.getBoundingClientRect(); return [Math.round(e.clientX - r.left), Math.round(e.clientY - r.top)]; }; const toPath = (pts) => pts.map((p, i) => (i ? 'L' : 'M') + p[0] + ' ' + p[1]).join(' '); const start = (e) => { e.currentTarget.setPointerCapture(e.pointerId); setCurrent([toPoint(e)]); }; const move = (e) => { if (!current) return; setCurrent([...current, toPoint(e)]); }; const end = () => { if (current && current.length) setStrokes([...strokes, current]); setCurrent(null); }; const clear = () => { setStrokes([]); setCurrent(null); }; return (<div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--gap)' }}><svg width='100%' height='220' style={{ background: 'var(--well)', borderRadius: 'var(--r-ctl)', touchAction: 'none', cursor: 'crosshair' }} onPointerDown={start} onPointerMove={move} onPointerUp={end} onPointerLeave={end}>{strokes.map((s, i) => (<path key={i} d={toPath(s)} fill='none' stroke='var(--ink)' strokeWidth='3' strokeLinecap='round' strokeLinejoin='round' />))}{current ? (<path d={toPath(current)} fill='none' stroke='var(--ink)' strokeWidth='3' strokeLinecap='round' strokeLinejoin='round' />) : null}</svg><div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}><span style={{ color: 'var(--muted)' }}>Draw initials with your finger or mouse. Nothing is saved.</span><K.Button kind='secondary' onClick={clear}>Clear</K.Button></div></div>); }"
+  },
+  "layout": {
+    "order": [
+      "handover",
+      "initials_pad"
+    ],
+    "placed": {
+      "handover": {
+        "id": "handover",
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 8,
+        "pinned": false
+      },
+      "initials_pad": {
+        "id": "initials_pad",
+        "x": 0,
+        "y": 8,
+        "w": 24,
+        "h": 8,
+        "pinned": false
+      }
+    },
+    "pieces": {
+      "handover": {
+        "id": "handover",
+        "kind": "checklist",
+        "size": "medium"
+      },
+      "initials_pad": {
+        "id": "initials_pad",
+        "kind": "custom",
+        "size": "medium"
+      }
+    },
+    "aiPlaced": [
+      "initials_pad"
+    ]
+  },
+  "brief": {
+    "purpose": [
+      "Walk a trainer through the three checks before a loaner headset is handed over."
+    ],
+    "askedFor": [
+      "A short checklist for training staff on handing over a loaner headset: check the ear pads, test the mic, check the charger.",
+      "blank pad to draw initials with a finger and erase for the next trainee; nothing filed"
+    ],
+    "saidNoTo": []
+  }
+}

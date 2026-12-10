@@ -1,0 +1,61 @@
+{
+  "schema": 1,
+  "title": "Scanning times by shift",
+  "subtitle": "Morning and evening scanning times in minutes, on one shared scale.",
+  "capabilities": {
+    "collections": [],
+    "queries": [],
+    "actions": [],
+    "connections": [],
+    "files": false
+  },
+  "collections": [],
+  "pieces": [
+    {
+      "id": "scan_box",
+      "size": "large",
+      "title": "Scanning time spread",
+      "icon": "barChart",
+      "hero": true,
+      "kind": "custom",
+      "purpose": "Draws a box-and-whisker for the morning shift (2, 4, 6, 8, 14 minutes) and the evening shift (3, 5, 7, 11, 18 minutes) side by side on one minutes scale, with the middle line and whiskers labelled.",
+      "minW": 6,
+      "minH": 4
+    }
+  ],
+  "logic": [],
+  "custom": {
+    "scan_box": "function Piece() { var x0 = 110, x1 = 560, max = 20, h = 18; var sx = function (m) { return x0 + (m / max) * (x1 - x0); }; var shifts = [{ name: 'Morning', v: [2, 4, 6, 8, 14], c: 'var(--chart-series-1)', y: 80 }, { name: 'Evening', v: [3, 5, 7, 11, 18], c: 'var(--chart-series-2)', y: 160 }]; var ticks = [0, 4, 8, 12, 16, 20]; return (<svg viewBox='0 0 600 240' width='100%' role='img' aria-label='Box and whisker of scanning minutes for the morning and evening shifts'>{shifts.map(function (s) { var mn = s.v[0], q1 = s.v[1], md = s.v[2], q3 = s.v[3], mx = s.v[4], y = s.y; return (<g key={s.name}><text x={8} y={y + 4} fontSize={13} fill='var(--ink)'>{s.name}</text><line x1={sx(mn)} x2={sx(q1)} y1={y} y2={y} stroke='var(--ink)' strokeWidth={1.5} /><line x1={sx(q3)} x2={sx(mx)} y1={y} y2={y} stroke='var(--ink)' strokeWidth={1.5} /><line x1={sx(mn)} x2={sx(mn)} y1={y - 8} y2={y + 8} stroke='var(--ink)' strokeWidth={1.5} /><line x1={sx(mx)} x2={sx(mx)} y1={y - 8} y2={y + 8} stroke='var(--ink)' strokeWidth={1.5} /><rect x={sx(q1)} y={y - h / 2} width={sx(q3) - sx(q1)} height={h} fill={s.c} fillOpacity={0.25} stroke={s.c} strokeWidth={2} /><line x1={sx(md)} x2={sx(md)} y1={y - h / 2} y2={y + h / 2} stroke='var(--ink)' strokeWidth={2.5} /><text x={sx(mn)} y={y - 12} fontSize={11} textAnchor='middle' fill='var(--muted)'>{mn}</text><text x={sx(mx)} y={y - 12} fontSize={11} textAnchor='middle' fill='var(--muted)'>{mx}</text><text x={sx(md)} y={y - h / 2 - 6} fontSize={11} textAnchor='middle' fill='var(--ink)' fontWeight={600}>{md}</text><text x={sx(q1)} y={y + h / 2 + 14} fontSize={11} textAnchor='middle' fill='var(--muted)'>{q1}</text><text x={sx(q3)} y={y + h / 2 + 14} fontSize={11} textAnchor='middle' fill='var(--muted)'>{q3}</text></g>); })}<line x1={x0} x2={x1} y1={215} y2={215} stroke='var(--rule)' strokeWidth={1} />{ticks.map(function (t) { return (<g key={t}><line x1={sx(t)} x2={sx(t)} y1={215} y2={219} stroke='var(--rule)' /><text x={sx(t)} y={232} fontSize={11} textAnchor='middle' fill='var(--muted)'>{t}</text></g>); })}<text x={x1} y={240 - 2} fontSize={11} textAnchor='end' fill='var(--muted)'>minutes</text></svg>); }"
+  },
+  "layout": {
+    "order": [
+      "scan_box"
+    ],
+    "placed": {
+      "scan_box": {
+        "id": "scan_box",
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 8,
+        "pinned": false
+      }
+    },
+    "pieces": {
+      "scan_box": {
+        "id": "scan_box",
+        "kind": "custom",
+        "size": "large"
+      }
+    }
+  },
+  "brief": {
+    "purpose": [
+      "Compare the spread of scanning times between the morning and evening shifts."
+    ],
+    "askedFor": [
+      "A box-and-whisker chart comparing scanning times in minutes for the morning and evening shifts, on one shared scale."
+    ],
+    "saidNoTo": []
+  }
+}

@@ -18,6 +18,15 @@ function matchesRow(input: unknown, { collection, rows }: SuppliedRows): boolean
   return entries.length > 0 && rows.some(row => entries.every(([key, value]) => isDeepStrictEqual(row[key], value)));
 }
 
+/** The expected value itself is a number the person wrote ("net should be 55"). Only then can the person's word
+ *  outrank a checked formula; an expected value the planner worked out from their inputs can be its own arithmetic slip. */
+export function expectFromPerson(example: Example, requests: string[]): boolean {
+  const numericTokens = /(?<![\p{L}\p{N}_])[-+]?(?:(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?|\.\d+)(?:e[-+]?\d+)?(?![\p{L}\p{N}_])/giu;
+  const requestNumbers = new Set(requests.flatMap(request => [...request.replaceAll('−', '-').matchAll(numericTokens)]
+    .map(([token]) => Number(token.replaceAll(',', '')))));
+  return numbers(example.expect).some(value => requestNumbers.has(value));
+}
+
 export function exampleUsesSuppliedValues(example: Example, requests: string[], supplied: SuppliedRows[]): boolean {
   const numericTokens = /(?<![\p{L}\p{N}_])[-+]?(?:(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?|\.\d+)(?:e[-+]?\d+)?(?![\p{L}\p{N}_])/giu;
   const requestNumbers = new Set(requests.flatMap(request => [...request.replaceAll('−', '-').matchAll(numericTokens)]

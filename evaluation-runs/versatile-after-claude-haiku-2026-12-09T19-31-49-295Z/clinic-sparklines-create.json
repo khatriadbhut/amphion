@@ -1,0 +1,108 @@
+{
+  "schema": 1,
+  "title": "Clinic referrals",
+  "subtitle": "Last four weeks of referrals per clinic, for standup.",
+  "capabilities": {
+    "collections": [
+      "clinic_weeks"
+    ],
+    "queries": [],
+    "actions": [],
+    "connections": [],
+    "files": false
+  },
+  "collections": [
+    {
+      "id": "clinic_weeks",
+      "label": "Clinic weekly referrals",
+      "fields": [
+        {
+          "id": "clinic",
+          "label": "Clinic",
+          "type": "text",
+          "sampleHint": "clinic"
+        },
+        {
+          "id": "weeks",
+          "label": "Last four weeks",
+          "type": "text",
+          "hint": "Referral counts, oldest week first",
+          "sampleHint": "weekly counts"
+        }
+      ],
+      "sampleRows": 2
+    }
+  ],
+  "pieces": [
+    {
+      "id": "clinic_trends",
+      "size": "medium",
+      "title": "Clinic referral trend",
+      "icon": "activity",
+      "hero": true,
+      "kind": "custom",
+      "purpose": "Shows each clinic’s name, its last four weekly referral counts, and a tiny sparkline of those four weeks in its row."
+    }
+  ],
+  "logic": [
+    {
+      "id": "latest_week",
+      "body": "const rows = ctx.rows.clinic_weeks;\nif (!rows || rows.length === 0) return null;\nconst r = rows[0];\nconst w = Array.isArray(r.weeks) ? r.weeks : String(r.weeks || \"\").split(\",\").map((x) => Number(x.trim())).filter((x) => !isNaN(x));\nif (w.length === 0) return null;\nreturn w[w.length - 1];",
+      "returns": "number",
+      "examples": [
+        {
+          "ctx": {
+            "rows": {
+              "clinic_weeks": [
+                {
+                  "clinic": "DEMO North",
+                  "weeks": [
+                    8,
+                    12,
+                    9,
+                    15
+                  ]
+                }
+              ]
+            }
+          },
+          "expect": 15
+        }
+      ]
+    }
+  ],
+  "custom": {
+    "clinic_trends": "function Piece({ ctx }) { const rows = (ctx.rows && ctx.rows.clinic_weeks) || []; const parse = (v) => { if (Array.isArray(v)) return v; if (typeof v !== 'string') return []; const t = v.trim(); if (!t) return []; try { const j = JSON.parse(t); if (Array.isArray(j)) return j; } catch (e) {} return t.split(/[,;\\s]+/); }; const list = rows.map((r) => ({ clinic: r.clinic || '', counts: parse(r.weeks).map((x) => Number(x)).filter((n) => Number.isFinite(n)).slice(-4) })); if (list.length === 0) return (<div style={{ color: 'var(--muted)' }}>No clinic weeks yet.</div>); const W = 120, H = 32; return (<div style={{ display: 'grid', gap: 'var(--gap)' }}>{list.map((c, i) => { const n = c.counts.length; const max = Math.max(1, ...c.counts); const min = Math.min(0, ...c.counts); const span = max - min || 1; const pts = c.counts.map((v, j) => { const x = n > 1 ? (j * W) / (n - 1) : W / 2; const y = H - ((v - min) / span) * H; return x.toFixed(1) + ',' + y.toFixed(1); }).join(' '); return (<div key={i} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 'var(--gap)', padding: 'var(--pad)', borderBottom: '1px solid var(--rule)' }}><div style={{ color: 'var(--ink)' }}>{c.clinic}</div><div style={{ display: 'flex', alignItems: 'center', gap: 'var(--gap)' }}><div style={{ color: 'var(--muted)', fontVariantNumeric: 'tabular-nums' }}>{c.counts.join(' · ')}</div>{n > 0 ? (<svg width={W} height={H} viewBox={'0 0 ' + W + ' ' + H} aria-hidden='true'><polyline points={pts} fill='none' stroke='var(--chart-series-1)' strokeWidth='2' strokeLinejoin='round' strokeLinecap='round' /></svg>) : null}</div></div>); })}</div>); }"
+  },
+  "layout": {
+    "order": [
+      "clinic_trends"
+    ],
+    "placed": {
+      "clinic_trends": {
+        "id": "clinic_trends",
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 8,
+        "pinned": false
+      }
+    },
+    "pieces": {
+      "clinic_trends": {
+        "id": "clinic_trends",
+        "kind": "custom",
+        "size": "medium"
+      }
+    }
+  },
+  "brief": {
+    "purpose": [
+      "Review each clinic's recent weekly referral trend at standup."
+    ],
+    "askedFor": [
+      "A clinic list for standup showing each clinic's last four weekly referral counts as a tiny sparkline in its row, for DEMO North and DEMO South."
+    ],
+    "saidNoTo": []
+  }
+}

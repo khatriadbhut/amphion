@@ -1,0 +1,85 @@
+{
+  "schema": 1,
+  "title": "Intake rollout",
+  "subtitle": "When each intake rollout workstream starts and ends, on one shared timeline.",
+  "capabilities": {
+    "collections": [
+      "workstreams"
+    ],
+    "queries": [],
+    "actions": [],
+    "connections": [],
+    "files": false
+  },
+  "collections": [
+    {
+      "id": "workstreams",
+      "label": "Workstreams",
+      "fields": [
+        {
+          "id": "workstream",
+          "label": "Workstream",
+          "type": "text",
+          "sampleHint": "workstream"
+        },
+        {
+          "id": "starts_on",
+          "label": "Starts",
+          "type": "date"
+        },
+        {
+          "id": "ends_on",
+          "label": "Ends",
+          "type": "date"
+        }
+      ],
+      "sampleRows": 3
+    }
+  ],
+  "pieces": [
+    {
+      "id": "rollout_gantt",
+      "size": "full",
+      "title": "Rollout timeline",
+      "icon": "calendar",
+      "hero": true,
+      "kind": "custom",
+      "purpose": "Shows each intake rollout workstream as a horizontal bar from its start date to its end date on a shared day scale, so overlaps are visible."
+    }
+  ],
+  "logic": [],
+  "custom": {
+    "rollout_gantt": "function Piece({ ctx }) { const rows = (ctx.rows.workstreams || []).map((r) => ({ name: r.workstream || '', s: Date.parse(r.starts_on) / 86400000, e: Date.parse(r.ends_on) / 86400000 })).filter((r) => !isNaN(r.s) && !isNaN(r.e)).map((r) => ({ ...r, s: Math.floor(r.s), e: Math.max(Math.floor(r.s), Math.floor(r.e)) })).sort((a, b) => a.s - b.s); if (rows.length === 0) return (<div style={{ color: 'var(--muted)', padding: 'var(--pad)' }}>No workstreams with dates yet.</div>); const min = Math.min(...rows.map((r) => r.s)); const max = Math.max(...rows.map((r) => r.e)); const span = Math.max(1, max - min + 1); const pct = (d) => ((d - min) / span) * 100; const fmt = (d) => new Date(d * 86400000).toISOString().slice(0, 10); return (<div style={{ padding: 'var(--pad)', display: 'flex', flexDirection: 'column', gap: 'var(--gap)' }}><div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--muted)', fontSize: 12 }}><span>{fmt(min)}</span><span>{fmt(max)}</span></div>{rows.map((r, i) => (<div key={i} style={{ display: 'flex', alignItems: 'center', gap: 'var(--gap)' }}><div style={{ width: '32%', minWidth: 0 }}><div style={{ color: 'var(--ink)', fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.name}</div><div style={{ color: 'var(--muted)', fontSize: 12 }}>{fmt(r.s)} to {fmt(r.e)}</div></div><div style={{ position: 'relative', flex: 1, height: 22, background: 'var(--well)', borderRadius: 'var(--r-ctl)' }}><div style={{ position: 'absolute', top: 0, bottom: 0, left: pct(r.s) + '%', width: ((r.e - r.s + 1) / span) * 100 + '%', background: 'var(--accent)', borderRadius: 'var(--r-ctl)' }} /></div></div>))}</div>); }"
+  },
+  "layout": {
+    "order": [
+      "rollout_gantt"
+    ],
+    "placed": {
+      "rollout_gantt": {
+        "id": "rollout_gantt",
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 8,
+        "pinned": false
+      }
+    },
+    "pieces": {
+      "rollout_gantt": {
+        "id": "rollout_gantt",
+        "kind": "custom",
+        "size": "full"
+      }
+    }
+  },
+  "brief": {
+    "purpose": [
+      "Show when each intake rollout workstream runs, so the team can see the overlaps before cutover."
+    ],
+    "askedFor": [
+      "A Gantt chart of the intake rollout, with one horizontal bar per workstream spanning its start and end dates."
+    ],
+    "saidNoTo": []
+  }
+}

@@ -1,0 +1,82 @@
+{
+  "schema": 1,
+  "title": "Opening rounds",
+  "subtitle": "The lead's opening steps, ticked off as they are done.",
+  "capabilities": {
+    "collections": [
+      "opening_steps"
+    ],
+    "queries": [],
+    "actions": [],
+    "connections": [],
+    "files": false
+  },
+  "collections": [
+    {
+      "id": "opening_steps",
+      "label": "Opening steps",
+      "fields": [
+        {
+          "id": "step",
+          "label": "Step",
+          "type": "text",
+          "required": true,
+          "sampleHint": "task"
+        },
+        {
+          "id": "done",
+          "label": "Done",
+          "type": "boolean",
+          "sampleHint": "done"
+        }
+      ],
+      "sampleRows": 4
+    }
+  ],
+  "pieces": [
+    {
+      "id": "opening_steps",
+      "size": "medium",
+      "title": "Opening steps",
+      "icon": "checklist",
+      "hero": true,
+      "kind": "checklist",
+      "collection": "opening_steps",
+      "labelField": "step",
+      "doneField": "done"
+    }
+  ],
+  "logic": [],
+  "custom": {},
+  "layout": {
+    "order": [
+      "opening_steps"
+    ],
+    "placed": {
+      "opening_steps": {
+        "id": "opening_steps",
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 8,
+        "pinned": false
+      }
+    },
+    "pieces": {
+      "opening_steps": {
+        "id": "opening_steps",
+        "kind": "checklist",
+        "size": "medium"
+      }
+    }
+  },
+  "brief": {
+    "purpose": [
+      "Keep the lead's opening-round steps in order and ticked off as she goes."
+    ],
+    "askedFor": [
+      "A checklist for the lead to tick off during opening rounds: unlock the supply closet, stock return envelopes, test the label printer, put out the visitor sign."
+    ],
+    "saidNoTo": []
+  }
+}

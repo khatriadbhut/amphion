@@ -1,0 +1,61 @@
+{
+  "schema": 1,
+  "title": "Handoff replay",
+  "subtitle": "Training: the desk and dispatch lanes for one missed handoff, on one clock.",
+  "capabilities": {
+    "collections": [],
+    "queries": [],
+    "actions": [],
+    "connections": [],
+    "files": false
+  },
+  "collections": [],
+  "pieces": [
+    {
+      "id": "replay",
+      "size": "full",
+      "title": "Desk and dispatch, 9:00 to 9:45",
+      "icon": "clock",
+      "hero": true,
+      "kind": "custom",
+      "purpose": "Shows the desk and dispatch lanes on one shared clock from 9:00 to 9:45, marking each handoff event (logged 9:05, slip sent 9:18, acknowledged 9:22, driver assigned 9:40) at its time in its lane.",
+      "minW": 8,
+      "minH": 4
+    }
+  ],
+  "logic": [],
+  "custom": {
+    "replay": "function Piece({ ctx }) { const lanes = ['Desk', 'Dispatch']; const events = [{ t: 5, lane: 0, label: 'Call logged' }, { t: 18, lane: 0, label: 'Slip sent' }, { t: 22, lane: 1, label: 'Acknowledged' }, { t: 40, lane: 1, label: 'Driver assigned' }]; const span = 45; const pct = (m) => (m / span) * 100; const clock = (m) => '9:' + String(m).padStart(2, '0'); const ticks = [0, 5, 10, 15, 20, 25, 30, 35, 40, 45]; const axisLabel = { position: 'relative', height: 22, marginLeft: 96, fontSize: 12, color: 'var(--muted)' }; return ( <div style={{ width: '100%', padding: 'var(--pad)', boxSizing: 'border-box' }}> <div style={axisLabel}> {ticks.map((m) => ( <span key={m} style={{ position: 'absolute', left: pct(m) + '%', transform: 'translateX(-50%)', whiteSpace: 'nowrap' }}>{clock(m)}</span> ))} </div> {lanes.map((name, li) => ( <div key={name} style={{ display: 'flex', alignItems: 'stretch', borderTop: '1px solid var(--rule)' }}> <div style={{ width: 96, flex: '0 0 96px', display: 'flex', alignItems: 'center', fontWeight: 600, color: 'var(--ink)', fontSize: 14 }}>{name}</div> <div style={{ position: 'relative', flex: 1, height: 72 }}> {ticks.map((m) => ( <div key={m} style={{ position: 'absolute', top: 0, bottom: 0, left: pct(m) + '%', width: 1, background: 'var(--rule)' }} /> ))} <div style={{ position: 'absolute', left: 0, right: 0, top: 30, height: 2, background: 'var(--well)' }} /> {events.filter((e) => e.lane === li).map((e) => ( <div key={e.label} style={{ position: 'absolute', left: pct(e.t) + '%', top: 0, bottom: 0, transform: 'translateX(-50%)', display: 'flex', flexDirection: 'column', alignItems: 'center', whiteSpace: 'nowrap' }}> <div style={{ marginTop: 24, width: 14, height: 14, borderRadius: '50%', background: 'var(--accent)', boxShadow: '0 0 0 3px var(--well)' }} /> <div style={{ marginTop: 6, fontSize: 12, color: 'var(--ink)' }}><strong>{clock(e.t)}</strong> {e.label}</div> </div> ))} </div> </div> ))} </div> ); }"
+  },
+  "layout": {
+    "order": [
+      "replay"
+    ],
+    "placed": {
+      "replay": {
+        "id": "replay",
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 8,
+        "pinned": false
+      }
+    },
+    "pieces": {
+      "replay": {
+        "id": "replay",
+        "kind": "custom",
+        "size": "full"
+      }
+    }
+  },
+  "brief": {
+    "purpose": [
+      "Train staff on how a handoff between the desk and dispatch was missed, by replaying the timeline."
+    ],
+    "askedFor": [
+      "A training replay of a missed handoff: two swimlanes (desk and dispatch) on one shared clock, with each event marked in its lane."
+    ],
+    "saidNoTo": []
+  }
+}

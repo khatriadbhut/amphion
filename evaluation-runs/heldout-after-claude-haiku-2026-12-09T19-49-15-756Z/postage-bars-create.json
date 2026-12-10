@@ -1,0 +1,61 @@
+{
+  "schema": 1,
+  "title": "Postage spend by office",
+  "subtitle": "Last month’s postage spend for each office, in dollars, for the budget meeting.",
+  "capabilities": {
+    "collections": [],
+    "queries": [],
+    "actions": [],
+    "connections": [],
+    "files": false
+  },
+  "collections": [],
+  "pieces": [
+    {
+      "id": "postage_bars",
+      "size": "large",
+      "title": "Postage spend last month",
+      "icon": "barChart",
+      "hero": true,
+      "kind": "custom",
+      "purpose": "Bar chart of last month's postage spend per office: Lakeside $84, Summit $56, Harbor $72, each bar labelled with its dollar amount.",
+      "minW": 6,
+      "minH": 4
+    }
+  ],
+  "logic": [],
+  "custom": {
+    "postage_bars": "function Piece({ ctx, inputs, setInputs }) { const data = [{ office: 'Lakeside', spend: 84 }, { office: 'Summit', spend: 56 }, { office: 'Harbor', spend: 72 }]; const money = (v) => '$' + v; return (<K.Charts.ResponsiveContainer width='100%' height={260}><K.Charts.BarChart data={data} margin={{ top: 24, right: 16, left: 0, bottom: 0 }}><K.Charts.XAxis dataKey='office' tickLine={false} axisLine={false} /><K.Charts.YAxis tickFormatter={money} tickLine={false} axisLine={false} width={56} /><K.Charts.Tooltip formatter={(v) => money(v)} /><K.Charts.Bar dataKey='spend' name='Postage spend' fill='var(--chart-series-1)' radius={[4, 4, 0, 0]}><K.Charts.LabelList dataKey='spend' position='top' formatter={money} /></K.Charts.Bar></K.Charts.BarChart></K.Charts.ResponsiveContainer>); }"
+  },
+  "layout": {
+    "order": [
+      "postage_bars"
+    ],
+    "placed": {
+      "postage_bars": {
+        "id": "postage_bars",
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 8,
+        "pinned": false
+      }
+    },
+    "pieces": {
+      "postage_bars": {
+        "id": "postage_bars",
+        "kind": "custom",
+        "size": "large"
+      }
+    }
+  },
+  "brief": {
+    "purpose": [
+      "Show last month's postage spend by office at the budget meeting."
+    ],
+    "askedFor": [
+      "A bar chart of postage spend by office for the budget meeting: Lakeside $84, Summit $56, Harbor $72 last month, labelled in dollars."
+    ],
+    "saidNoTo": []
+  }
+}

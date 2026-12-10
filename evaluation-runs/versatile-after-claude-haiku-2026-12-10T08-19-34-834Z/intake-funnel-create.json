@@ -1,0 +1,82 @@
+{
+  "schema": 1,
+  "title": "Referral funnel",
+  "subtitle": "Demo figures for a sales talk, from referrals received to booked.",
+  "capabilities": {
+    "collections": [],
+    "queries": [],
+    "actions": [],
+    "connections": [],
+    "files": false
+  },
+  "collections": [],
+  "pieces": [
+    {
+      "id": "funnel",
+      "size": "full",
+      "title": "Referrals from received to booked",
+      "icon": "layers",
+      "hero": true,
+      "kind": "custom",
+      "purpose": "Draws a wide-to-narrow funnel of 120 received, 90 screened, 54 accepted and 36 booked, with each stage's count and the percent kept from the stage before."
+    }
+  ],
+  "logic": [
+    {
+      "id": "received_count",
+      "body": "return 120;",
+      "returns": "number",
+      "examples": [
+        {
+          "ctx": {},
+          "expect": 120
+        }
+      ]
+    },
+    {
+      "id": "booked_count",
+      "body": "return 36;",
+      "returns": "number",
+      "examples": [
+        {
+          "ctx": {},
+          "expect": 36
+        }
+      ]
+    }
+  ],
+  "custom": {
+    "funnel": "function Piece({ ctx, inputs, setInputs }) { const stages = [ { label: \"Received\", count: 120 }, { label: \"Screened\", count: 90 }, { label: \"Accepted\", count: 54 }, { label: \"Booked\", count: 36 } ]; const top = stages[0].count; return ( <div style={{ display: \"flex\", flexDirection: \"column\", gap: \"var(--gap)\", padding: \"var(--pad)\" }}> {stages.map((s, i) => { const width = Math.max(30, Math.round((s.count / top) * 100)); const kept = i === 0 ? null : Math.round((s.count / stages[i - 1].count) * 100); return ( <div key={s.label} style={{ display: \"flex\", justifyContent: \"center\" }}> <div style={{ width: width + \"%\", background: \"var(--well)\", borderRadius: \"var(--r-ctl)\", padding: \"10px 14px\", display: \"flex\", justifyContent: \"space-between\", alignItems: \"center\", gap: \"var(--gap)\", color: \"var(--ink)\" }}> <span style={{ fontWeight: 600 }}>{s.label}</span> <span style={{ color: \"var(--muted)\", whiteSpace: \"nowrap\" }}>{s.count}{kept === null ? \"\" : \" · \" + kept + \"% kept from \" + stages[i - 1].label.toLowerCase()}</span> </div> </div> ); })} </div> ); }"
+  },
+  "layout": {
+    "order": [
+      "funnel"
+    ],
+    "placed": {
+      "funnel": {
+        "id": "funnel",
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 8,
+        "pinned": false
+      }
+    },
+    "pieces": {
+      "funnel": {
+        "id": "funnel",
+        "kind": "custom",
+        "size": "full"
+      }
+    }
+  },
+  "brief": {
+    "purpose": [
+      "Show the referral-to-booking funnel for sales, using the demo numbers given."
+    ],
+    "askedFor": [
+      "A funnel view for sales showing referrals from 120 received, 90 screened, 54 accepted, to 36 booked, drawn wide to narrow."
+    ],
+    "saidNoTo": []
+  }
+}

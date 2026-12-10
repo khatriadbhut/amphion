@@ -1,0 +1,147 @@
+{
+  "schema": 1,
+  "title": "Training room desks",
+  "subtitle": "Which desk to use for each training task, and where it sits.",
+  "capabilities": {
+    "collections": [
+      "desks"
+    ],
+    "queries": [],
+    "actions": [],
+    "connections": [],
+    "files": false
+  },
+  "collections": [
+    {
+      "id": "desks",
+      "label": "Desks",
+      "fields": [
+        {
+          "id": "desk",
+          "label": "Desk",
+          "type": "text",
+          "required": true,
+          "sampleHint": "desk letter"
+        },
+        {
+          "id": "location",
+          "label": "Location",
+          "type": "select",
+          "options": [
+            "By the windows",
+            "By the door"
+          ]
+        },
+        {
+          "id": "assignment",
+          "label": "Assignment",
+          "type": "select",
+          "options": [
+            "Fax",
+            "Indexing",
+            "Phones",
+            "Coaching"
+          ]
+        }
+      ],
+      "sampleRows": 4
+    }
+  ],
+  "pieces": [
+    {
+      "id": "desk_assignments",
+      "size": "full",
+      "title": "Desk assignments",
+      "icon": "building",
+      "hero": true,
+      "kind": "table",
+      "source": {
+        "collection": "desks"
+      },
+      "columns": [
+        {
+          "field": "desk",
+          "label": "Desk",
+          "format": "text"
+        },
+        {
+          "field": "location",
+          "label": "Location",
+          "format": "text"
+        },
+        {
+          "field": "assignment",
+          "label": "Assignment",
+          "format": "text"
+        }
+      ],
+      "searchable": false,
+      "sort": {
+        "field": "desk",
+        "dir": "asc"
+      },
+      "editable": true
+    },
+    {
+      "id": "room_plan",
+      "size": "medium",
+      "title": "Room plan",
+      "icon": "building",
+      "kind": "custom",
+      "purpose": "Draw an overhead plan of the training room with windows along the top and the door along the bottom, placing each desk by its location and labelling it with its letter and assignment."
+    }
+  ],
+  "logic": [],
+  "custom": {
+    "room_plan": "function Piece({ ctx }) {\n  const desks = ctx.rows.desks || [];\n  if (desks.length === 0) return <div style={{ color: 'var(--muted)' }}>No desks yet. Add desks to see the room plan.</div>;\n  const W = 600, H = 400, x0 = 40, y0 = 40, rw = W - 80, rh = H - 80;\n  const groups = { windows: [], door: [], middle: [] };\n  desks.forEach((d) => {\n    if (d.location === 'By the windows') groups.windows.push(d);\n    else if (d.location === 'By the door') groups.door.push(d);\n    else groups.middle.push(d);\n  });\n  const rowY = { windows: y0 + 60, door: y0 + rh - 80, middle: y0 + rh / 2 - 15 };\n  const placed = [];\n  Object.keys(groups).forEach((k) => {\n    const list = groups[k];\n    list.forEach((d, i) => {\n      placed.push({ d, x: x0 + ((i + 1) * rw) / (list.length + 1) - 28, y: rowY[k] });\n    });\n  });\n  const windows = [0, 1, 2, 3, 4].map((i) => x0 + 30 + (i * (rw - 60)) / 4);\n  return (\n    <svg viewBox={`0 0 ${W} ${H}`} width='100%' role='img' aria-label='Plan of the training room'>\n      <rect x={x0} y={y0} width={rw} height={rh} fill='none' stroke='var(--ink)' strokeWidth='2' rx='4' />\n      {windows.map((x, i) => <rect key={i} x={x - 22} y={y0 - 6} width='44' height='8' fill='var(--chart-series-1)' rx='2' />)}\n      <text x={W / 2} y={y0 - 12} textAnchor='middle' fontSize='11' fill='var(--muted)'>Windows</text>\n      <rect x={W / 2 - 35} y={y0 + rh - 3} width='70' height='6' fill='var(--well)' />\n      <text x={W / 2} y={y0 + rh + 18} textAnchor='middle' fontSize='11' fill='var(--muted)'>Door</text>\n      {placed.map(({ d, x, y }, i) => (\n        <g key={i}>\n          <rect x={x} y={y} width='56' height='30' rx='4' fill='var(--well)' stroke='var(--rule)' />\n          <text x={x + 28} y={y + 20} textAnchor='middle' fontSize='13' fontWeight='600' fill='var(--ink)'>{d.desk}</text>\n          <text x={x + 28} y={y + 46} textAnchor='middle' fontSize='10' fill='var(--muted)'>{d.assignment}</text>\n        </g>\n      ))}\n    </svg>\n  );\n}"
+  },
+  "layout": {
+    "order": [
+      "desk_assignments",
+      "room_plan"
+    ],
+    "placed": {
+      "desk_assignments": {
+        "id": "desk_assignments",
+        "x": 0,
+        "y": 4,
+        "w": 48,
+        "h": 12,
+        "pinned": true
+      },
+      "room_plan": {
+        "id": "room_plan",
+        "x": 0,
+        "y": 16,
+        "w": 48,
+        "h": 8,
+        "pinned": false
+      }
+    },
+    "pieces": {
+      "desk_assignments": {
+        "id": "desk_assignments",
+        "kind": "table",
+        "size": "full"
+      },
+      "room_plan": {
+        "id": "room_plan",
+        "kind": "custom",
+        "size": "medium"
+      }
+    },
+    "aiPlaced": [
+      "room_plan"
+    ]
+  },
+  "brief": {
+    "purpose": [
+      "Show which training room desk is for which assignment, and where each desk sits."
+    ],
+    "askedFor": [
+      "A table of the training room desks, showing where each one sits and what it is assigned to: fax, indexing, phones or coaching.",
+      "a simple overhead room plan with windows at the top, door at the bottom, and the four desks labelled with their assignments"
+    ],
+    "saidNoTo": []
+  }
+}

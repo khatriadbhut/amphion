@@ -1,0 +1,147 @@
+{
+  "schema": 1,
+  "title": "Referral sources",
+  "subtitle": "Where this month’s referrals came from, typed in for the demo.",
+  "capabilities": {
+    "collections": [],
+    "queries": [],
+    "actions": [],
+    "connections": [],
+    "files": false
+  },
+  "collections": [],
+  "pieces": [
+    {
+      "id": "counts",
+      "size": "small",
+      "title": "Referrals logged",
+      "icon": "clipboard",
+      "kind": "inputs",
+      "fields": [
+        {
+          "id": "fax_count",
+          "label": "Fax referrals",
+          "type": "number",
+          "initial": 14
+        },
+        {
+          "id": "portal_count",
+          "label": "Portal referrals",
+          "type": "number",
+          "initial": 9
+        },
+        {
+          "id": "phone_count",
+          "label": "Phone referrals",
+          "type": "number",
+          "initial": 7
+        }
+      ]
+    },
+    {
+      "id": "source_donut",
+      "size": "large",
+      "title": "Referrals by source",
+      "icon": "inbox",
+      "hero": true,
+      "status": "{logic:total_referrals} referrals in total, {logic:fax_share}% by fax.",
+      "kind": "custom",
+      "purpose": "Draws a donut chart of fax, portal and phone referrals from the typed counts, with the total referral count shown in the centre."
+    }
+  ],
+  "logic": [
+    {
+      "id": "total_referrals",
+      "body": "const t = Number(ctx.inputs.fax_count || 0) + Number(ctx.inputs.portal_count || 0) + Number(ctx.inputs.phone_count || 0);\nreturn t > 0 ? t : null;",
+      "returns": "number",
+      "examples": [
+        {
+          "ctx": {
+            "inputs": {
+              "fax_count": 14,
+              "portal_count": 9,
+              "phone_count": 7
+            }
+          },
+          "expect": 30
+        },
+        {
+          "ctx": {
+            "inputs": {
+              "fax_count": 0,
+              "portal_count": 0,
+              "phone_count": 0
+            }
+          },
+          "expect": null
+        }
+      ]
+    },
+    {
+      "id": "fax_share",
+      "body": "const fax = Number(ctx.inputs.fax_count || 0);\nconst t = fax + Number(ctx.inputs.portal_count || 0) + Number(ctx.inputs.phone_count || 0);\nif (!(t > 0)) return null;\nreturn Math.round((fax / t) * 1000) / 10;",
+      "returns": "number",
+      "examples": [
+        {
+          "ctx": {
+            "inputs": {
+              "fax_count": 14,
+              "portal_count": 9,
+              "phone_count": 7
+            }
+          },
+          "expect": 46.7,
+          "tolerance": 0.1
+        }
+      ]
+    }
+  ],
+  "custom": {
+    "source_donut": "function Piece({ ctx, inputs, setInputs }) { const src = [ { label: 'Fax', key: 'fax', color: 'var(--accent)' }, { label: 'Portal', key: 'portal', color: 'var(--s-info)' }, { label: 'Phone', key: 'phone', color: 'var(--s-waiting)' } ]; const typed = (ctx && ctx.inputs) || {}; const vals = src.map((s) => { const v = Number(typed[s.key]); return v > 0 ? v : 0; }); const total = vals.reduce((a, b) => a + b, 0); const r = 70; const c = 2 * Math.PI * r; let offset = 0; const segs = total > 0 ? src.map((s, i) => { const len = (vals[i] / total) * c; const el = <circle key={s.key} cx='90' cy='90' r={r} fill='none' stroke={s.color} strokeWidth='26' strokeDasharray={len + ' ' + (c - len)} strokeDashoffset={-offset} transform='rotate(-90 90 90)' />; offset += len; return el; }) : null; return ( <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--gap)' }}> <svg width='180' height='180' viewBox='0 0 180 180' role='img' aria-label='Referral sources donut'> <circle cx='90' cy='90' r={r} fill='none' stroke='var(--well)' strokeWidth='26' /> {segs} <text x='90' y='88' textAnchor='middle' fill='var(--ink)' fontSize='22' fontWeight='600'>{total > 0 ? total : '—'}</text> <text x='90' y='108' textAnchor='middle' fill='var(--muted)' fontSize='12'>referrals</text> </svg> <div> {src.map((s, i) => ( <div key={s.key} style={{ display: 'flex', gap: 8, alignItems: 'center', color: 'var(--ink)', marginBottom: 6 }}> <span style={{ width: 10, height: 10, borderRadius: 5, background: s.color, display: 'inline-block' }} /> {s.label}: {vals[i]} ({total > 0 ? Math.round((vals[i] / total) * 100) : 0}%) </div> ))} </div> </div> ); }"
+  },
+  "layout": {
+    "order": [
+      "counts",
+      "source_donut"
+    ],
+    "placed": {
+      "counts": {
+        "id": "counts",
+        "x": 0,
+        "y": 0,
+        "w": 16,
+        "h": 8,
+        "pinned": false
+      },
+      "source_donut": {
+        "id": "source_donut",
+        "x": 16,
+        "y": 0,
+        "w": 32,
+        "h": 8,
+        "pinned": false
+      }
+    },
+    "pieces": {
+      "counts": {
+        "id": "counts",
+        "kind": "form",
+        "size": "small"
+      },
+      "source_donut": {
+        "id": "source_donut",
+        "kind": "custom",
+        "size": "large"
+      }
+    }
+  },
+  "brief": {
+    "purpose": [
+      "Show the demo audience where referrals come from, with the total in the middle of the donut."
+    ],
+    "askedFor": [
+      "A donut chart of referrals by source (fax, portal, phone) with the total in the centre, using the counts typed in: 14 fax, 9 portal, 7 phone."
+    ],
+    "saidNoTo": []
+  }
+}

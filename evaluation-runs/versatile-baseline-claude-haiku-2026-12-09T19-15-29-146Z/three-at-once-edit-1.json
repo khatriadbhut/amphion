@@ -1,0 +1,179 @@
+{
+  "schema": 1,
+  "title": "Daily intake",
+  "subtitle": "Referral intake by channel each day, with the average wait, typed in by finance.",
+  "capabilities": {
+    "collections": [
+      "daily_intake"
+    ],
+    "queries": [],
+    "actions": [],
+    "connections": [],
+    "files": false
+  },
+  "collections": [
+    {
+      "id": "daily_intake",
+      "label": "Daily intake",
+      "fields": [
+        {
+          "id": "day",
+          "label": "Day",
+          "type": "date",
+          "required": true
+        },
+        {
+          "id": "faxes",
+          "label": "Faxes",
+          "type": "number",
+          "required": true
+        },
+        {
+          "id": "portal_referrals",
+          "label": "Portal referrals",
+          "type": "number",
+          "required": true
+        },
+        {
+          "id": "screened",
+          "label": "Screened",
+          "type": "number",
+          "required": true
+        },
+        {
+          "id": "accepted",
+          "label": "Accepted",
+          "type": "number",
+          "required": true
+        },
+        {
+          "id": "avg_wait_minutes",
+          "label": "Average wait, minutes",
+          "type": "number"
+        }
+      ],
+      "sampleRows": 15
+    }
+  ],
+  "pieces": [
+    {
+      "id": "intake_table",
+      "size": "full",
+      "title": "Intake by day",
+      "icon": "calendar",
+      "status": "Newest day first.",
+      "kind": "table",
+      "source": {
+        "collection": "daily_intake"
+      },
+      "columns": [
+        {
+          "field": "day",
+          "label": "Day",
+          "format": "date"
+        },
+        {
+          "field": "faxes",
+          "label": "Faxes",
+          "format": "number"
+        },
+        {
+          "field": "portal_referrals",
+          "label": "Portal referrals",
+          "format": "number"
+        },
+        {
+          "field": "screened",
+          "label": "Screened",
+          "format": "number"
+        },
+        {
+          "field": "accepted",
+          "label": "Accepted",
+          "format": "number"
+        },
+        {
+          "field": "avg_wait_minutes",
+          "label": "Average wait, minutes",
+          "format": "number"
+        }
+      ],
+      "searchable": true,
+      "sort": {
+        "field": "day",
+        "dir": "desc"
+      }
+    },
+    {
+      "id": "add_day",
+      "size": "medium",
+      "title": "Add a day",
+      "icon": "plus",
+      "kind": "form",
+      "collection": "daily_intake",
+      "shape": "page",
+      "groups": [
+        {
+          "title": "Day’s intake",
+          "fields": [
+            "day",
+            "faxes",
+            "portal_referrals",
+            "screened",
+            "accepted",
+            "avg_wait_minutes"
+          ]
+        }
+      ],
+      "submitLabel": "Save day"
+    }
+  ],
+  "logic": [],
+  "custom": {},
+  "layout": {
+    "order": [
+      "intake_table",
+      "add_day"
+    ],
+    "placed": {
+      "intake_table": {
+        "id": "intake_table",
+        "x": 0,
+        "y": 4,
+        "w": 48,
+        "h": 12,
+        "pinned": true
+      },
+      "add_day": {
+        "id": "add_day",
+        "x": 0,
+        "y": 16,
+        "w": 48,
+        "h": 8,
+        "pinned": true
+      }
+    },
+    "pieces": {
+      "intake_table": {
+        "id": "intake_table",
+        "kind": "table",
+        "size": "full"
+      },
+      "add_day": {
+        "id": "add_day",
+        "kind": "form",
+        "size": "medium"
+      }
+    },
+    "aiPlaced": []
+  },
+  "brief": {
+    "purpose": [
+      "Give finance a record of daily intake volumes and waits, typed in by the team."
+    ],
+    "askedFor": [
+      "A long daily intake table for finance, where the team types in each day's fax, portal, screened, accepted and average wait numbers, with 18 demo rows."
+    ],
+    "saidNoTo": []
+  }
+}

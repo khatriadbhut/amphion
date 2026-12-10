@@ -1,0 +1,88 @@
+{
+  "schema": 1,
+  "title": "Clinic referrals",
+  "subtitle": "Last four weeks of referrals for each clinic, for standup.",
+  "capabilities": {
+    "collections": [
+      "clinic_weekly_referrals"
+    ],
+    "queries": [],
+    "actions": [],
+    "connections": [],
+    "files": false
+  },
+  "collections": [
+    {
+      "id": "clinic_weekly_referrals",
+      "label": "Clinic weekly referrals",
+      "fields": [
+        {
+          "id": "clinic",
+          "label": "Clinic",
+          "type": "text",
+          "sampleHint": "clinic"
+        },
+        {
+          "id": "week",
+          "label": "Week",
+          "type": "number",
+          "sampleHint": "week"
+        },
+        {
+          "id": "referrals",
+          "label": "Referrals",
+          "type": "number",
+          "sampleHint": "count"
+        }
+      ],
+      "sampleRows": 8
+    }
+  ],
+  "pieces": [
+    {
+      "id": "clinic_sparklines",
+      "size": "full",
+      "title": "Referrals by clinic",
+      "icon": "activity",
+      "hero": true,
+      "kind": "custom",
+      "purpose": "One row per clinic showing its last four weekly referral counts as a small sparkline, with the latest count beside it.",
+      "minH": 4
+    }
+  ],
+  "logic": [],
+  "custom": {
+    "clinic_sparklines": "function Piece({ ctx }) { const rows = ctx.rows.clinic_weekly_referrals || []; const byClinic = {}; rows.forEach((r) => { if (!r.clinic) return; (byClinic[r.clinic] = byClinic[r.clinic] || []).push(r); }); const clinics = Object.keys(byClinic).sort(); if (clinics.length === 0) return <div style={{ color: 'var(--muted)', padding: 'var(--pad)' }}>No weekly referral counts yet.</div>; const spark = (vals) => { const w = 120, h = 28; const max = Math.max(...vals, 1); const min = Math.min(...vals, 0); const span = max - min || 1; const pts = vals.map((v, i) => { const x = vals.length === 1 ? w / 2 : (i * w) / (vals.length - 1); const y = h - 2 - ((v - min) / span) * (h - 4); return x.toFixed(1) + ',' + y.toFixed(1); }).join(' '); return <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`}><polyline points={pts} fill='none' stroke='var(--accent)' strokeWidth='2' strokeLinejoin='round' strokeLinecap='round' /></svg>; }; return <div>{clinics.map((c) => { const weeks = byClinic[c].slice().sort((a, b) => a.week - b.week).slice(-4); const vals = weeks.map((r) => Number(r.referrals) || 0); const latest = vals[vals.length - 1]; return <div key={c} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 'var(--gap)', padding: 'var(--pad)', borderTop: '1px solid var(--rule)' }}><div style={{ color: 'var(--ink)', fontWeight: 600 }}>{c}</div><div style={{ display: 'flex', alignItems: 'center', gap: 'var(--gap)' }}>{spark(vals)}<div style={{ color: 'var(--ink)', minWidth: 110, textAlign: 'right' }}>{latest} latest week</div></div></div>; })}</div>; }"
+  },
+  "layout": {
+    "order": [
+      "clinic_sparklines"
+    ],
+    "placed": {
+      "clinic_sparklines": {
+        "id": "clinic_sparklines",
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 8,
+        "pinned": false
+      }
+    },
+    "pieces": {
+      "clinic_sparklines": {
+        "id": "clinic_sparklines",
+        "kind": "custom",
+        "size": "full"
+      }
+    }
+  },
+  "brief": {
+    "purpose": [
+      "Give the team a quick view of each clinic's recent weekly referral trend at standup."
+    ],
+    "askedFor": [
+      "A clinic list for standup, with a small sparkline per clinic showing its last four weekly referral counts, for DEMO North and DEMO South."
+    ],
+    "saidNoTo": []
+  }
+}

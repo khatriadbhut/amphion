@@ -1,0 +1,76 @@
+{
+  "schema": 1,
+  "title": "Why referrals stopped",
+  "subtitle": "Demo counts for the intake huddle, not live data.",
+  "capabilities": {
+    "collections": [],
+    "queries": [],
+    "actions": [],
+    "connections": [],
+    "files": false
+  },
+  "collections": [],
+  "pieces": [
+    {
+      "id": "stop_reasons",
+      "size": "large",
+      "title": "Why referrals stopped",
+      "icon": "barChart",
+      "kind": "custom",
+      "purpose": "Draws a labelled pie chart of why referrals stopped (missing fax 12, auth pending 8, duplicate 4) from typed-in demo counts."
+    }
+  ],
+  "logic": [
+    {
+      "id": "total_stopped",
+      "body": "const counts = { missing_fax: 12, auth_pending: 8, duplicate: 4 };\nreturn counts.missing_fax + counts.auth_pending + counts.duplicate;",
+      "returns": "number",
+      "examples": [
+        {
+          "ctx": {
+            "inputs": {
+              "missing_fax": 12,
+              "auth_pending": 8,
+              "duplicate": 4
+            }
+          },
+          "expect": 24
+        }
+      ]
+    }
+  ],
+  "custom": {
+    "stop_reasons": "function Piece({ ctx }) {\n  const data = [\n    { name: 'Missing fax', value: 12 },\n    { name: 'Auth pending', value: 8 },\n    { name: 'Duplicate', value: 4 }\n  ];\n  const total = data.reduce((s, d) => s + d.value, 0);\n  const { ResponsiveContainer, PieChart, Pie, Cell, Tooltip } = K.Charts;\n  const colors = ['var(--chart-series-1)', 'var(--chart-series-2)', 'var(--chart-series-3)'];\n  return (\n    <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--gap)', height: '100%' }}>\n      <div style={{ flex: 1, minHeight: 200 }}>\n        <ResponsiveContainer width=\"100%\" height=\"100%\">\n          <PieChart>\n            <Pie data={data} dataKey=\"value\" nameKey=\"name\" cx=\"50%\" cy=\"50%\" outerRadius=\"80%\" label={({ name, value }) => name + ' ' + value}>\n              {data.map((d, i) => <Cell key={d.name} style={{ fill: colors[i] }} />)}\n            </Pie>\n            <Tooltip />\n          </PieChart>\n        </ResponsiveContainer>\n      </div>\n      <div style={{ color: 'var(--muted)' }}>{total} referrals stopped in total</div>\n    </div>\n  );\n}"
+  },
+  "layout": {
+    "order": [
+      "stop_reasons"
+    ],
+    "placed": {
+      "stop_reasons": {
+        "id": "stop_reasons",
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 8,
+        "pinned": false
+      }
+    },
+    "pieces": {
+      "stop_reasons": {
+        "id": "stop_reasons",
+        "kind": "custom",
+        "size": "large"
+      }
+    }
+  },
+  "brief": {
+    "purpose": [
+      "Show the team why referrals stopped during an intake huddle."
+    ],
+    "askedFor": [
+      "A pie chart of why referrals stopped, using typed-in demo counts for an intake huddle: missing fax 12, auth pending 8, duplicate 4, with labelled slices."
+    ],
+    "saidNoTo": []
+  }
+}

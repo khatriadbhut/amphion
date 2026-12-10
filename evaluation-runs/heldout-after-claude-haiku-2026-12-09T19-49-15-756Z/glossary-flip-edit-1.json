@@ -1,0 +1,125 @@
+{
+  "schema": 1,
+  "title": "Intake vocabulary",
+  "subtitle": "The words used in referrals and payer paperwork, in plain language.",
+  "capabilities": {
+    "collections": [
+      "terms"
+    ],
+    "queries": [],
+    "actions": [],
+    "connections": [],
+    "files": false
+  },
+  "collections": [
+    {
+      "id": "terms",
+      "label": "Terms",
+      "fields": [
+        {
+          "id": "term",
+          "label": "Term",
+          "type": "text",
+          "required": true,
+          "sampleHint": "term"
+        },
+        {
+          "id": "meaning",
+          "label": "Plain meaning",
+          "type": "longtext",
+          "required": true,
+          "sampleHint": "meaning"
+        },
+        {
+          "id": "where_it_shows_up",
+          "label": "Where it shows up",
+          "type": "text",
+          "sampleHint": "where it appears"
+        }
+      ],
+      "sampleRows": 12
+    }
+  ],
+  "pieces": [
+    {
+      "id": "practice_cards",
+      "size": "full",
+      "title": "Practice cards",
+      "icon": "document",
+      "hero": true,
+      "kind": "custom",
+      "purpose": "Show one intake term at a time on a card; tap the card to flip it to the plain meaning, then Next moves to the following term."
+    },
+    {
+      "id": "add_term",
+      "size": "medium",
+      "title": "Add a term",
+      "icon": "plus",
+      "kind": "form",
+      "collection": "terms",
+      "shape": "page",
+      "groups": [
+        {
+          "title": "New term",
+          "fields": [
+            "term",
+            "meaning",
+            "where_it_shows_up"
+          ]
+        }
+      ],
+      "submitLabel": "Add term"
+    }
+  ],
+  "logic": [],
+  "custom": {
+    "practice_cards": "function Piece({ ctx }) { const terms = (ctx.rows.terms || []).filter((t) => t.term); const [index, setIndex] = useState(0); const [flipped, setFlipped] = useState(false); if (terms.length === 0) { return (<div style={{ color: 'var(--muted)' }}>No terms yet. Add one with the form below.</div>); } const i = Math.min(index, terms.length - 1); const t = terms[i]; const next = () => { setFlipped(false); setIndex((i + 1) % terms.length); }; const shows = t.where_it_shows_up ? 'Where it shows up: ' + t.where_it_shows_up : ''; return (<div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--gap)', height: '100%' }}><div style={{ color: 'var(--muted)', fontSize: '13px' }}>Term {i + 1} of {terms.length}</div><div role='button' tabIndex={0} onClick={() => setFlipped((f) => !f)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setFlipped((f) => !f); } }} style={{ flex: 1, minHeight: '180px', border: '1px solid var(--rule)', borderRadius: 'var(--r-ctl)', background: flipped ? 'var(--well)' : 'white', padding: 'var(--pad)', cursor: 'pointer', display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: '12px' }}>{flipped ? (<><div style={{ color: 'var(--muted)', fontSize: '13px' }}>Plain meaning</div><div style={{ color: 'var(--ink)', fontSize: '16px', lineHeight: 1.5 }}>{t.meaning || 'No meaning written yet.'}</div></>) : (<><div style={{ color: 'var(--muted)', fontSize: '13px' }}>Term</div><div style={{ color: 'var(--ink)', fontSize: '22px', fontWeight: 600 }}>{t.term}</div>{shows ? <div style={{ color: 'var(--muted)', fontSize: '13px' }}>{shows}</div> : null}</>)}<div style={{ color: 'var(--muted)', fontSize: '12px', marginTop: 'auto' }}>{flipped ? 'Tap the card to see the term' : 'Tap the card to see the plain meaning'}</div></div><div style={{ display: 'flex', justifyContent: 'flex-end' }}><K.Button kind='primary' onClick={next}>Next</K.Button></div></div>); }"
+  },
+  "layout": {
+    "order": [
+      "practice_cards",
+      "add_term"
+    ],
+    "placed": {
+      "practice_cards": {
+        "id": "practice_cards",
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 8,
+        "pinned": false
+      },
+      "add_term": {
+        "id": "add_term",
+        "x": 0,
+        "y": 20,
+        "w": 48,
+        "h": 8,
+        "pinned": false
+      }
+    },
+    "pieces": {
+      "practice_cards": {
+        "id": "practice_cards",
+        "kind": "custom",
+        "size": "full"
+      },
+      "add_term": {
+        "id": "add_term",
+        "kind": "form",
+        "size": "medium"
+      }
+    },
+    "aiPlaced": []
+  },
+  "brief": {
+    "purpose": [
+      "Teach new staff the intake words used in referrals and payer paperwork."
+    ],
+    "askedFor": [
+      "A table of intake vocabulary terms and their meanings, for teaching new staff: fax, rider, manifest and similar words.",
+      "practice cards: show one term, tap to flip for its meaning, then next term"
+    ],
+    "saidNoTo": []
+  }
+}

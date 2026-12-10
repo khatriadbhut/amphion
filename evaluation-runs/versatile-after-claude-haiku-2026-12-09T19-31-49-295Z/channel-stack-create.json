@@ -1,0 +1,121 @@
+{
+  "schema": 1,
+  "title": "Intake volume",
+  "subtitle": "Weekly fax and portal intake for finance. W1 and W2 are demo volumes.",
+  "capabilities": {
+    "collections": [
+      "weekly_intake"
+    ],
+    "queries": [],
+    "actions": [],
+    "connections": [],
+    "files": false
+  },
+  "collections": [
+    {
+      "id": "weekly_intake",
+      "label": "Weekly intake",
+      "fields": [
+        {
+          "id": "week",
+          "label": "Week",
+          "type": "text",
+          "sampleHint": "week"
+        },
+        {
+          "id": "fax",
+          "label": "Fax",
+          "type": "number",
+          "sampleHint": "volume"
+        },
+        {
+          "id": "portal",
+          "label": "Portal",
+          "type": "number",
+          "sampleHint": "volume"
+        }
+      ],
+      "sampleRows": 2
+    }
+  ],
+  "pieces": [
+    {
+      "id": "volume_chart",
+      "size": "large",
+      "title": "Intake volume by week",
+      "icon": "barChart",
+      "hero": true,
+      "kind": "custom",
+      "purpose": "Draws one stacked bar per week from the weekly intake records, split into fax and portal volume, with each week's total shown above its bar."
+    },
+    {
+      "id": "add_week",
+      "size": "small",
+      "title": "Add a week",
+      "icon": "plus",
+      "kind": "form",
+      "collection": "weekly_intake",
+      "shape": "page",
+      "groups": [
+        {
+          "title": "Week volumes",
+          "fields": [
+            "week",
+            "fax",
+            "portal"
+          ]
+        }
+      ],
+      "submitLabel": "Add week"
+    }
+  ],
+  "logic": [],
+  "custom": {
+    "volume_chart": "function Piece({ ctx }) {\n  const C = K.Charts;\n  const data = (ctx.rows.weekly_intake || []).map((r) => {\n    const fax = Number(r.fax) || 0;\n    const portal = Number(r.portal) || 0;\n    return { week: r.week, fax: fax, portal: portal, total: fax + portal };\n  });\n  if (data.length === 0) {\n    return <div style={{ color: 'var(--muted)' }}>No weeks recorded yet.</div>;\n  }\n  return (\n    <C.ResponsiveContainer width='100%' height='100%'>\n      <C.BarChart data={data} margin={{ top: 24, right: 12, left: 0, bottom: 0 }}>\n        <C.XAxis dataKey='week' tick={{ fill: 'var(--muted)', fontSize: 12 }} axisLine={false} tickLine={false} />\n        <C.YAxis tick={{ fill: 'var(--muted)', fontSize: 12 }} axisLine={false} tickLine={false} />\n        <C.Tooltip />\n        <C.Legend />\n        <C.Bar dataKey='fax' name='Fax' stackId='volume' fill='var(--chart-series-1)' />\n        <C.Bar dataKey='portal' name='Portal' stackId='volume' fill='var(--chart-series-2)'>\n          <C.LabelList\n            dataKey='total'\n            position='top'\n            content={(p) => {\n              const d = data[p.index];\n              if (!d) return null;\n              return (\n                <text x={p.x + p.width / 2} y={p.y - 6} textAnchor='middle' fill='var(--ink)' fontSize={12}>\n                  {d.total}\n                </text>\n              );\n            }}\n          />\n        </C.Bar>\n      </C.BarChart>\n    </C.ResponsiveContainer>\n  );\n}"
+  },
+  "layout": {
+    "order": [
+      "volume_chart",
+      "add_week"
+    ],
+    "placed": {
+      "volume_chart": {
+        "id": "volume_chart",
+        "x": 0,
+        "y": 0,
+        "w": 32,
+        "h": 8,
+        "pinned": false
+      },
+      "add_week": {
+        "id": "add_week",
+        "x": 32,
+        "y": 0,
+        "w": 16,
+        "h": 8,
+        "pinned": false
+      }
+    },
+    "pieces": {
+      "volume_chart": {
+        "id": "volume_chart",
+        "kind": "custom",
+        "size": "large"
+      },
+      "add_week": {
+        "id": "add_week",
+        "kind": "form",
+        "size": "small"
+      }
+    }
+  },
+  "brief": {
+    "purpose": [
+      "Show finance how weekly intake volume splits between fax and portal."
+    ],
+    "askedFor": [
+      "A stacked bar chart of intake volume per week, with each bar split into fax and portal, for finance. The W1 and W2 figures are demo volumes."
+    ],
+    "saidNoTo": []
+  }
+}

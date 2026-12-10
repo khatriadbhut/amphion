@@ -1,0 +1,228 @@
+{
+  "schema": 1,
+  "title": "Daily intake log",
+  "subtitle": "Referrals cleared and average intake minutes for each day, before and after the Nov 9 pilot.",
+  "capabilities": {
+    "collections": [
+      "intake_days"
+    ],
+    "queries": [],
+    "actions": [],
+    "connections": [],
+    "files": false
+  },
+  "collections": [
+    {
+      "id": "intake_days",
+      "label": "Intake days",
+      "fields": [
+        {
+          "id": "day",
+          "label": "Day",
+          "type": "date",
+          "required": true
+        },
+        {
+          "id": "referrals_cleared",
+          "label": "Referrals cleared",
+          "type": "number",
+          "required": true
+        },
+        {
+          "id": "avg_intake_minutes",
+          "label": "Average intake minutes",
+          "type": "number",
+          "required": true
+        }
+      ],
+      "sampleRows": 14
+    }
+  ],
+  "pieces": [
+    {
+      "id": "entry",
+      "size": "medium",
+      "title": "Add a day",
+      "icon": "plus",
+      "kind": "form",
+      "collection": "intake_days",
+      "shape": "page",
+      "groups": [
+        {
+          "title": "Day",
+          "fields": [
+            "day",
+            "referrals_cleared",
+            "avg_intake_minutes"
+          ]
+        }
+      ],
+      "submitLabel": "Add day"
+    },
+    {
+      "id": "cleared_gauge",
+      "size": "medium",
+      "title": "Latest day against target",
+      "icon": "target",
+      "kind": "custom",
+      "purpose": "Show the most recent logged day's referrals cleared as a dial gauge with a needle, against a daily target of 40."
+    },
+    {
+      "id": "daily",
+      "size": "large",
+      "title": "Logged days",
+      "icon": "calendar",
+      "hero": true,
+      "status": "{logic:days_logged} days logged.",
+      "kind": "table",
+      "source": {
+        "collection": "intake_days"
+      },
+      "columns": [
+        {
+          "field": "day",
+          "label": "Day",
+          "format": "date"
+        },
+        {
+          "field": "referrals_cleared",
+          "label": "Referrals cleared",
+          "format": "number"
+        },
+        {
+          "field": "avg_intake_minutes",
+          "label": "Average intake minutes",
+          "format": "number"
+        }
+      ],
+      "searchable": true,
+      "sort": {
+        "field": "day",
+        "dir": "desc"
+      }
+    },
+    {
+      "id": "calendar_heatmap",
+      "size": "large",
+      "title": "Referrals cleared by day",
+      "icon": "calendar",
+      "kind": "custom",
+      "purpose": "Show each logged intake day as a calendar cell, shaded by referrals cleared so busier days look darker."
+    }
+  ],
+  "logic": [
+    {
+      "id": "days_logged",
+      "body": "return ctx.rows.intake_days.length;",
+      "returns": "number",
+      "examples": [
+        {
+          "ctx": {
+            "rows": {
+              "intake_days": [
+                {
+                  "day": "2026-11-02"
+                },
+                {
+                  "day": "2026-11-03"
+                }
+              ]
+            }
+          },
+          "expect": 2
+        },
+        {
+          "ctx": {
+            "rows": {
+              "intake_days": []
+            }
+          },
+          "expect": 0
+        }
+      ]
+    }
+  ],
+  "custom": {
+    "calendar_heatmap": "function Piece({ ctx }) { const rows = (ctx.rows && ctx.rows.intake_days) || []; if (rows.length === 0) return <div style={{ color: 'var(--muted)', fontSize: 13 }}>No days logged yet.</div>; const today = new Date(ctx.today); const end = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate())); const toKey = (d) => d.toISOString().slice(0, 10); const byDay = {}; rows.forEach((r) => { if (!r.day) return; const k = String(r.day).slice(0, 10); byDay[k] = (byDay[k] || 0) + Number(r.referrals_cleared || 0); }); const days = []; for (let i = 34; i >= 0; i--) { const d = new Date(end.getTime() - i * 86400000); days.push({ key: toKey(d), day: d.getUTCDate() }); } const lead = (new Date(end.getTime() - 34 * 86400000).getUTCDay() + 6) % 7; const cells = [...Array(lead).fill(null), ...days]; const logCount = days.filter((d) => byDay[d.key] !== undefined).length; const max = Math.max(0, ...days.map((d) => byDay[d.key] || 0)); const names = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']; return (<div style={{ display: 'grid', gap: 'var(--gap)' }}><div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 4, fontSize: 11, color: 'var(--muted)', textAlign: 'center' }}>{names.map((n) => <div key={n}>{n}</div>)}</div><div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 4 }}>{cells.map((c, i) => { if (!c) return <div key={'pad' + i} />; const v = byDay[c.key]; const logged = v !== undefined; const pct = logged && max > 0 ? Math.max(10, Math.round((v / max) * 100)) : 0; return <div key={c.key} title={logged ? c.key + ': ' + v + ' referrals cleared' : c.key + ': not logged'} style={{ aspectRatio: '1', borderRadius: 'var(--r-ctl)', background: logged ? 'color-mix(in srgb, var(--accent) ' + pct + '%, var(--well))' : 'var(--well)', color: 'var(--ink)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12 }}>{c.day}</div>; })}</div><div style={{ fontSize: 12, color: 'var(--muted)' }}>{logCount} of 35 days logged. Darker days cleared more referrals{max ? ', up to ' + max : ''}.</div></div>); }",
+    "cleared_gauge": "function Piece({ ctx }) { const rows = (ctx.rows.intake_days || []).filter((r) => r.day && r.referrals_cleared !== null && r.referrals_cleared !== undefined && r.referrals_cleared !== '' && isFinite(Number(r.referrals_cleared))); const latest = rows.slice().sort((a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : 0))[0]; const target = 40; const hasValue = !!latest; const value = hasValue ? Number(latest.referrals_cleared) : 0; const max = Math.max(target * 1.5, value * 1.1, 1); const frac = Math.min(Math.max(value / max, 0), 1); const cx = 100, cy = 100, r = 80; const pt = (f, rad) => { const a = Math.PI * (1 - f); return [cx + rad * Math.cos(a), cy - rad * Math.sin(a)]; }; const [sx, sy] = pt(0, r); const [ex, ey] = pt(frac, r); const [nx, ny] = pt(frac, 66); const [t1x, t1y] = pt(target / max, 70); const [t2x, t2y] = pt(target / max, 92); const [fx, fy] = pt(1, r); const color = hasValue && value >= target ? 'var(--s-done)' : 'var(--s-waiting)'; return (<div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 'var(--gap)' }}><svg viewBox='0 0 200 120' width='100%' style={{ maxWidth: 260 }}><path d={`M ${sx} ${sy} A ${r} ${r} 0 0 1 ${fx} ${fy}`} fill='none' stroke='var(--well)' strokeWidth='14' strokeLinecap='round' />{hasValue && frac > 0 ? <path d={`M ${sx} ${sy} A ${r} ${r} 0 0 1 ${ex} ${ey}`} fill='none' stroke={color} strokeWidth='14' strokeLinecap='round' /> : null}<line x1={t1x} y1={t1y} x2={t2x} y2={t2y} stroke='var(--ink)' strokeWidth='2' />{hasValue ? <line x1={cx} y1={cy} x2={nx} y2={ny} stroke='var(--ink)' strokeWidth='3' strokeLinecap='round' /> : null}<circle cx={cx} cy={cy} r='5' fill='var(--ink)' /></svg><div style={{ textAlign: 'center' }}><div style={{ fontSize: 28, fontWeight: 600, color: 'var(--ink)' }}>{hasValue ? Math.round(value) : '—'}</div><div style={{ color: 'var(--muted)' }}>{hasValue ? `referrals cleared on ${String(latest.day).slice(0, 10)}` : 'No days logged yet'}</div><div style={{ color: 'var(--muted)' }}>Target 40 a day</div></div></div>); }"
+  },
+  "layout": {
+    "order": [
+      "entry",
+      "cleared_gauge",
+      "daily",
+      "calendar_heatmap"
+    ],
+    "placed": {
+      "calendar_heatmap": {
+        "id": "calendar_heatmap",
+        "x": 0,
+        "y": 20,
+        "w": 48,
+        "h": 8,
+        "pinned": false
+      },
+      "entry": {
+        "id": "entry",
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 8,
+        "pinned": false
+      },
+      "cleared_gauge": {
+        "id": "cleared_gauge",
+        "x": 24,
+        "y": 0,
+        "w": 24,
+        "h": 8,
+        "pinned": false
+      },
+      "daily": {
+        "id": "daily",
+        "x": 0,
+        "y": 8,
+        "w": 48,
+        "h": 12,
+        "pinned": false
+      }
+    },
+    "pieces": {
+      "entry": {
+        "id": "entry",
+        "kind": "form",
+        "size": "medium"
+      },
+      "cleared_gauge": {
+        "id": "cleared_gauge",
+        "kind": "custom",
+        "size": "medium"
+      },
+      "daily": {
+        "id": "daily",
+        "kind": "table",
+        "size": "large"
+      },
+      "calendar_heatmap": {
+        "id": "calendar_heatmap",
+        "kind": "custom",
+        "size": "large"
+      }
+    },
+    "aiPlaced": [
+      "cleared_gauge",
+      "calendar_heatmap"
+    ]
+  },
+  "brief": {
+    "purpose": [
+      "Record how many referrals were cleared each day and the average intake minutes, to compare before and after the Nov 9 pilot."
+    ],
+    "askedFor": [
+      "A daily intake table where ops enters the day, number of referrals cleared and average intake minutes, seeded with sample rows from the week before and after the Nov 9 pilot.",
+      "calendar heatmap, one cell per day shaded by the cleared count",
+      "dial gauge of latest cleared count against a daily target of 40"
+    ],
+    "saidNoTo": []
+  }
+}

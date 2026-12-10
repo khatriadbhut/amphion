@@ -1,0 +1,181 @@
+{
+  "schema": 1,
+  "title": "Stopped referrals",
+  "subtitle": "Demo referrals that stopped before an order was made, and why.",
+  "capabilities": {
+    "collections": [
+      "referrals"
+    ],
+    "queries": [],
+    "actions": [],
+    "connections": [],
+    "files": false
+  },
+  "collections": [
+    {
+      "id": "referrals",
+      "label": "Referrals",
+      "fields": [
+        {
+          "id": "reference",
+          "label": "Reference",
+          "type": "text",
+          "sampleHint": "reference"
+        },
+        {
+          "id": "stop_reason",
+          "label": "Stop reason",
+          "type": "select",
+          "options": [
+            "Fax",
+            "Auth",
+            "Duplicate"
+          ],
+          "tones": {
+            "Fax": "info",
+            "Auth": "waiting",
+            "Duplicate": "neutral"
+          }
+        },
+        {
+          "id": "status",
+          "label": "Status",
+          "type": "select",
+          "options": [
+            "Open",
+            "Resolved"
+          ],
+          "tones": {
+            "Open": "waiting",
+            "Resolved": "done"
+          }
+        }
+      ],
+      "sampleRows": 20
+    }
+  ],
+  "pieces": [
+    {
+      "id": "total",
+      "size": "small",
+      "title": "Stopped referrals",
+      "icon": "hash",
+      "kind": "number",
+      "label": "Stopped demo referrals",
+      "logic": "total_stopped",
+      "caption": "Across fax, auth and duplicate stops"
+    },
+    {
+      "id": "stopped",
+      "size": "large",
+      "title": "All stopped referrals",
+      "icon": "flag",
+      "hero": true,
+      "kind": "table",
+      "source": {
+        "collection": "referrals"
+      },
+      "columns": [
+        {
+          "field": "reference",
+          "label": "Reference",
+          "format": "mono"
+        },
+        {
+          "field": "stop_reason",
+          "label": "Stop reason",
+          "format": "status"
+        },
+        {
+          "field": "status",
+          "label": "Status",
+          "format": "status"
+        }
+      ],
+      "searchable": true,
+      "sort": {
+        "field": "reference",
+        "dir": "asc"
+      }
+    }
+  ],
+  "logic": [
+    {
+      "id": "total_stopped",
+      "body": "return ctx.rows.referrals.length;",
+      "returns": "number",
+      "examples": [
+        {
+          "ctx": {
+            "rows": {
+              "referrals": [
+                {
+                  "reference": "DEMO-01"
+                },
+                {
+                  "reference": "DEMO-02"
+                }
+              ]
+            }
+          },
+          "expect": 2
+        },
+        {
+          "ctx": {
+            "rows": {
+              "referrals": []
+            }
+          },
+          "expect": 0
+        }
+      ]
+    }
+  ],
+  "custom": {},
+  "layout": {
+    "order": [
+      "total",
+      "stopped"
+    ],
+    "placed": {
+      "total": {
+        "id": "total",
+        "x": 0,
+        "y": 4,
+        "w": 12,
+        "h": 4,
+        "pinned": true
+      },
+      "stopped": {
+        "id": "stopped",
+        "x": 12,
+        "y": 4,
+        "w": 36,
+        "h": 12,
+        "pinned": true
+      }
+    },
+    "pieces": {
+      "total": {
+        "id": "total",
+        "kind": "number",
+        "size": "small"
+      },
+      "stopped": {
+        "id": "stopped",
+        "kind": "table",
+        "size": "large"
+      }
+    },
+    "aiPlaced": []
+  },
+  "brief": {
+    "purpose": [
+      "Show demo stopped referrals and why each one stopped."
+    ],
+    "askedFor": [
+      "A plan for a list of 20 demo stopped referrals, DEMO-01 to DEMO-20, each with a stop reason of fax, auth or duplicate, with a small total count beside it."
+    ],
+    "saidNoTo": []
+  }
+}

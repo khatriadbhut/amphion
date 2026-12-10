@@ -1,0 +1,123 @@
+{
+  "schema": 1,
+  "title": "Team huddle agenda",
+  "subtitle": "The order for today’s huddle, ticked off as each item is covered.",
+  "capabilities": {
+    "collections": [
+      "agenda"
+    ],
+    "queries": [],
+    "actions": [],
+    "connections": [],
+    "files": false
+  },
+  "collections": [
+    {
+      "id": "agenda",
+      "label": "Agenda items",
+      "fields": [
+        {
+          "id": "item",
+          "label": "Item",
+          "type": "text",
+          "sampleHint": "task"
+        },
+        {
+          "id": "done",
+          "label": "Covered",
+          "type": "boolean"
+        },
+        {
+          "id": "note",
+          "label": "What was decided",
+          "type": "longtext",
+          "sampleHint": "note"
+        }
+      ],
+      "sampleRows": 8
+    }
+  ],
+  "pieces": [
+    {
+      "id": "agenda",
+      "size": "large",
+      "title": "Agenda, in order",
+      "icon": "checklist",
+      "hero": true,
+      "status": "{logic:items_left} of 4 items still to cover today.",
+      "kind": "custom",
+      "purpose": "Show the agenda items in order, let a person drag one item above another so the items between them move down, and show the new order."
+    }
+  ],
+  "logic": [
+    {
+      "id": "items_left",
+      "body": "return ctx.rows.agenda.filter((r) => !r.done).length;",
+      "returns": "number",
+      "examples": [
+        {
+          "ctx": {
+            "rows": {
+              "agenda": [
+                {
+                  "done": true
+                },
+                {
+                  "done": false
+                },
+                {
+                  "done": false
+                }
+              ]
+            }
+          },
+          "expect": 2
+        },
+        {
+          "ctx": {
+            "rows": {
+              "agenda": []
+            }
+          },
+          "expect": 0
+        }
+      ]
+    }
+  ],
+  "custom": {
+    "agenda": "function Piece({ ctx }) { const rows = ctx.rows.agenda || []; const [order, setOrder] = useState(rows); const [dragIndex, setDragIndex] = useState(null); const [overIndex, setOverIndex] = useState(null); useEffect(() => { setOrder(rows); }, [ctx.rows.agenda]); const clearDrag = () => { setDragIndex(null); setOverIndex(null); }; const move = (to) => { if (dragIndex === null || dragIndex === to) { clearDrag(); return; } setOrder((prev) => { const next = prev.slice(); const [moved] = next.splice(dragIndex, 1); next.splice(to, 0, moved); return next; }); clearDrag(); }; if (order.length === 0) return (<div style={{ color: 'var(--muted)' }}>No agenda items yet.</div>); return (<div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--gap)' }}>{order.map((row, i) => (<div key={i + ':' + row.item} draggable onDragStart={() => setDragIndex(i)} onDragOver={(e) => { e.preventDefault(); setOverIndex(i); }} onDragLeave={() => setOverIndex(null)} onDrop={(e) => { e.preventDefault(); move(i); }} onDragEnd={clearDrag} style={{ display: 'flex', alignItems: 'center', gap: 'var(--gap)', padding: 'var(--pad)', borderRadius: 'var(--r-ctl)', border: '1px solid var(--rule)', background: overIndex === i && dragIndex !== i ? 'var(--well)' : 'transparent', opacity: dragIndex === i ? 0.5 : 1, cursor: 'grab' }}><K.Icon name='grip' /><span style={{ color: 'var(--muted)', minWidth: '1.5em' }}>{i + 1}</span><span style={{ flex: 1, color: 'var(--ink)', textDecoration: row.done ? 'line-through' : 'none' }}>{row.item}</span>{row.done ? <span style={{ color: 'var(--s-done)' }}>Done</span> : null}</div>))}<div style={{ color: 'var(--muted)' }}>{order.length} items. Drag an item above or below another to change the order.</div></div>); }"
+  },
+  "layout": {
+    "order": [
+      "agenda"
+    ],
+    "placed": {
+      "agenda": {
+        "id": "agenda",
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 8,
+        "pinned": false
+      }
+    },
+    "pieces": {
+      "agenda": {
+        "id": "agenda",
+        "kind": "custom",
+        "size": "large"
+      }
+    },
+    "aiPlaced": []
+  },
+  "brief": {
+    "purpose": [
+      "Run the team huddle by working through one agenda in a fixed order."
+    ],
+    "askedFor": [
+      "A simple agenda list for the team huddle, in the order given: overnight messages, interpreter cover, scanner repairs, tomorrow's roster.",
+      "reorder agenda items by drag and drop, with the rest sliding into place"
+    ],
+    "saidNoTo": []
+  }
+}

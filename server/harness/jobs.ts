@@ -21,7 +21,7 @@ import { geminiSchema, type Plan, type Keeper, type Build } from './contract.js'
 import { repairPrompt, type PromptParts, type Answer } from './prompts.js';
 import { runCreate } from './create.js';
 import { dataShape, maySeeAppData, runChange } from './change.js';
-import { exampleUsesSuppliedValues } from './fixed-examples.js';
+import { exampleUsesSuppliedValues, expectFromPerson } from './fixed-examples.js';
 
 export const CREATE_FAILURE = "Couldn't build this. Your request is kept. [Try again] [Adjust]";
 export const CHANGE_FAILURE = "We couldn't apply this change. Your previous version is unchanged. [Try again] [Adjust request]";
@@ -330,6 +330,9 @@ export class Harness {
       seen.add(s.collection);
       if (s.provided) provided.add(s.collection);
       const fields = new Set(collection.fields.map(f => f.id));
+      // An edit sees the person's rows with a _ref and sensitive values shown as "[kept]" (change.ts dataShape).
+      // Put the real values back by _ref, so re-sending the list to change one row never wipes the others.
+      const kept = c.row.app_id && s.provided ? this.storedDraftRows(c.row.app_id, s.collection).filter(r => r.provided) : [];
       const rows = s.rows.flatMap((row, j) => {
         let value: unknown;
         try { value = JSON.parse(row); } catch { /* Invalid invented examples can fall back to the generator. */ }
@@ -338,7 +341,14 @@ export class Harness {
           if (s.provided) throw new SpecError([`${where}: encode a row as a JSON object`]);
           return [];
         }
-        const unknown = Object.keys(value).filter(key => !fields.has(key));
+        if (s.provided && (Object.hasOwn(value, '_ref') || Object.values(value).includes('[kept]'))) {
+          const { _ref: ref, ...rest } = value as Record<string, unknown>;
+          let original: Record<string, unknown> | undefined;
+          try { original = typeof ref === 'number' && kept[ref] ? JSON.parse(kept[ref].row) : undefined; } catch { /* stored rows are JSON */ }
+          for (const [key, v] of Object.entries(rest)) if (v === '[kept]') { if (original?.[key] != null) rest[key] = original[key]; else delete rest[key]; }
+          value = rest;
+        }
+        const unknown = Object.keys(value as object).filter(key => !fields.has(key));
         if (unknown.length) throw new SpecError(unknown.map(key => `${where}: unknown field ${JSON.stringify(key)} in collection "${s.collection}"`));
         return [value];
       });
@@ -435,7 +445,7 @@ export class Harness {
       for (let i = 0; i <= originalIndex; i++) if (repairs.get(`${id}.${i}`) === 'dropped') originalIndex++;
       const key = `${id}.${originalIndex}`;
       const previous = repairs.get(key);
-      const protectedExample = exampleUsesSuppliedValues(example, requests, supplied);
+      const protectedExample = expectFromPerson(example, requests);
       // Only a second mismatch after repair can drop a plan example. The preview has already run all type and
       // boundary checks. Examples tied to the person's values stay fixed, even if a repair changes the sample rows.
       if (!previous) newRepairs.set(key, protectedExample ? 'protected' : 'attempted');
@@ -449,7 +459,19 @@ export class Harness {
     }
     if (!drops.size) {
       for (const [key, state] of newRepairs) repairs.set(key, state);
-      await c.repairPreview!(problems, null); // Route to the formula writer even if a diagnostic mentions custom code.
+      // An example built from the person's own numbers that reads the app's rows can only pass when those rows are
+      // theirs. If the rows are made up, the fix is the rows, not the formula: say so, or the repair only edits code.
+      const invented = spec.collections.filter(col => !supplied.some(batch => batch.collection.id === col.id)).map(col => `"${col.id}"`);
+      const readsRows = problems.some(problem => {
+        const { id, index } = fixedExampleProblem(problem)!;
+        const example = spec.logic.find(logic => logic.id === id)?.examples[index];
+        return !!example && !Object.hasOwn(example.ctx, 'rows') && exampleUsesSuppliedValues(example, requests, supplied);
+      });
+      const hints = readsRows && invented.length ? [`These examples use values the person gave, but they read the app's rows, and the rows in ${invented.join(', ')} are made up. `
+        + (c.row.kind === 'create'
+          ? 'Put the rows or values the person gave in sample for that collection with provided: true (every row they gave, in their order, no made-up rows), then check the formula against them.'
+          : 'Use set_rows to load the rows or values the person gave into that collection (every row they gave, in their order, no made-up rows), then check the formula against them.')] : [];
+      await c.repairPreview!([...problems, ...hints], null); // Route to the formula writer even if a diagnostic mentions custom code.
       return;
     }
     for (const key of droppedKeys) {

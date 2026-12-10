@@ -1,0 +1,86 @@
+{
+  "schema": 1,
+  "title": "Referral stop reasons",
+  "subtitle": "Why referrals stopped, for the intake huddle. Demo counts.",
+  "capabilities": {
+    "collections": [],
+    "queries": [],
+    "actions": [],
+    "connections": [],
+    "files": false
+  },
+  "collections": [],
+  "pieces": [
+    {
+      "id": "reasons",
+      "size": "large",
+      "title": "Why referrals stopped",
+      "icon": "barChart",
+      "hero": true,
+      "status": "Demo counts: 24 referrals stopped across three reasons.",
+      "kind": "chart",
+      "chart": "bar",
+      "logic": "stop_reasons",
+      "unit": "count",
+      "legend": []
+    }
+  ],
+  "logic": [
+    {
+      "id": "stop_reasons",
+      "body": "return [{ x: \"Missing fax\", y: 12 }, { x: \"Auth pending\", y: 8 }, { x: \"Duplicate\", y: 4 }];",
+      "returns": "list",
+      "examples": [
+        {
+          "ctx": {},
+          "expect": [
+            {
+              "x": "Missing fax",
+              "y": 12
+            },
+            {
+              "x": "Auth pending",
+              "y": 8
+            },
+            {
+              "x": "Duplicate",
+              "y": 4
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "custom": {},
+  "layout": {
+    "order": [
+      "reasons"
+    ],
+    "placed": {
+      "reasons": {
+        "id": "reasons",
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 10,
+        "pinned": false
+      }
+    },
+    "pieces": {
+      "reasons": {
+        "id": "reasons",
+        "kind": "chart",
+        "size": "large"
+      }
+    }
+  },
+  "brief": {
+    "purpose": [
+      "Show the reasons referrals stopped during the intake huddle."
+    ],
+    "askedFor": [
+      "A pie chart showing why referrals stopped, using typed-in demo counts (missing fax 12, auth pending 8, duplicate 4), with labelled slices for an intake huddle."
+    ],
+    "saidNoTo": []
+  }
+}

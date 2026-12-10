@@ -1,0 +1,129 @@
+{
+  "schema": 1,
+  "title": "Headset count",
+  "subtitle": "One headset for each seat in East, West and Float.",
+  "capabilities": {
+    "collections": [],
+    "queries": [],
+    "actions": [],
+    "connections": [],
+    "files": false
+  },
+  "collections": [],
+  "pieces": [
+    {
+      "id": "seat_numbers",
+      "size": "medium",
+      "title": "Seats per area",
+      "icon": "people",
+      "kind": "inputs",
+      "fields": [
+        {
+          "id": "east_seats",
+          "label": "East seats",
+          "type": "number",
+          "initial": 6
+        },
+        {
+          "id": "west_seats",
+          "label": "West seats",
+          "type": "number",
+          "initial": 4
+        },
+        {
+          "id": "float_seats",
+          "label": "Float seats",
+          "type": "number",
+          "initial": 2
+        }
+      ]
+    },
+    {
+      "id": "headset_picture",
+      "size": "full",
+      "title": "Headsets needed",
+      "icon": "people",
+      "hero": true,
+      "status": "{logic:total_seats} headsets in total, one per seat.",
+      "kind": "custom",
+      "purpose": "Draws one headset icon for each seat in East, West and Float, labelled with the area name and its seat count, redrawing as the seat numbers change."
+    }
+  ],
+  "logic": [
+    {
+      "id": "total_seats",
+      "body": "const e = Number(ctx.inputs.east_seats) || 0;\nconst w = Number(ctx.inputs.west_seats) || 0;\nconst f = Number(ctx.inputs.float_seats) || 0;\nreturn e + w + f;",
+      "returns": "number",
+      "examples": [
+        {
+          "ctx": {
+            "inputs": {
+              "east_seats": 6,
+              "west_seats": 4,
+              "float_seats": 2
+            }
+          },
+          "expect": 12
+        },
+        {
+          "ctx": {
+            "inputs": {
+              "east_seats": 0,
+              "west_seats": 0,
+              "float_seats": 0
+            }
+          },
+          "expect": 0
+        }
+      ]
+    }
+  ],
+  "custom": {
+    "headset_picture": "function Piece({ ctx, inputs }) { const seats = (v) => Math.max(0, Math.floor(Number(v) || 0)); const areas = [['East', seats(inputs && inputs.east_seats)], ['West', seats(inputs && inputs.west_seats)], ['Float', seats(inputs && inputs.float_seats)]]; const Headset = () => (<svg width='22' height='22' viewBox='0 0 24 24' fill='none' stroke='var(--ink)' strokeWidth='2' strokeLinecap='round'><path d='M4 14v-2a8 8 0 0 1 16 0v2'/><rect x='3' y='13' width='4' height='6' rx='1.5' fill='var(--ink)'/><rect x='17' y='13' width='4' height='6' rx='1.5' fill='var(--ink)'/><path d='M19 19c0 1.5-2 2.5-5 2.5'/></svg>); return (<div style={{display:'flex',flexDirection:'column',gap:'var(--gap)',padding:'var(--pad)'}}>{areas.map(([name,count]) => (<div key={name} style={{display:'flex',alignItems:'center',gap:'var(--gap)'}}><div style={{width:'64px',color:'var(--ink)'}}>{name}</div><div style={{display:'flex',flexWrap:'wrap',gap:'4px',flex:1}}>{count > 0 ? Array.from({length: count}, (_, i) => <Headset key={i} />) : <span style={{color:'var(--muted)'}}>No seats</span>}</div><div style={{color:'var(--muted)',minWidth:'70px',textAlign:'right'}}>{count + (count === 1 ? ' seat' : ' seats')}</div></div>))}</div>); }"
+  },
+  "layout": {
+    "order": [
+      "seat_numbers",
+      "headset_picture"
+    ],
+    "placed": {
+      "seat_numbers": {
+        "id": "seat_numbers",
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 8,
+        "pinned": false
+      },
+      "headset_picture": {
+        "id": "headset_picture",
+        "x": 0,
+        "y": 8,
+        "w": 48,
+        "h": 8,
+        "pinned": false
+      }
+    },
+    "pieces": {
+      "seat_numbers": {
+        "id": "seat_numbers",
+        "kind": "form",
+        "size": "medium"
+      },
+      "headset_picture": {
+        "id": "headset_picture",
+        "kind": "custom",
+        "size": "full"
+      }
+    }
+  },
+  "brief": {
+    "purpose": [
+      "Show how many headsets each area needs, one per seat, so nobody has to count."
+    ],
+    "askedFor": [
+      "A picture of headsets for staffing: one headset icon per seat in East (6), West (4) and Float (2), each row labelled, with the seat numbers editable."
+    ],
+    "saidNoTo": []
+  }
+}

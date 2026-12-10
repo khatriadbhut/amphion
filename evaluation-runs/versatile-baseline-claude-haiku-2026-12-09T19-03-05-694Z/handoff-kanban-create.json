@@ -1,0 +1,125 @@
+{
+  "schema": 1,
+  "title": "Demo referral handoffs",
+  "subtitle": "Demo clinic referrals, passed between customer success steps.",
+  "capabilities": {
+    "collections": [
+      "demo_referrals"
+    ],
+    "queries": [],
+    "actions": [],
+    "connections": [],
+    "files": false
+  },
+  "collections": [
+    {
+      "id": "demo_referrals",
+      "label": "Demo referrals",
+      "fields": [
+        {
+          "id": "ticket_code",
+          "label": "Ticket code",
+          "type": "text",
+          "required": true,
+          "sampleHint": "ticket code"
+        },
+        {
+          "id": "stage",
+          "label": "Stage",
+          "type": "select",
+          "options": [
+            "New",
+            "Waiting on clinic",
+            "Ready"
+          ],
+          "tones": {
+            "New": "info",
+            "Waiting on clinic": "waiting",
+            "Ready": "done"
+          },
+          "required": true
+        }
+      ],
+      "sampleRows": 10
+    }
+  ],
+  "pieces": [
+    {
+      "id": "handoff_board",
+      "size": "full",
+      "title": "Handoff board",
+      "icon": "clipboard",
+      "hero": true,
+      "kind": "custom",
+      "purpose": "Shows the demo referral cards in three columns (New, Waiting on clinic, Ready) and lets a person move a card to another column, saving the stage on the record."
+    },
+    {
+      "id": "add_referral",
+      "size": "medium",
+      "title": "Add a demo referral",
+      "icon": "plus",
+      "kind": "form",
+      "collection": "demo_referrals",
+      "shape": "page",
+      "groups": [
+        {
+          "title": "Referral",
+          "fields": [
+            "ticket_code",
+            "stage"
+          ]
+        }
+      ],
+      "submitLabel": "Add referral"
+    }
+  ],
+  "logic": [],
+  "custom": {
+    "handoff_board": "function Piece({ ctx, inputs, setInputs }) { const stages = [\"New\", \"Waiting on clinic\", \"Ready\"]; const rows = ctx.rows.demo_referrals || []; const move = (row, stage) => ctx.save(\"demo_referrals\", row.id || row.ticket_code, { stage }); return ( <div style={{ display: \"grid\", gridTemplateColumns: \"repeat(3, minmax(0, 1fr))\", gap: \"var(--gap)\" }}> {stages.map((stage) => { const items = rows.filter((r) => r.stage === stage); return ( <div key={stage} style={{ background: \"var(--well)\", borderRadius: \"var(--r-ctl)\", padding: \"var(--pad)\", display: \"flex\", flexDirection: \"column\", gap: \"var(--gap)\", minWidth: 0 }}> <div style={{ fontWeight: 600, color: \"var(--ink)\" }}>{stage} ({items.length})</div> {items.length === 0 && <div style={{ color: \"var(--muted)\" }}>No referrals here.</div>} {items.map((row) => ( <div key={row.id || row.ticket_code} style={{ border: \"1px solid var(--rule)\", borderRadius: \"var(--r-ctl)\", padding: \"var(--pad)\", display: \"flex\", flexDirection: \"column\", gap: \"var(--gap)\" }}> <div style={{ color: \"var(--ink)\", fontWeight: 500 }}>{row.ticket_code}</div> <div style={{ display: \"flex\", flexWrap: \"wrap\", gap: \"var(--gap)\" }}> {stages.filter((s) => s !== stage).map((target) => ( <K.Button key={target} kind=\"secondary\" onClick={() => move(row, target)}>Move to {target}</K.Button> ))} </div> </div> ))} </div> ); })} </div> ); }"
+  },
+  "layout": {
+    "order": [
+      "handoff_board",
+      "add_referral"
+    ],
+    "placed": {
+      "handoff_board": {
+        "id": "handoff_board",
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 8,
+        "pinned": false
+      },
+      "add_referral": {
+        "id": "add_referral",
+        "x": 0,
+        "y": 8,
+        "w": 48,
+        "h": 8,
+        "pinned": false
+      }
+    },
+    "pieces": {
+      "handoff_board": {
+        "id": "handoff_board",
+        "kind": "custom",
+        "size": "full"
+      },
+      "add_referral": {
+        "id": "add_referral",
+        "kind": "form",
+        "size": "medium"
+      }
+    }
+  },
+  "brief": {
+    "purpose": [
+      "Pass demo clinic referrals between customer success steps, one column per stage."
+    ],
+    "askedFor": [
+      "A kanban-style handoff board for demo clinic referrals, with columns for New, Waiting on clinic and Ready, and one card per referral showing only its demo ticket code."
+    ],
+    "saidNoTo": []
+  }
+}

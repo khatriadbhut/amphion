@@ -1,0 +1,147 @@
+{
+  "schema": 1,
+  "title": "Intake referrals",
+  "subtitle": "Referrals with their payer code, referral channel and turnaround in days.",
+  "capabilities": {
+    "collections": [
+      "intake_records"
+    ],
+    "queries": [],
+    "actions": [],
+    "connections": [],
+    "files": false
+  },
+  "collections": [
+    {
+      "id": "intake_records",
+      "label": "Intake records",
+      "fields": [
+        {
+          "id": "payer_code",
+          "label": "Payer code",
+          "type": "text",
+          "sampleHint": "payer"
+        },
+        {
+          "id": "channel",
+          "label": "Referral channel",
+          "type": "select",
+          "options": [
+            "Fax",
+            "Email",
+            "Portal"
+          ]
+        },
+        {
+          "id": "turnaround_days",
+          "label": "Turnaround in days",
+          "type": "number",
+          "sampleHint": "task"
+        }
+      ],
+      "sampleRows": 8
+    }
+  ],
+  "pieces": [
+    {
+      "id": "intake_form",
+      "size": "medium",
+      "title": "Add a referral",
+      "icon": "plus",
+      "kind": "form",
+      "collection": "intake_records",
+      "shape": "page",
+      "groups": [
+        {
+          "title": "Referral",
+          "fields": [
+            "payer_code",
+            "channel",
+            "turnaround_days"
+          ]
+        }
+      ],
+      "submitLabel": "Add referral"
+    },
+    {
+      "id": "intake_table",
+      "size": "full",
+      "title": "Intake records",
+      "icon": "clipboard",
+      "hero": true,
+      "kind": "table",
+      "source": {
+        "collection": "intake_records"
+      },
+      "columns": [
+        {
+          "field": "payer_code",
+          "label": "Payer code",
+          "format": "mono"
+        },
+        {
+          "field": "channel",
+          "label": "Referral channel",
+          "format": "text"
+        },
+        {
+          "field": "turnaround_days",
+          "label": "Turnaround in days",
+          "format": "number"
+        }
+      ],
+      "searchable": true,
+      "sort": {
+        "field": "turnaround_days",
+        "dir": "desc"
+      }
+    }
+  ],
+  "logic": [],
+  "custom": {},
+  "layout": {
+    "order": [
+      "intake_form",
+      "intake_table"
+    ],
+    "placed": {
+      "intake_form": {
+        "id": "intake_form",
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 8,
+        "pinned": false
+      },
+      "intake_table": {
+        "id": "intake_table",
+        "x": 0,
+        "y": 8,
+        "w": 48,
+        "h": 12,
+        "pinned": false
+      }
+    },
+    "pieces": {
+      "intake_form": {
+        "id": "intake_form",
+        "kind": "form",
+        "size": "medium"
+      },
+      "intake_table": {
+        "id": "intake_table",
+        "kind": "table",
+        "size": "full"
+      }
+    }
+  },
+  "brief": {
+    "purpose": [
+      "Keep a searchable record of intake referrals with payer code, channel and turnaround days."
+    ],
+    "askedFor": [
+      "A searchable intake table where staff record each referral's payer code, referral channel and turnaround in days, with a few sample rows."
+    ],
+    "saidNoTo": []
+  }
+}

@@ -1,0 +1,144 @@
+{
+  "schema": 1,
+  "title": "Demo clinic referrals",
+  "subtitle": "Referrals per week for each demo intake clinic, entered by hand by customer success.",
+  "capabilities": {
+    "collections": [
+      "demo_clinics"
+    ],
+    "queries": [],
+    "actions": [],
+    "connections": [],
+    "files": false
+  },
+  "collections": [
+    {
+      "id": "demo_clinics",
+      "label": "Demo clinics",
+      "fields": [
+        {
+          "id": "clinic",
+          "label": "Clinic",
+          "type": "text",
+          "required": true,
+          "sampleHint": "clinic"
+        },
+        {
+          "id": "vertical",
+          "label": "Type",
+          "type": "select",
+          "options": [
+            "DME/HME",
+            "Infusion"
+          ]
+        },
+        {
+          "id": "wk_2026_11_02",
+          "label": "Week of Nov 2",
+          "type": "number"
+        },
+        {
+          "id": "wk_2026_11_09",
+          "label": "Week of Nov 9",
+          "type": "number"
+        },
+        {
+          "id": "wk_2026_11_16",
+          "label": "Week of Nov 16",
+          "type": "number"
+        },
+        {
+          "id": "wk_2026_11_23",
+          "label": "Week of Nov 23",
+          "type": "number"
+        }
+      ],
+      "sampleRows": 10
+    }
+  ],
+  "pieces": [
+    {
+      "id": "clinics",
+      "size": "full",
+      "title": "Referrals per week",
+      "icon": "clipboard",
+      "hero": true,
+      "status": "Weeks run Monday to Sunday. Leave a week blank until its count is known.",
+      "kind": "table",
+      "source": {
+        "collection": "demo_clinics"
+      },
+      "columns": [
+        {
+          "field": "clinic",
+          "label": "Clinic",
+          "format": "text"
+        },
+        {
+          "field": "vertical",
+          "label": "Type",
+          "format": "text"
+        },
+        {
+          "field": "wk_2026_11_02",
+          "label": "Week of Nov 2",
+          "format": "number"
+        },
+        {
+          "field": "wk_2026_11_09",
+          "label": "Week of Nov 9",
+          "format": "number"
+        },
+        {
+          "field": "wk_2026_11_16",
+          "label": "Week of Nov 16",
+          "format": "number"
+        },
+        {
+          "field": "wk_2026_11_23",
+          "label": "Week of Nov 23",
+          "format": "number"
+        }
+      ],
+      "searchable": true,
+      "sort": {
+        "field": "clinic",
+        "dir": "asc"
+      },
+      "editable": true
+    }
+  ],
+  "logic": [],
+  "custom": {},
+  "layout": {
+    "order": [
+      "clinics"
+    ],
+    "placed": {
+      "clinics": {
+        "id": "clinics",
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 12,
+        "pinned": false
+      }
+    },
+    "pieces": {
+      "clinics": {
+        "id": "clinics",
+        "kind": "table",
+        "size": "full"
+      }
+    }
+  },
+  "brief": {
+    "purpose": [
+      "Track weekly referral counts for demo intake clinics, entered by customer success."
+    ],
+    "askedFor": [
+      "A table of demo intake clinics with referral counts for each of the last four weeks, entered by hand by the customer success team."
+    ],
+    "saidNoTo": []
+  }
+}

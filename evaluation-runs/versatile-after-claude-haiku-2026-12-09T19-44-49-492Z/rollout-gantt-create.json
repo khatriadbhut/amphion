@@ -1,0 +1,85 @@
+{
+  "schema": 1,
+  "title": "Intake rollout",
+  "subtitle": "Each workstream for the intake rollout, from start to finish, Dec 1 to Dec 10.",
+  "capabilities": {
+    "collections": [
+      "workstreams"
+    ],
+    "queries": [],
+    "actions": [],
+    "connections": [],
+    "files": false
+  },
+  "collections": [
+    {
+      "id": "workstreams",
+      "label": "Workstreams",
+      "fields": [
+        {
+          "id": "workstream",
+          "label": "Workstream",
+          "type": "text",
+          "sampleHint": "workstream"
+        },
+        {
+          "id": "starts_on",
+          "label": "Starts",
+          "type": "date"
+        },
+        {
+          "id": "ends_on",
+          "label": "Ends",
+          "type": "date"
+        }
+      ],
+      "sampleRows": 8
+    }
+  ],
+  "pieces": [
+    {
+      "id": "gantt",
+      "size": "full",
+      "title": "Rollout timeline",
+      "icon": "calendar",
+      "hero": true,
+      "kind": "custom",
+      "purpose": "Shows each rollout workstream as a horizontal bar spanning its start and end dates on a daily timeline from Dec 1 to Dec 10, 2026."
+    }
+  ],
+  "logic": [],
+  "custom": {
+    "gantt": "function Piece({ ctx }) { var startMs = Date.UTC(2026, 11, 1); var endMs = Date.UTC(2026, 11, 10); var total = Math.round((endMs - startMs) / 86400000) + 1; var rows = (ctx.rows.workstreams || []).filter(function (r) { return r.starts_on && r.ends_on; }); if (rows.length === 0) { return <div style={{ color: 'var(--muted)' }}>No workstreams to show yet.</div>; } var pct = function (n) { return (n / total) * 100 + '%'; }; var dayNumbers = []; for (var i = 0; i < total; i++) { dayNumbers.push(new Date(startMs + i * 86400000).getUTCDate()); } return ( <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--gap)' }}> <div style={{ display: 'flex', alignItems: 'center' }}> <div style={{ width: 180, flex: 'none', color: 'var(--muted)', fontSize: 12 }}>December</div> <div style={{ flex: 1, display: 'grid', gridTemplateColumns: 'repeat(' + total + ', 1fr)', fontSize: 12, color: 'var(--muted)' }}> {dayNumbers.map(function (d, idx) { return <div key={idx} style={{ textAlign: 'center' }}>{d}</div>; })} </div> </div> {rows.map(function (r, idx) { var s = Math.min(total - 1, Math.max(0, Math.round((Date.parse(r.starts_on) - startMs) / 86400000))); var e = Math.min(total - 1, Math.max(s, Math.round((Date.parse(r.ends_on) - startMs) / 86400000))); var span = e - s + 1; return ( <div key={r.id || idx} style={{ display: 'flex', alignItems: 'center' }}> <div style={{ width: 180, flex: 'none', paddingRight: 12 }}> <div style={{ color: 'var(--ink)', fontSize: 13 }}>{r.workstream}</div> <div style={{ color: 'var(--muted)', fontSize: 12 }}>{r.starts_on.slice(8) + '–' + r.ends_on.slice(8) + ' Dec'}</div> </div> <div style={{ position: 'relative', flex: 1, height: 26, background: 'var(--well)', borderRadius: 'var(--r-ctl)' }}> <div style={{ position: 'absolute', top: 4, bottom: 4, left: pct(s), width: pct(span), background: 'var(--accent)', borderRadius: 'var(--r-ctl)' }} /> </div> </div> ); })} </div> ); }"
+  },
+  "layout": {
+    "order": [
+      "gantt"
+    ],
+    "placed": {
+      "gantt": {
+        "id": "gantt",
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 8,
+        "pinned": false
+      }
+    },
+    "pieces": {
+      "gantt": {
+        "id": "gantt",
+        "kind": "custom",
+        "size": "full"
+      }
+    }
+  },
+  "brief": {
+    "purpose": [
+      "Show the intake rollout workstreams on a timeline so the team can see what overlaps and when each one runs."
+    ],
+    "askedFor": [
+      "A Gantt chart of the intake rollout: fax setup Dec 1–4, training Dec 3–9, and cutover Dec 8–10, with each workstream as a horizontal bar across its dates."
+    ],
+    "saidNoTo": []
+  }
+}

@@ -1,0 +1,185 @@
+{
+  "schema": 1,
+  "title": "Intake log",
+  "subtitle": "Incoming referrals with payer code, channel and turnaround time.",
+  "capabilities": {
+    "collections": [
+      "referrals"
+    ],
+    "queries": [],
+    "actions": [],
+    "connections": [],
+    "files": false
+  },
+  "collections": [
+    {
+      "id": "referrals",
+      "label": "Referrals",
+      "fields": [
+        {
+          "id": "payer_code",
+          "label": "Payer code",
+          "type": "text",
+          "sampleHint": "payer"
+        },
+        {
+          "id": "channel",
+          "label": "Referral channel",
+          "type": "select",
+          "options": [
+            "Fax",
+            "Email",
+            "Portal"
+          ],
+          "tones": {
+            "Fax": "neutral",
+            "Email": "neutral",
+            "Portal": "neutral"
+          }
+        },
+        {
+          "id": "turnaround_days",
+          "label": "Turnaround in days",
+          "type": "number"
+        },
+        {
+          "id": "received_on",
+          "label": "Received on",
+          "type": "date"
+        },
+        {
+          "id": "customer",
+          "label": "Customer",
+          "type": "text",
+          "sampleHint": "customer"
+        },
+        {
+          "id": "note",
+          "label": "Note",
+          "type": "longtext",
+          "sampleHint": "note"
+        }
+      ],
+      "sampleRows": 10
+    }
+  ],
+  "pieces": [
+    {
+      "id": "intake_form",
+      "size": "medium",
+      "title": "Log a referral",
+      "icon": "plus",
+      "kind": "form",
+      "collection": "referrals",
+      "shape": "page",
+      "groups": [
+        {
+          "title": "Referral",
+          "fields": [
+            "payer_code",
+            "channel",
+            "turnaround_days",
+            "received_on",
+            "customer",
+            "note"
+          ]
+        }
+      ],
+      "submitLabel": "Save referral"
+    },
+    {
+      "id": "intake_table",
+      "size": "large",
+      "title": "Referrals logged",
+      "icon": "clipboard",
+      "hero": true,
+      "status": "Search by payer code, customer or channel.",
+      "kind": "table",
+      "source": {
+        "collection": "referrals"
+      },
+      "columns": [
+        {
+          "field": "received_on",
+          "label": "Received on",
+          "format": "date"
+        },
+        {
+          "field": "customer",
+          "label": "Customer"
+        },
+        {
+          "field": "payer_code",
+          "label": "Payer code",
+          "format": "mono"
+        },
+        {
+          "field": "channel",
+          "label": "Channel",
+          "format": "status"
+        },
+        {
+          "field": "turnaround_days",
+          "label": "Turnaround (days)",
+          "format": "number"
+        },
+        {
+          "field": "note",
+          "label": "Note"
+        }
+      ],
+      "searchable": true,
+      "sort": {
+        "field": "received_on",
+        "dir": "desc"
+      }
+    }
+  ],
+  "logic": [],
+  "custom": {},
+  "layout": {
+    "order": [
+      "intake_form",
+      "intake_table"
+    ],
+    "placed": {
+      "intake_form": {
+        "id": "intake_form",
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 8,
+        "pinned": false
+      },
+      "intake_table": {
+        "id": "intake_table",
+        "x": 0,
+        "y": 8,
+        "w": 48,
+        "h": 12,
+        "pinned": false
+      }
+    },
+    "pieces": {
+      "intake_form": {
+        "id": "intake_form",
+        "kind": "form",
+        "size": "medium"
+      },
+      "intake_table": {
+        "id": "intake_table",
+        "kind": "table",
+        "size": "large"
+      }
+    }
+  },
+  "brief": {
+    "purpose": [
+      "Keep a searchable record of incoming referrals with their payer, channel and turnaround time."
+    ],
+    "askedFor": [
+      "A searchable intake table where people enter referrals with payer code, referral channel and turnaround in days, with a few sample rows."
+    ],
+    "saidNoTo": []
+  }
+}

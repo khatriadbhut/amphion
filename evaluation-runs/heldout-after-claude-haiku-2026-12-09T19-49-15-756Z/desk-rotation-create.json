@@ -1,0 +1,154 @@
+{
+  "schema": 1,
+  "title": "Friday drill cover",
+  "subtitle": "Who covers phones and reception in the early and late halves of Friday’s drill.",
+  "capabilities": {
+    "collections": [
+      "assignments"
+    ],
+    "queries": [],
+    "actions": [],
+    "connections": [],
+    "files": false
+  },
+  "collections": [
+    {
+      "id": "assignments",
+      "label": "Cover assignments",
+      "fields": [
+        {
+          "id": "post",
+          "label": "Post",
+          "type": "select",
+          "options": [
+            "Phones",
+            "Reception"
+          ],
+          "sampleHint": "post"
+        },
+        {
+          "id": "shift",
+          "label": "Shift",
+          "type": "select",
+          "options": [
+            "Early",
+            "Late"
+          ],
+          "sampleHint": "shift"
+        },
+        {
+          "id": "crew",
+          "label": "Crew covering",
+          "type": "select",
+          "options": [
+            "Blue crew",
+            "Gold crew"
+          ],
+          "sampleHint": "crew"
+        }
+      ],
+      "sampleRows": 4
+    }
+  ],
+  "pieces": [
+    {
+      "id": "assignments",
+      "size": "full",
+      "title": "Cover assignments",
+      "icon": "clipboard",
+      "hero": true,
+      "status": "Every post and shift for drill day.",
+      "kind": "table",
+      "source": {
+        "collection": "assignments"
+      },
+      "columns": [
+        {
+          "field": "post",
+          "label": "Post"
+        },
+        {
+          "field": "shift",
+          "label": "Shift"
+        },
+        {
+          "field": "crew",
+          "label": "Crew covering"
+        }
+      ],
+      "searchable": true,
+      "sort": {
+        "field": "post",
+        "dir": "asc"
+      },
+      "editable": true
+    },
+    {
+      "id": "add_assignment",
+      "size": "medium",
+      "title": "Add an assignment",
+      "icon": "plus",
+      "kind": "form",
+      "collection": "assignments",
+      "shape": "page",
+      "groups": [
+        {
+          "title": "New assignment",
+          "fields": [
+            "post",
+            "shift",
+            "crew"
+          ]
+        }
+      ],
+      "submitLabel": "Add assignment"
+    }
+  ],
+  "logic": [],
+  "custom": {},
+  "layout": {
+    "order": [
+      "assignments",
+      "add_assignment"
+    ],
+    "placed": {
+      "assignments": {
+        "id": "assignments",
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 12,
+        "pinned": false
+      },
+      "add_assignment": {
+        "id": "add_assignment",
+        "x": 0,
+        "y": 12,
+        "w": 48,
+        "h": 8,
+        "pinned": false
+      }
+    },
+    "pieces": {
+      "assignments": {
+        "id": "assignments",
+        "kind": "table",
+        "size": "full"
+      },
+      "add_assignment": {
+        "id": "add_assignment",
+        "kind": "form",
+        "size": "medium"
+      }
+    }
+  },
+  "brief": {
+    "purpose": [
+      "Show who covers phones and reception in each half of the Friday drill, and let staff add or change assignments."
+    ],
+    "askedFor": [
+      "A list of cover assignments for the Friday drill: Blue crew covers phones early and Gold covers phones late; Gold covers reception early and Blue covers reception late."
+    ],
+    "saidNoTo": []
+  }
+}

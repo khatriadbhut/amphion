@@ -1,0 +1,122 @@
+{
+  "schema": 1,
+  "title": "Team huddle agenda",
+  "subtitle": "The order for today’s huddle, ticked off as each item is covered.",
+  "capabilities": {
+    "collections": [
+      "agenda"
+    ],
+    "queries": [],
+    "actions": [],
+    "connections": [],
+    "files": false
+  },
+  "collections": [
+    {
+      "id": "agenda",
+      "label": "Agenda items",
+      "fields": [
+        {
+          "id": "item",
+          "label": "Item",
+          "type": "text",
+          "sampleHint": "task"
+        },
+        {
+          "id": "done",
+          "label": "Covered",
+          "type": "boolean"
+        },
+        {
+          "id": "note",
+          "label": "What was decided",
+          "type": "longtext",
+          "sampleHint": "note"
+        }
+      ],
+      "sampleRows": 8
+    }
+  ],
+  "pieces": [
+    {
+      "id": "agenda",
+      "size": "large",
+      "title": "Agenda, in order",
+      "icon": "checklist",
+      "hero": true,
+      "status": "{logic:items_left} of 4 items still to cover today.",
+      "kind": "checklist",
+      "collection": "agenda",
+      "labelField": "item",
+      "doneField": "done",
+      "subField": "note"
+    }
+  ],
+  "logic": [
+    {
+      "id": "items_left",
+      "body": "return ctx.rows.agenda.filter((r) => !r.done).length;",
+      "returns": "number",
+      "examples": [
+        {
+          "ctx": {
+            "rows": {
+              "agenda": [
+                {
+                  "done": true
+                },
+                {
+                  "done": false
+                },
+                {
+                  "done": false
+                }
+              ]
+            }
+          },
+          "expect": 2
+        },
+        {
+          "ctx": {
+            "rows": {
+              "agenda": []
+            }
+          },
+          "expect": 0
+        }
+      ]
+    }
+  ],
+  "custom": {},
+  "layout": {
+    "order": [
+      "agenda"
+    ],
+    "placed": {
+      "agenda": {
+        "id": "agenda",
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 8,
+        "pinned": false
+      }
+    },
+    "pieces": {
+      "agenda": {
+        "id": "agenda",
+        "kind": "checklist",
+        "size": "large"
+      }
+    }
+  },
+  "brief": {
+    "purpose": [
+      "Run the team huddle by working through one agenda in a fixed order."
+    ],
+    "askedFor": [
+      "A simple agenda list for the team huddle, in the order given: overnight messages, interpreter cover, scanner repairs, tomorrow's roster."
+    ],
+    "saidNoTo": []
+  }
+}

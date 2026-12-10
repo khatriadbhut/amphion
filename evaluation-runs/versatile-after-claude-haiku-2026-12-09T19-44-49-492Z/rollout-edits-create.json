@@ -1,0 +1,150 @@
+{
+  "schema": 1,
+  "title": "DEMO clinic intake launches",
+  "subtitle": "Each DEMO clinic’s intake launch tasks, with status and dates.",
+  "capabilities": {
+    "collections": [
+      "launches"
+    ],
+    "queries": [],
+    "actions": [],
+    "connections": [],
+    "files": false
+  },
+  "collections": [
+    {
+      "id": "launches",
+      "label": "Launch tasks",
+      "fields": [
+        {
+          "id": "clinic",
+          "label": "Clinic",
+          "type": "text",
+          "sampleHint": "clinic"
+        },
+        {
+          "id": "rollout_team",
+          "label": "Rollout team",
+          "type": "text",
+          "sampleHint": "team"
+        },
+        {
+          "id": "task",
+          "label": "Task",
+          "type": "text",
+          "sampleHint": "task"
+        },
+        {
+          "id": "status",
+          "label": "Status",
+          "type": "select",
+          "options": [
+            "Not started",
+            "In progress",
+            "Blocked",
+            "Done"
+          ],
+          "tones": {
+            "Not started": "neutral",
+            "In progress": "waiting",
+            "Blocked": "blocked",
+            "Done": "done"
+          }
+        },
+        {
+          "id": "start_date",
+          "label": "Start date",
+          "type": "date"
+        },
+        {
+          "id": "finish_date",
+          "label": "Finish date",
+          "type": "date"
+        }
+      ],
+      "sampleRows": 10
+    }
+  ],
+  "pieces": [
+    {
+      "id": "launches",
+      "size": "full",
+      "title": "Launch tasks",
+      "icon": "calendar",
+      "hero": true,
+      "status": "Add a task or change its status, dates and owner team in the table.",
+      "kind": "table",
+      "source": {
+        "collection": "launches"
+      },
+      "columns": [
+        {
+          "field": "clinic",
+          "label": "Clinic"
+        },
+        {
+          "field": "rollout_team",
+          "label": "Rollout team"
+        },
+        {
+          "field": "task",
+          "label": "Task"
+        },
+        {
+          "field": "status",
+          "label": "Status",
+          "format": "status"
+        },
+        {
+          "field": "start_date",
+          "label": "Start",
+          "format": "date"
+        },
+        {
+          "field": "finish_date",
+          "label": "Finish",
+          "format": "date"
+        }
+      ],
+      "searchable": true,
+      "sort": {
+        "field": "start_date",
+        "dir": "asc"
+      },
+      "editable": true
+    }
+  ],
+  "logic": [],
+  "custom": {},
+  "layout": {
+    "order": [
+      "launches"
+    ],
+    "placed": {
+      "launches": {
+        "id": "launches",
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 12,
+        "pinned": false
+      }
+    },
+    "pieces": {
+      "launches": {
+        "id": "launches",
+        "kind": "table",
+        "size": "full"
+      }
+    }
+  },
+  "brief": {
+    "purpose": [
+      "Track each DEMO clinic intake launch task from start to finish."
+    ],
+    "askedFor": [
+      "A table to track launches of intake at DEMO clinics, with clinic, rollout team, task, status, start date and finish date, starting from sample tasks."
+    ],
+    "saidNoTo": []
+  }
+}

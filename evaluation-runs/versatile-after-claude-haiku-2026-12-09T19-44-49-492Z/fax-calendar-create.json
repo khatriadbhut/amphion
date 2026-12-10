@@ -1,0 +1,81 @@
+{
+  "schema": 1,
+  "title": "November fax intake",
+  "subtitle": "How many faxes arrived each day in November, darker for busier days.",
+  "capabilities": {
+    "collections": [
+      "fax_intake_daily"
+    ],
+    "queries": [],
+    "actions": [],
+    "connections": [],
+    "files": false
+  },
+  "collections": [
+    {
+      "id": "fax_intake_daily",
+      "label": "Daily fax intake",
+      "fields": [
+        {
+          "id": "day",
+          "label": "Day",
+          "type": "date",
+          "sampleHint": "date"
+        },
+        {
+          "id": "faxes",
+          "label": "Faxes received",
+          "type": "number",
+          "sampleHint": "count"
+        }
+      ],
+      "sampleRows": 15
+    }
+  ],
+  "pieces": [
+    {
+      "id": "fax_calendar",
+      "size": "full",
+      "title": "Faxes by day in November",
+      "icon": "calendar",
+      "hero": true,
+      "kind": "custom",
+      "purpose": "Shows a November calendar grid with one square per day, shaded darker the more faxes arrived that day, from the saved daily fax counts."
+    }
+  ],
+  "logic": [],
+  "custom": {
+    "fax_calendar": "function Piece({ ctx }) {\n  const rows = (ctx.rows && ctx.rows.fax_intake_daily) || [];\n  const today = new Date(ctx.today);\n  const year = isNaN(today.getTime()) ? 2026 : today.getUTCFullYear();\n  const counts = {};\n  for (const r of rows) {\n    if (!r.day) continue;\n    const key = String(r.day).slice(0, 10);\n    counts[key] = (counts[key] || 0) + (Number(r.faxes) || 0);\n  }\n  const prefix = year + '-11-';\n  const days = [];\n  for (let d = 1; d <= 30; d++) {\n    const key = prefix + String(d).padStart(2, '0');\n    days.push({ d: d, key: key, n: counts[key] || 0 });\n  }\n  const max = Math.max(0, ...days.map((x) => x.n));\n  if (rows.length === 0 || max === 0) {\n    return <div style={{ color: 'var(--muted)', fontSize: 13 }}>No fax counts for November yet.</div>;\n  }\n  const first = new Date(Date.UTC(year, 10, 1)).getUTCDay();\n  const cells = [];\n  for (let i = 0; i < first; i++) cells.push(null);\n  days.forEach((x) => cells.push(x));\n  while (cells.length % 7 !== 0) cells.push(null);\n  const labels = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];\n  const cell = (c) => (\n    <div key={c.key} title={c.d + ' Nov: ' + c.n + ' faxes'} style={{ position: 'relative', aspectRatio: '1', borderRadius: 'var(--r-ctl)', background: 'var(--well)', overflow: 'hidden', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', fontSize: 11, color: 'var(--ink)' }}>\n      <div style={{ position: 'absolute', inset: 0, background: 'var(--accent)', opacity: c.n > 0 ? 0.2 + 0.8 * (c.n / max) : 0 }} />\n      <div style={{ position: 'relative', fontWeight: 600 }}>{c.d}</div>\n      <div style={{ position: 'relative', color: 'var(--muted)' }}>{c.n}</div>\n    </div>\n  );\n  return (\n    <div>\n      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 4, marginBottom: 4 }}>\n        {labels.map((l) => <div key={l} style={{ fontSize: 11, color: 'var(--muted)', textAlign: 'center' }}>{l}</div>)}\n      </div>\n      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 4 }}>\n        {cells.map((c, i) => (c ? cell(c) : <div key={'e' + i} />))}\n      </div>\n      <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginTop: 10, fontSize: 11, color: 'var(--muted)' }}>\n        <span>Fewer</span>\n        {[0.25, 0.5, 0.75, 1].map((o) => <div key={o} style={{ width: 14, height: 14, borderRadius: 3, background: 'var(--accent)', opacity: o }} />)}\n        <span>More faxes</span>\n      </div>\n    </div>\n  );\n}"
+  },
+  "layout": {
+    "order": [
+      "fax_calendar"
+    ],
+    "placed": {
+      "fax_calendar": {
+        "id": "fax_calendar",
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 8,
+        "pinned": false
+      }
+    },
+    "pieces": {
+      "fax_calendar": {
+        "id": "fax_calendar",
+        "kind": "custom",
+        "size": "full"
+      }
+    }
+  },
+  "brief": {
+    "purpose": [
+      "See which days in November had the most faxes arrive."
+    ],
+    "askedFor": [
+      "A calendar heatmap of fax intake for November, one square per day, darker for more faxes, using sample daily counts."
+    ],
+    "saidNoTo": []
+  }
+}

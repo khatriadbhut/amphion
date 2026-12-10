@@ -1,0 +1,159 @@
+{
+  "schema": 1,
+  "title": "Demo clinic referrals",
+  "subtitle": "Weekly referral counts for the DEMO intake clinics, typed in by the team.",
+  "capabilities": {
+    "collections": [
+      "demo_clinics"
+    ],
+    "queries": [],
+    "actions": [],
+    "connections": [],
+    "files": false
+  },
+  "collections": [
+    {
+      "id": "demo_clinics",
+      "label": "DEMO intake clinics",
+      "fields": [
+        {
+          "id": "clinic",
+          "label": "Clinic",
+          "type": "text",
+          "sampleHint": "clinic name"
+        },
+        {
+          "id": "week_2026_11_09",
+          "label": "Week of 9 Nov",
+          "type": "number",
+          "sampleHint": "referral count"
+        },
+        {
+          "id": "week_2026_11_16",
+          "label": "Week of 16 Nov",
+          "type": "number",
+          "sampleHint": "referral count"
+        },
+        {
+          "id": "week_2026_11_23",
+          "label": "Week of 23 Nov",
+          "type": "number",
+          "sampleHint": "referral count"
+        },
+        {
+          "id": "week_2026_11_30",
+          "label": "Week of 30 Nov",
+          "type": "number",
+          "sampleHint": "referral count"
+        }
+      ],
+      "sampleRows": 10
+    }
+  ],
+  "pieces": [
+    {
+      "id": "clinics",
+      "size": "full",
+      "title": "Referrals per week",
+      "icon": "building",
+      "hero": true,
+      "status": "Click a count to change it. Weeks start on Monday, most recent on the right.",
+      "kind": "table",
+      "source": {
+        "collection": "demo_clinics"
+      },
+      "columns": [
+        {
+          "field": "clinic",
+          "label": "Clinic"
+        },
+        {
+          "field": "week_2026_11_09",
+          "label": "Week of 9 Nov",
+          "format": "number"
+        },
+        {
+          "field": "week_2026_11_16",
+          "label": "Week of 16 Nov",
+          "format": "number"
+        },
+        {
+          "field": "week_2026_11_23",
+          "label": "Week of 23 Nov",
+          "format": "number"
+        },
+        {
+          "field": "week_2026_11_30",
+          "label": "Week of 30 Nov",
+          "format": "number"
+        }
+      ],
+      "searchable": true,
+      "sort": {
+        "field": "clinic",
+        "dir": "asc"
+      },
+      "editable": true
+    },
+    {
+      "id": "clinic_sparklines",
+      "size": "large",
+      "title": "Weekly trend per clinic",
+      "kind": "custom",
+      "purpose": "Show one tiny line sparkline per clinic plotting its four weekly referral counts from the demo clinics collection, with the latest count beside it, so the trend can be scanned at a glance."
+    }
+  ],
+  "logic": [],
+  "custom": {
+    "clinic_sparklines": "function Piece({ ctx }) { const weeks = [\"week_2026_11_09\", \"week_2026_11_16\", \"week_2026_11_23\", \"week_2026_11_30\"]; const rows = ctx.rows.demo_clinics || []; if (rows.length === 0) return <div style={{ color: \"var(--muted)\" }}>No clinics yet.</div>; const W = 120, H = 32, P = 3; return (<div style={{ display: \"flex\", flexDirection: \"column\", gap: \"var(--gap)\" }}>{rows.map((r, i) => { const vals = weeks.map((w) => Number(r[w]) || 0); const max = Math.max(1, ...vals); const pts = vals.map((v, j) => { const x = P + (j * (W - 2 * P)) / (vals.length - 1); const y = H - P - (v / max) * (H - 2 * P); return x.toFixed(1) + \",\" + y.toFixed(1); }).join(\" \"); const latest = vals[vals.length - 1]; const last = pts.split(\" \").pop().split(\",\"); return (<div key={r.clinic || i} style={{ display: \"flex\", alignItems: \"center\", gap: \"var(--gap)\" }}><div style={{ flex: 1, minWidth: 0, color: \"var(--ink)\", overflow: \"hidden\", textOverflow: \"ellipsis\", whiteSpace: \"nowrap\" }}>{r.clinic || \"Unnamed clinic\"}</div><svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} role=\"img\" aria-label={`Weekly referrals for ${r.clinic || \"clinic\"}`}><polyline points={pts} fill=\"none\" stroke=\"var(--chart-series-1)\" strokeWidth=\"2\" strokeLinejoin=\"round\" strokeLinecap=\"round\" /><circle cx={last[0]} cy={last[1]} r=\"2.5\" fill=\"var(--chart-series-1)\" /></svg><div style={{ width: 40, textAlign: \"right\", fontWeight: 600, color: \"var(--ink)\" }}>{latest}</div></div>); })}</div>); }"
+  },
+  "layout": {
+    "order": [
+      "clinics",
+      "clinic_sparklines"
+    ],
+    "placed": {
+      "clinics": {
+        "id": "clinics",
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 12,
+        "pinned": false
+      },
+      "clinic_sparklines": {
+        "id": "clinic_sparklines",
+        "x": 0,
+        "y": 12,
+        "w": 48,
+        "h": 8,
+        "pinned": false
+      }
+    },
+    "pieces": {
+      "clinics": {
+        "id": "clinics",
+        "kind": "table",
+        "size": "full"
+      },
+      "clinic_sparklines": {
+        "id": "clinic_sparklines",
+        "kind": "custom",
+        "size": "large"
+      }
+    },
+    "aiPlaced": [
+      "clinic_sparklines"
+    ]
+  },
+  "brief": {
+    "purpose": [
+      "Keep referral counts for DEMO intake clinics over the last four weeks, for customer success."
+    ],
+    "askedFor": [
+      "A table of demo intake clinics showing referral counts for the last four weeks, with counts typed in by the team.",
+      "tiny sparkline per clinic row showing the four-week referral trend"
+    ],
+    "saidNoTo": []
+  }
+}

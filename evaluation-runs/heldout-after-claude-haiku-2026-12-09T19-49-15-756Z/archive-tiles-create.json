@@ -1,0 +1,106 @@
+{
+  "schema": 1,
+  "title": "Archive space",
+  "subtitle": "How much space each archive type takes, in GB, so the archive budget can be planned.",
+  "capabilities": {
+    "collections": [],
+    "queries": [],
+    "actions": [],
+    "connections": [],
+    "files": false
+  },
+  "collections": [],
+  "pieces": [
+    {
+      "id": "archive_sizes",
+      "size": "medium",
+      "title": "Archive sizes",
+      "icon": "archive",
+      "kind": "inputs",
+      "fields": [
+        {
+          "id": "scans_orders_gb",
+          "label": "Order scans (GB)",
+          "type": "number",
+          "initial": 60
+        },
+        {
+          "id": "scans_cover_sheets_gb",
+          "label": "Cover sheet scans (GB)",
+          "type": "number",
+          "initial": 20
+        },
+        {
+          "id": "audio_calls_gb",
+          "label": "Call recordings (GB)",
+          "type": "number",
+          "initial": 15
+        },
+        {
+          "id": "audio_training_clips_gb",
+          "label": "Training clips (GB)",
+          "type": "number",
+          "initial": 5
+        }
+      ]
+    },
+    {
+      "id": "archive_treemap",
+      "size": "large",
+      "title": "Archive space by type",
+      "icon": "layers",
+      "hero": true,
+      "kind": "custom",
+      "purpose": "Draws a treemap of the four archive types grouped under Scans and Audio, sized by the GB typed into the inputs, with each tile labelled by its name and GB."
+    }
+  ],
+  "logic": [],
+  "custom": {
+    "archive_treemap": "function Piece({ inputs }) { const src = inputs || {}; const gb = (v) => { const n = Number(v); return n > 0 ? n : 0; }; const groups = [ { name: 'Scans', color: 'var(--chart-series-1)', items: [ { name: 'Orders', gb: gb(src.scans_orders_gb) }, { name: 'Cover sheets', gb: gb(src.scans_cover_sheets_gb) } ] }, { name: 'Audio', color: 'var(--chart-series-2)', items: [ { name: 'Calls', gb: gb(src.audio_calls_gb) }, { name: 'Training clips', gb: gb(src.audio_training_clips_gb) } ] } ]; const totals = groups.map((g) => g.items.reduce((s, i) => s + i.gb, 0)); const grand = totals.reduce((a, b) => a + b, 0); if (!(grand > 0)) { return <div style={{ color: 'var(--muted)' }}>Type in the GB for each archive type to see the treemap.</div>; } return <div style={{ display: 'flex', gap: 6, width: '100%', minHeight: 240, height: '100%' }}>{groups.map((g, gi) => { const t = totals[gi]; if (!(t > 0)) return null; return <div key={g.name} style={{ flex: t, display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}><div style={{ fontSize: 12, color: 'var(--muted)' }}>{g.name} · {t} GB</div><div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 4, minHeight: 0 }}>{g.items.filter((i) => i.gb > 0).map((i) => <div key={i.name} style={{ flex: i.gb, background: g.color, color: 'var(--ink)', borderRadius: 'var(--r-ctl)', padding: 8, overflow: 'hidden', minHeight: 0 }}><div style={{ fontWeight: 600 }}>{i.name}</div><div>{i.gb} GB</div></div>)}</div></div>; })}</div>; }"
+  },
+  "layout": {
+    "order": [
+      "archive_sizes",
+      "archive_treemap"
+    ],
+    "placed": {
+      "archive_sizes": {
+        "id": "archive_sizes",
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 8,
+        "pinned": false
+      },
+      "archive_treemap": {
+        "id": "archive_treemap",
+        "x": 0,
+        "y": 8,
+        "w": 48,
+        "h": 8,
+        "pinned": false
+      }
+    },
+    "pieces": {
+      "archive_sizes": {
+        "id": "archive_sizes",
+        "kind": "form",
+        "size": "medium"
+      },
+      "archive_treemap": {
+        "id": "archive_treemap",
+        "kind": "custom",
+        "size": "large"
+      }
+    }
+  },
+  "brief": {
+    "purpose": [
+      "Budget archive space by seeing how much each kind of scan and audio file takes up."
+    ],
+    "askedFor": [
+      "A treemap of archive space in GB: Scans (orders 60, cover sheets 20) and Audio (calls 15, training clips 5), where each rectangle's size shows its GB and each tile is labelled with its name."
+    ],
+    "saidNoTo": []
+  }
+}
